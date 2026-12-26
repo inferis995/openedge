@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
@@ -17,7 +16,8 @@ import (
 // the database (opcua_client_identities, see internal/db), one per gateway:
 // a driver runs in a container with no volume, and a certificate regenerated
 // on every start is one the server's administrator must trust again each
-// time. The key is stored like the gateway's other connection secrets.
+// time. Its private key is stored like the gateway's other secrets, encrypted
+// with the gateway's key (crypto.DriverKey).
 
 // LoadOrCreateIdentity returns the gateway's client certificate, making and
 // storing one the first time. hosts go into the certificate's alternative
@@ -35,13 +35,17 @@ func LoadOrCreateIdentity(ctx context.Context, db *sql.DB, gatewayID int, hosts 
 	if err != nil {
 		return nil, "", err
 	}
+	sealed, err := crypto.SealWith(crypto.DriverKey(gatewayID), string(id.KeyPEM()))
+	if err != nil {
+		return nil, "", fmt.Errorf("the client certificate's key: %w", err)
+	}
 	// ON CONFLICT: the driver and the API may create it at the same moment;
 	// whoever stored first wins and both read that one back.
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO opcua_client_identities (gateway_id, application_uri, cert_pem, key_pem, thumbprint)
 		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (gateway_id) DO NOTHING`,
-		gatewayID, uri, string(id.CertPEM()), sealKey(id.KeyPEM()), id.Thumbprint()); err != nil {
+		gatewayID, uri, string(id.CertPEM()), sealed, id.Thumbprint()); err != nil {
 		return nil, "", fmt.Errorf("storing the client certificate: %w", err)
 	}
 	return LoadIdentity(ctx, db, gatewayID)
@@ -57,101 +61,52 @@ func LoadIdentity(ctx context.Context, db *sql.DB, gatewayID int) (*Identity, st
 	if err != nil {
 		return nil, "", err
 	}
-	plain, sealed, err := openKey(keyPEM)
+	key := crypto.DriverKey(gatewayID)
+	plain, err := crypto.OpenWith(key, keyPEM)
+	if err != nil {
+		return nil, "", fmt.Errorf("the key of the OPC UA client certificate cannot be read (%w): delete the row of the gateway "+
+			"in opcua_client_identities for a new certificate, which the server has to trust", err)
+	}
+	id, err := ParseIdentityPEM([]byte(certPEM), []byte(plain))
 	if err != nil {
 		return nil, "", err
 	}
-	id, err := ParseIdentityPEM([]byte(certPEM), plain)
-	if err != nil {
-		return nil, "", err
-	}
-	// A key stored before ENCRYPTION_KEY was set is sealed now.
-	if !sealed && crypto.KeyConfigured() {
-		if _, uerr := db.ExecContext(ctx, `UPDATE opcua_client_identities SET key_pem = $2 WHERE gateway_id = $1`,
-			gatewayID, sealKey(plain)); uerr != nil {
-			log.Printf("[OPC-UA] gateway %d: could not encrypt the stored client key: %v", gatewayID, uerr)
+	// Stored while there was no ENCRYPTION_KEY.
+	if key != "" && !crypto.Sealed(keyPEM) {
+		sealed, serr := crypto.SealWith(key, plain)
+		if serr == nil {
+			_, serr = db.ExecContext(ctx, `UPDATE opcua_client_identities SET key_pem = $2 WHERE gateway_id = $1 AND key_pem = $3`, gatewayID, sealed, keyPEM)
+		}
+		if serr != nil {
+			log.Printf("[OPC-UA] gateway %d: could not encrypt the stored client key: %v", gatewayID, serr)
 		}
 	}
 	return id, uri, nil
 }
 
-// The client key is kept encrypted with ENCRYPTION_KEY (AES-256-GCM,
-// internal/crypto) when one is configured, as "enc:" + ciphertext; without
-// one it stays in PEM, as the gateways' other connection secrets do.
-const sealedPrefix = "enc:"
-
-func sealKey(keyPEM []byte) string {
-	if !crypto.KeyConfigured() {
-		return string(keyPEM)
-	}
-	enc, err := crypto.Encrypt(string(keyPEM))
-	if err != nil {
-		log.Printf("[OPC-UA] could not encrypt the client key, storing it in PEM: %v", err)
-		return string(keyPEM)
-	}
-	return sealedPrefix + enc
+// Open is Connect for a gateway's driver: with its client certificate, and the
+// server certificate it trusts, which is the first one it sees.
+func Open(ctx context.Context, db *sql.DB, gatewayID int, cfg *Config) (*Client, error) {
+	return open(ctx, db, gatewayID, cfg, TrustOnFirstUse(db, gatewayID))
 }
 
-// openKey reads a stored key: decrypted when sealed (and says so).
-func openKey(stored string) ([]byte, bool, error) {
-	if !strings.HasPrefix(stored, sealedPrefix) {
-		return []byte(stored), false, nil
-	}
-	ciphertext := strings.TrimPrefix(stored, sealedPrefix)
-	plain, err := crypto.Decrypt(ciphertext)
-	// Decrypt falls open, returning its input, for legacy plaintext settings;
-	// a value with the prefix was encrypted, so getting it back is a failure.
-	if err == nil && plain == ciphertext {
-		err = errors.New("wrong or missing key")
-	}
-	if err != nil {
-		return nil, true, fmt.Errorf("the OPC UA client key is encrypted and cannot be read "+
-			"(is this process given the same ENCRYPTION_KEY?): %w", err)
-	}
-	return []byte(plain), true, nil
+// Look is Open for who only looks (the browse, the connection test): it goes
+// through the same checks, so that what works in one works in the other, but
+// the server it finds does not become the one the gateway trusts.
+func Look(ctx context.Context, db *sql.DB, gatewayID int, cfg *Config) (*Client, error) {
+	return open(ctx, db, gatewayID, cfg, func(thumbprint string) error { return checkTrusted(db, gatewayID, thumbprint) })
 }
 
-// ConfigFromConnection reads an OPC UA gateway's connection_config: the same
-// for the driver and for the API's browse, so both connect the same way.
-func ConfigFromConnection(cc map[string]interface{}) Config {
-	str := func(k string) string {
-		v, _ := cc[k].(string)
-		return strings.TrimSpace(v)
+func open(ctx context.Context, db *sql.DB, gatewayID int, cfg *Config, trust func(thumbprint string) error) (*Client, error) {
+	if cfg.NeedsIdentity() && cfg.CertFile == "" {
+		var err error
+		cfg.Identity, cfg.ApplicationURI, err = LoadOrCreateIdentity(ctx, db, gatewayID, []string{EndpointHost(cfg.Endpoint), "localhost"})
+		if err != nil {
+			return nil, fmt.Errorf("the gateway's client certificate: %w", err)
+		}
 	}
-	cfg := Config{
-		ServerThumbprint: str("server_thumbprint"),
-		Endpoint:         str("endpoint"),
-		SecurityMode:     str("security_mode"),
-		SecurityPolicy:   str("security_policy"),
-		AuthMode:         str("auth_mode"),
-		Username:         str("username"),
-		Password:         str("password"),
-		CertFile:         str("cert_file"),
-		KeyFile:          str("key_file"),
-		Timeout:          10 * time.Second,
-	}
-	if cfg.AuthMode == "" {
-		cfg.AuthMode = "Anonymous"
-	}
-	if cfg.SecurityMode == "" {
-		cfg.SecurityMode = ModeNone
-	}
-	return cfg
-}
-
-// NeedsIdentity reports whether a configuration needs a client certificate.
-// Auto may pick a secure endpoint, so it does too.
-func (cfg *Config) NeedsIdentity() bool {
-	return (cfg.SecurityMode != "" && cfg.SecurityMode != ModeNone) || cfg.AuthMode == "Certificate"
-}
-
-// EndpointHost is the host of an opc.tcp:// endpoint, for the certificate.
-func EndpointHost(endpoint string) string {
-	h := strings.TrimPrefix(endpoint, "opc.tcp://")
-	if i := strings.IndexAny(h, ":/"); i >= 0 {
-		h = h[:i]
-	}
-	return h
+	cfg.TrustServer = trust
+	return Connect(ctx, cfg)
 }
 
 // TrustOnFirstUse is a TrustServer for a gateway: the first server
@@ -167,18 +122,25 @@ func TrustOnFirstUse(db *sql.DB, gatewayID int) func(thumbprint string) error {
 			ON CONFLICT (gateway_id) DO NOTHING`, gatewayID, thumbprint); err != nil {
 			return fmt.Errorf("storing the server certificate: %w", err)
 		}
-		var trusted string
-		if err := db.QueryRowContext(ctx, `SELECT thumbprint FROM opcua_server_trust WHERE gateway_id = $1`,
-			gatewayID).Scan(&trusted); err != nil {
-			return fmt.Errorf("reading the trusted server certificate: %w", err)
-		}
-		if trusted != thumbprint {
-			return fmt.Errorf("%w: it is now %s, the gateway trusted %s — if the server's certificate was "+
-				"renewed, reset the trust (gateway > OPC UA security, or openedge gateways opcua-trust-reset)",
-				ErrServerCertificate, thumbprint, trusted)
-		}
-		return nil
+		return checkTrusted(db, gatewayID, thumbprint)
 	}
+}
+
+// checkTrusted refuses a server certificate that is not the one the gateway
+// trusts, when it trusts one already.
+func checkTrusted(db *sql.DB, gatewayID int, thumbprint string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	trusted, _, err := TrustedServer(ctx, db, gatewayID)
+	if err != nil {
+		return fmt.Errorf("reading the trusted server certificate: %w", err)
+	}
+	if trusted != "" && trusted != thumbprint {
+		return fmt.Errorf("%w: it is now %s, the gateway trusted %s — if the server's certificate was "+
+			"renewed, reset the trust (gateway > OPC UA security, or openedge gateways opcua-trust-reset)",
+			ErrServerCertificate, thumbprint, trusted)
+	}
+	return nil
 }
 
 // TrustedServer is the server certificate a gateway trusts, "" when none yet.

@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +10,6 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useOrgModules } from '@/hooks/useOrgModules';
 import { useUrlSearch } from '@/hooks/useUrlSearch';
 import { useColumnVisibility, usePagination } from '@/hooks/useDataTable';
-import { edgeAgentsApi, EdgeAgent } from '@/api/edgeAgents';
 import { areasApi } from '@/api/areas';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -23,23 +22,24 @@ import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { Segmented } from '@/components/ui/filters';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { RowActions, type RowAction } from '@/components/table/RowActions';
+import { CopyGatewayDialog } from '@/components/gateways/CopyGatewayDialog';
 import { GatewayFormDialog } from '@/components/gateways/GatewayFormDialog';
 import { GatewayDiscoveryDialog, type DiscoveryTarget } from '@/components/gateways/GatewayDiscoveryDialog';
 import {
     DRIVERS, discoveryFor, driverInfo, driverLabel, formatScanRate, gatewayConnection, gatewayName, isCalculated, isPolled,
 } from '@/lib/gatewayDrivers';
-import type { StatusTone } from '@/lib/status';
+import { GATEWAY_STATES, GATEWAY_TONE, gatewayState, notGood, type GatewayState } from '@/lib/gatewayStatus';
+import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
+import { connectionTestText, type ConnectionTest } from '@/lib/connectionTest';
 import { cn } from '@/lib/utils';
 import type { Gateway } from '@/types';
 import i18n from '@/i18n';
 
-type GwStatus = 'online' | 'offline' | 'unknown' | 'disabled';
-const gwStatus = (gw: Gateway): GwStatus =>
-    !gw.enabled ? 'disabled' : gw.connection_status === 'online' ? 'online' : gw.connection_status === 'offline' ? 'offline' : 'unknown';
-const STATUS_TONE: Record<GwStatus, StatusTone> = { online: 'good', offline: 'critical', unknown: 'neutral', disabled: 'neutral' };
+const shortTime = (at: number | string) => new Date(at).toLocaleString(i18n.language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-const lastSeen = (ms: number) => new Date(ms).toLocaleString(i18n.language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+/** Where a gateway opens: how its device answers, or its tags where there is no device. */
+const home = (gw: Gateway) => (isCalculated(gw.driver_type) ? `/tags?gateway_id=${gw.id}` : `/gateways/${gw.id}`);
 
 /** The label of a gateway's scan button. */
 const DISCOVERY_LABEL: Record<DiscoveryTarget['kind'], string> = {
@@ -58,10 +58,8 @@ const GatewaysPage = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const { selectedAreaId, selectedSiteId, selectedOrgId, setSelectedAreaId } = useNavigationStore();
-    const { gateways, isLoading, isError, error, refetch, create, remove, testConnection, update, isUpdating } = useGateways(selectedAreaId);
-    // The areas a new gateway can go in: the selected site's, or, with no
-    // site selected, all of the organization's, so the dialog is never
-    // left with an empty list.
+    const { gateways, isLoading, isError, error, refetch, remove, testConnection, update, isUpdating } = useGateways(selectedAreaId);
+    // The areas of the selected site, or all of the organization's.
     const { areas: siteAreas } = useAreas(selectedSiteId);
     const { data: allAreas = [] } = useQuery({
         queryKey: ['areas', 'all', selectedOrgId],
@@ -69,25 +67,14 @@ const GatewaysPage = () => {
         enabled: !selectedSiteId,
     });
     const areas = selectedSiteId ? siteAreas : allAreas;
-    const { isAdmin, user } = useAuthStore();
+    const { isAdmin } = useAuthStore();
     const renewablesOn = useOrgModules(selectedOrgId)?.has('renewables') ?? true;
 
-    // The edge boxes of this organization, for the form's "who polls it".
-    // Without boxes every gateway is the server's, and the field is not shown.
-    const [edgeAgents, setEdgeAgents] = useState<EdgeAgent[]>([]);
-    useEffect(() => {
-        const orgId = user?.org_id;
-        if (!orgId) return;
-        edgeAgentsApi.list(orgId)
-            .then((r) => setEdgeAgents(r.agents ?? []))
-            .catch(() => setEdgeAgents([]));
-    }, [user?.org_id]);
-
-    // The form: new (editing null) or a gateway; a fresh dialog each time it opens.
-    const [form, setForm] = useState<{ open: boolean; editing: Gateway | null; n: number }>({ open: false, editing: null, n: 0 });
-    const openForm = (editing: Gateway | null) => setForm((f) => ({ open: true, editing, n: f.n + 1 }));
+    // The form of a gateway, 'new' or the one edited, and the one being copied.
+    const [form, setForm] = useState<Gateway | 'new' | null>(null);
+    const [copying, setCopying] = useState<Gateway | null>(null);
     const [discovery, setDiscovery] = useState<DiscoveryTarget | null>(null);
-    const [testResult, setTestResult] = useState<{ id: number; success: boolean; message: string } | null>(null);
+    const [testResult, setTestResult] = useState<ConnectionTest & { id: number } | null>(null);
     const [testing, setTesting] = useState<number | null>(null);
     const [togglingId, setTogglingId] = useState<number | null>(null);
 
@@ -95,23 +82,21 @@ const GatewaysPage = () => {
     const [searchInput, setSearchInput] = useUrlSearch();
     const searchQuery = useDeferredValue(searchInput);
     const [driverFilter, setDriverFilter] = useState('all');
-    const [statusFilter, setStatusFilter] = useState<'all' | GwStatus>('all');
+    const [statusFilter, setStatusFilter] = useState<'all' | GatewayState>('all');
 
     const filtered = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
         return gateways.filter((gw) =>
             (driverFilter === 'all' || gw.driver_type === driverFilter)
-            && (statusFilter === 'all' || gwStatus(gw) === statusFilter)
+            && (statusFilter === 'all' || gatewayState(gw) === statusFilter)
             && (!q || gatewayName(gw).toLowerCase().includes(q) || gw.name.toLowerCase().includes(q)
                 || `${gw.driver_type} ${driverLabel(gw.driver_type)}`.toLowerCase().includes(q)
-                || String(gw.connection_config?.ip_address ?? '').toLowerCase().includes(q)
-                || String(gw.connection_config?.endpoint ?? '').toLowerCase().includes(q)
-                || String(gw.connection_config?.host ?? '').toLowerCase().includes(q)));
+                || !!gatewayConnection(gw).address?.toLowerCase().includes(q)));
     }, [gateways, searchQuery, driverFilter, statusFilter]);
     const pager = usePagination(filtered, 25);
     const counts = useMemo(() => {
-        const c = { online: 0, offline: 0, unknown: 0, disabled: 0 };
-        for (const gw of gateways) c[gwStatus(gw)]++;
+        const c: Partial<Record<GatewayState, number>> = {};
+        for (const gw of gateways) c[gatewayState(gw)] = (c[gatewayState(gw)] ?? 0) + 1;
         return c;
     }, [gateways]);
     const presentDrivers = useMemo(() => DRIVERS.filter((d) => gateways.some((g) => g.driver_type === d.type)), [gateways]);
@@ -122,6 +107,7 @@ const GatewaysPage = () => {
         { id: 'driver', label: t('gatewaysPage.col_type') },
         { id: 'config', label: t('gatewaysPage.col_config') },
         { id: 'status', label: t('gatewaysPage.col_status') },
+        { id: 'tags', label: t('gatewaysPage.col_tags') },
         { id: 'enabled', label: t('gatewaysPage.enabled') },
         { id: 'id', label: 'ID' },
     ], ['id']);
@@ -151,7 +137,7 @@ const GatewaysPage = () => {
         try {
             await update({ id: gw.id, data: { enabled: !gw.enabled } });
         } catch (e) {
-            console.error('Failed to toggle gateway enabled state', e);
+            showApiError(e, t('feedback.update_gateway_failed'));
         } finally {
             setTogglingId(null);
         }
@@ -163,6 +149,7 @@ const GatewaysPage = () => {
         const actions: RowAction[] = [
             { id: 'tags', label: t('coreTables.gw.open_tags'), onSelect: () => navigate(`/tags?gateway_id=${gw.id}`) },
         ];
+        if (!isCalculated(gw.driver_type)) actions.push({ id: 'diagnostics', label: t('gatewaysPage.diagnostics'), onSelect: () => navigate(home(gw)) });
         if (isAdmin()) {
             if (scan) {
                 actions.push({ id: 'scan', label: t(DISCOVERY_LABEL[scan]), primary: true,
@@ -177,7 +164,8 @@ const GatewaysPage = () => {
             if (!isCalculated(gw.driver_type)) {
                 actions.push(
                     { id: 'test', label: t('gatewaysPage.test'), primary: canTest, disabled: testing === gw.id, onSelect: () => void handleTest(gw.id) },
-                    { id: 'edit', label: t('common.edit'), primary: !canTest && !scan, onSelect: () => openForm(gw) },
+                    { id: 'edit', label: t('common.edit'), primary: !canTest && !scan, onSelect: () => setForm(gw) },
+                    { id: 'copy', label: t('gatewaysPage.copy'), onSelect: () => setCopying(gw) },
                 );
             }
             actions.push({ id: 'delete', label: t('common.delete'), destructive: true, separatorBefore: true, onSelect: () => void handleDelete(gw) });
@@ -189,17 +177,17 @@ const GatewaysPage = () => {
     if (isError) return <ErrorState title={t('coreTables.gw.load_error')} error={error} onRetry={() => void refetch()} />;
 
     const filtersActive = !!searchInput || driverFilter !== 'all' || statusFilter !== 'all';
-    const visibleCols = 1 + ['area', 'driver', 'config', 'status', 'enabled', 'id'].filter(show).length + 1;
+    const visibleCols = 1 + ['area', 'driver', 'config', 'status', 'tags', 'enabled', 'id'].filter(show).length + 1;
     const areaName = (id: number) => areas.find((a) => a.id === id)?.name;
     // Only the states there are: a plant that works has two choices, not five.
-    const states = (['online', 'offline', 'unknown', 'disabled'] as const).filter((s) => counts[s] > 0 || statusFilter === s);
+    const states = GATEWAY_STATES.filter((s) => counts[s] || statusFilter === s);
 
     const connection = (gw: Gateway) => {
         if (isCalculated(gw.driver_type)) return <span className="text-muted-foreground">–</span>;
         const { address, detail } = gatewayConnection(gw);
         const more = [detail, isPolled(gw.driver_type) && t('gatewaysPage.cfg_scan', { time: formatScanRate(gw.scan_rate_ms) })].filter(Boolean).join(', ');
         return (
-            <div className="min-w-0">
+            <div className="min-w-0 sm:min-w-36">
                 {address
                     ? <span className="break-all font-mono text-xs">{address}</span>
                     : t(gw.driver_type === 'MQTT' ? 'gatewaysPage.cfg_internal_broker' : 'gatewaysPage.cfg_no_endpoint')}
@@ -219,7 +207,7 @@ const GatewaysPage = () => {
                     </Button>
                 )}
                 actions={isAdmin() && (gateways.length > 0 || areas.length === 0) && (
-                    <Button onClick={() => openForm(null)}>
+                    <Button onClick={() => setForm('new')}>
                         <Plus size={16} aria-hidden /> {t('gatewaysPage.add')}
                     </Button>
                 )}
@@ -277,7 +265,7 @@ const GatewaysPage = () => {
                             description={t('gatewaysPage.empty_area')}
                             action={
                                 <div className="flex flex-wrap justify-center gap-2">
-                                    {isAdmin() && <Button onClick={() => openForm(null)}>{t('coreTables.gw.add_first')}</Button>}
+                                    {isAdmin() && <Button onClick={() => setForm('new')}>{t('coreTables.gw.add_first')}</Button>}
                                     <Button variant="outline" onClick={() => setSelectedAreaId(null)}>{t('gatewaysPage.all_areas')}</Button>
                                 </div>
                             }
@@ -290,7 +278,7 @@ const GatewaysPage = () => {
                             action={isAdmin() ? (
                                 <div className="flex flex-wrap justify-center gap-2">
                                     {areas.length > 0 ? (
-                                        <Button onClick={() => openForm(null)}>{t('coreTables.gw.add_first')}</Button>
+                                        <Button onClick={() => setForm('new')}>{t('coreTables.gw.add_first')}</Button>
                                     ) : (
                                         <Button variant="outline" onClick={() => navigate('/areas')}>{t('empty.go_areas')}</Button>
                                     )}
@@ -312,6 +300,7 @@ const GatewaysPage = () => {
                                 {show('driver') && <TableHead>{t('gatewaysPage.col_type')}</TableHead>}
                                 {show('config') && <TableHead>{t('gatewaysPage.col_config')}</TableHead>}
                                 {show('status') && <TableHead>{t('gatewaysPage.col_status')}</TableHead>}
+                                {show('tags') && <TableHead>{t('gatewaysPage.col_tags')}</TableHead>}
                                 {show('enabled') && <TableHead>{t('gatewaysPage.enabled')}</TableHead>}
                                 {show('id') && <TableHead className="text-right">ID</TableHead>}
                                 <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
@@ -323,12 +312,15 @@ const GatewaysPage = () => {
                                     <TableCell colSpan={visibleCols} className="h-20 text-center text-muted-foreground">{t('empty.no_match')}</TableCell>
                                 </TableRow>
                             ) : pager.visible.map((gw) => {
-                                const st = gwStatus(gw);
+                                const st = gatewayState(gw);
+                                const about = st === 'offline'
+                                    ? !!gw.last_seen && t('gatewaysPage.last_seen', { time: shortTime(gw.last_seen) })
+                                    : !!gw.state_since && st !== 'unknown' && st !== 'disabled' && t('gatewaysPage.since', { time: shortTime(gw.state_since) });
                                 return (
-                                    <TableRow key={gw.id} className="cursor-pointer" onClick={() => navigate(`/tags?gateway_id=${gw.id}`)}>
+                                    <TableRow key={gw.id} className="cursor-pointer" onClick={() => navigate(home(gw))}>
                                         <TableCell>
                                             <div>
-                                                <Link to={`/tags?gateway_id=${gw.id}`} onClick={(e) => e.stopPropagation()}
+                                                <Link to={home(gw)} onClick={(e) => e.stopPropagation()}
                                                     className={cn('font-medium hover:underline', !gw.enabled && 'text-muted-foreground')}>
                                                     <span>{gatewayName(gw)}</span>
                                                 </Link>
@@ -338,23 +330,46 @@ const GatewaysPage = () => {
                                                 </span>
                                             </div>
                                         </TableCell>
-                                        {show('area') && <TableCell className="text-muted-foreground max-sm:hidden!">{areaName(gw.area_id) ?? '–'}</TableCell>}
+                                        {show('area') && <TableCell className="whitespace-nowrap text-muted-foreground max-sm:hidden!">{areaName(gw.area_id) ?? '–'}</TableCell>}
                                         {show('driver') && <TableCell className="max-sm:hidden!">{driverLabel(gw.driver_type)}</TableCell>}
                                         {show('config') && <TableCell>{connection(gw)}</TableCell>}
                                         {show('status') && (
                                             <TableCell>
                                                 <div>
-                                                    <StatusBadge tone={STATUS_TONE[st]}>{t(`coreTables.gw.status_${st}`)}</StatusBadge>
-                                                    {st === 'offline' && !!gw.last_seen && testResult?.id !== gw.id && testing !== gw.id && (
-                                                        <p className="mt-0.5 text-xs text-muted-foreground">{t('gatewaysPage.last_seen', { time: lastSeen(gw.last_seen) })}</p>
+                                                    <span className="flex flex-wrap gap-1.5 max-sm:justify-end">
+                                                        <StatusBadge tone={GATEWAY_TONE[st]}>{t(`coreTables.gw.status_${st}`)}</StatusBadge>
+                                                        {gw.device === 'backup' && <StatusBadge tone="warning">{t('gatewaysPage.on_backup')}</StatusBadge>}
+                                                    </span>
+                                                    {testResult?.id !== gw.id && testing !== gw.id && (
+                                                        <>
+                                                            {st === 'error' && gw.state_error && <p className="mt-0.5 line-clamp-2 max-w-72 break-words text-xs" title={gw.state_error}>{gw.state_error}</p>}
+                                                            {about && <p className="mt-0.5 text-xs text-muted-foreground">{about}</p>}
+                                                        </>
                                                     )}
                                                     {testing === gw.id && <p role="status" className="mt-0.5 text-xs text-muted-foreground">{t('gatewaysPage.testing')}</p>}
                                                     {testing !== gw.id && testResult?.id === gw.id && (
-                                                        <p role="status" className={cn('mt-0.5 max-w-64 text-xs', testResult.success ? 'text-foreground' : 'text-status-critical')}>
-                                                            {testResult.message}
+                                                        <p role="status" className={cn('mt-0.5 max-w-64 text-xs', testResult.success ? 'text-foreground' : testResult.code === 'blocked' ? 'text-muted-foreground' : 'text-status-critical')}>
+                                                            {connectionTestText(testResult, t)}
                                                         </p>
                                                     )}
                                                 </div>
+                                            </TableCell>
+                                        )}
+                                        {show('tags') && (
+                                            <TableCell className="whitespace-nowrap">
+                                                {!gw.tag_counts ? <span className="text-muted-foreground">–</span> : st === 'disabled' || gw.tag_counts.total === 0 ? (
+                                                    <span className="text-muted-foreground">{t('gatewaysPage.tags_all', { count: gw.tag_counts.total })}</span>
+                                                ) : (
+                                                    <div>
+                                                        <span>{t('gatewaysPage.tags_good', { count: gw.tag_counts.good })}</span>
+                                                        {notGood(gw.tag_counts) > 0 && (
+                                                            <span className="block text-xs font-medium text-status-critical">{t('gatewaysPage.tags_not_good', { count: notGood(gw.tag_counts) })}</span>
+                                                        )}
+                                                        {gw.tag_counts.waiting > 0 && (
+                                                            <span className="block text-xs text-muted-foreground">{t('gatewaysPage.tags_waiting', { count: gw.tag_counts.waiting })}</span>
+                                                        )}
+                                                    </div>
+                                                )}
                                             </TableCell>
                                         )}
                                         {show('enabled') && (
@@ -382,19 +397,8 @@ const GatewaysPage = () => {
             )}
             <DataTablePagination {...pager} />
 
-            {form.open && (
-                <GatewayFormDialog
-                    key={form.n}
-                    open={form.open}
-                    onOpenChange={(open) => setForm((f) => ({ ...f, open }))}
-                    editing={form.editing}
-                    areas={areas}
-                    defaultAreaId={selectedAreaId}
-                    edgeAgents={edgeAgents}
-                    create={create}
-                    update={update}
-                />
-            )}
+            {form && <GatewayFormDialog editing={form === 'new' ? null : form} defaultAreaId={selectedAreaId} onClose={() => setForm(null)} />}
+            {copying && <CopyGatewayDialog gateway={copying} onClose={() => setCopying(null)} />}
             <GatewayDiscoveryDialog target={discovery} onClose={() => setDiscovery(null)} />
         </div>
     );

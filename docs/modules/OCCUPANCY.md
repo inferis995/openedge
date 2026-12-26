@@ -31,7 +31,8 @@ maggiore di zero. Un valore di qualità non buona è ignorato; se nessuna
 sorgente risponde lo stato resta quello di prima ed è segnato "nessun dato".
 
 **Prenotazioni**: un calendario (Exchange, Google, un sistema di prenotazione
-sale) le invia con una chiave API dell'organizzazione:
+sale) le invia con una chiave API dell'organizzazione che ha il permesso
+*Calendario* (`occupancy`, [API.md](../reference/API.md#chiavi-api)):
 
 ```bash
 curl -X POST https://openedge.example.com/api/occupancy/ingest/bookings \
@@ -98,7 +99,7 @@ spazio:
 | GET | `/api/occupancy/events`, `/bookings`, `/analytics` | ogni membro |
 | POST | `/api/occupancy/bookings` | ogni membro |
 | DELETE | `/api/occupancy/bookings/:id` | amministratori |
-| POST | `/api/occupancy/ingest/bookings` | chiave API (`X-API-Key`) |
+| POST | `/api/occupancy/ingest/bookings` | chiave API `occupancy` (`X-API-Key`) |
 
 ## Interfaccia, CLI, MCP
 

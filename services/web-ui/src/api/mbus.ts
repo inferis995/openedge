@@ -2,10 +2,14 @@ import apiClient from './client';
 
 export interface MbusRecord {
   index: number;
+  /** The record's header in hexadecimal, as the meter's data sheet has it. */
+  key: string;
   quantity: string;
   description: string;
   unit: string;
   value: number | string | null;
+  /** Why there is no value. */
+  error?: string;
   function: string;
   storage: number;
   tariff: number;
@@ -49,12 +53,3 @@ export const mbusApi = {
   importTags: (gatewayId: number, body: { meters?: string[]; points?: { address: string; record: number; name?: string }[]; historize?: boolean }) =>
     apiClient.post<MbusImportResult>(`/gateways/${gatewayId}/mbus/import`, body).then(r => r.data),
 };
-
-// A record as people read it: "Energy 123456 kWh (storage 1)".
-export function recordLabel(r: MbusRecord): string {
-  const extra: string[] = [];
-  if (r.function !== 'instantaneous') extra.push(r.function);
-  if (r.storage > 0) extra.push(`storage ${r.storage}`);
-  if (r.tariff > 0) extra.push(`tariff ${r.tariff}`);
-  return `${r.description}${extra.length ? ` (${extra.join(', ')})` : ''}`;
-}

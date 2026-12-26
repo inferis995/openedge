@@ -16,6 +16,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/forecast"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // ForecastHandler serves tag forecasts and the profiles that shape them.
@@ -39,6 +40,18 @@ type hierarchy struct {
 
 func (h hierarchy) layers(p forecast.Profiles) []forecast.Settings {
 	return p.Layers(h.org, h.site, h.area, h.gateway, h.tag)
+}
+
+// within reports whether an account may see the place. The scope of a request
+// is a word and a number, which only this handler knows how to read.
+func (h hierarchy) within(plant *plantscope.Scope) bool {
+	switch {
+	case h.area != 0:
+		return plant.Area(h.area)
+	case h.site != 0:
+		return plant.Site(h.site)
+	}
+	return true
 }
 
 var errForecastNotFound = errors.New("not found")
@@ -85,7 +98,7 @@ func visible(c *gin.Context, org int) bool {
 
 func (h *ForecastHandler) locateVisible(c *gin.Context, scope forecast.Scope, id int) (hierarchy, bool) {
 	x, err := h.locate(c.Request.Context(), scope, id)
-	if err == nil && !visible(c, x.org) {
+	if err == nil && (!visible(c, x.org) || !x.within(plantscope.From(c))) {
 		err = errForecastNotFound
 	}
 	switch {
@@ -337,6 +350,12 @@ func (h *ForecastHandler) PutProfile(c *gin.Context) {
 	if !ok {
 		return
 	}
+	// What is set on the organization, or on a site, holds for every area of it.
+	if plant := plantscope.From(c); req.Scope == forecast.ScopeOrg && plant.Limited() ||
+		req.Scope == forecast.ScopeSite && !plant.WholeSite(x.site) {
+		plantscope.RefuseWhole(c)
+		return
+	}
 	ctx := c.Request.Context()
 	empty := req.Settings == (forecast.Settings{})
 	var err error
@@ -463,7 +482,8 @@ func (h *ForecastHandler) Overview(c *gin.Context) {
 		JOIN sites s    ON s.id = a.site_id
 		LEFT JOIN tag_forecasts f ON f.tag_id = t.id
 		WHERE s.org_id = $1 AND t.historize = TRUE
-		  AND t.data_type IN ('INT', 'DINT', 'REAL', 'BOOL')
+		  AND t.data_type <> 'STRING'
+		  AND `+plantscope.From(c).Areas("a.id")+`
 		ORDER BY s.name, a.name, g.name, t.alias
 		LIMIT 5000`, orgID)
 	if err != nil {
@@ -606,8 +626,14 @@ func (h *ForecastHandler) CustomProfiles(c *gin.Context) {
 		return
 	}
 	out := []CustomProfile{}
+	plant := plantscope.From(c)
 	for _, sc := range forecast.Scopes {
 		for id, s := range profiles[sc] {
+			if plant.Limited() {
+				if x, lerr := h.locate(c.Request.Context(), sc, id); lerr != nil || !x.within(plant) {
+					continue // of a place the account does not see
+				}
+			}
 			if s.Enabled != nil || s.Kind != nil || s.HorizonHours != nil || s.ContextDays != nil {
 				out = append(out, CustomProfile{Scope: sc, ScopeID: id, Settings: s})
 			}

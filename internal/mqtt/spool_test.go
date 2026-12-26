@@ -284,6 +284,9 @@ func TestPublishingWithNoBrokerSpoolsInsteadOfLosing(t *testing.T) {
 		}
 	}
 
+	if err := c.PublishNow("sys/health/1/7", "online", 1, true); err == nil {
+		t.Error("a state that could not be sent passed for sent")
+	}
 	pending, _, _ := c.spool.Stats()
 	if pending == 0 {
 		t.Fatal("niente è finito sul disco: i cinque campioni sono persi, che è " +

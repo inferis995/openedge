@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { knxApi, KNX_DPTS, fileToBase64, guessDpt, type KnxAddress, type KnxImportResult, type KnxSeen } from '@/api/knx';
+import { knxApi, dptsFor, fileToBase64, type KnxAddress, type KnxImportResult, type KnxSeen } from '@/api/knx';
 import { DiscoveryDialog, PointTable, ScanPanel, TagCell } from '@/components/gateways/discovery';
 import { useNotice, type NoticeState, type PanelProps } from '@/components/gateways/discoveryState';
 import { Network, Upload } from '@/components/icons';
@@ -139,7 +139,7 @@ function BusMonitor({ gatewayId, open, canImport, state }: { gatewayId: number; 
   });
   const seen = useMemo(() => query.data ?? [], [query.data]);
   const add = useMutation({
-    mutationFn: (s: KnxSeen) => knxApi.importPoints(gatewayId, [{ address: s.address, dpt: dpts[s.address] ?? guessDpt(s) }]),
+    mutationFn: (s: KnxSeen) => knxApi.importPoints(gatewayId, [{ address: s.address, dpt: dpts[s.address] ?? dptsFor(s)[0] }]),
     onSuccess: (r) => {
       state.imported(r);
       void qc.invalidateQueries({ queryKey: ['knx-seen', gatewayId] });
@@ -180,9 +180,9 @@ function BusMonitor({ gatewayId, open, canImport, state }: { gatewayId: number; 
                   <TableCell className="text-right max-sm:hidden!">{s.telegrams.toLocaleString(i18n.language)}</TableCell>
                   <TableCell>
                     {s.tag_alias ? <span className="font-medium">{s.tag_alias}</span> : canImport ? (
-                      <NativeSelect value={dpts[s.address] ?? guessDpt(s)} onChange={(e) => setDpts((d) => ({ ...d, [s.address]: e.target.value }))}
+                      <NativeSelect value={dpts[s.address] ?? dptsFor(s)[0]} onChange={(e) => setDpts((d) => ({ ...d, [s.address]: e.target.value }))}
                         aria-label={t('knx.panel.dpt_of', { address: s.address })} className="-my-1 w-56 max-sm:w-52">
-                        {KNX_DPTS.map((d) => <option key={d.value} value={d.value}>{t(`knx.dpt.${d.value.replace('.', '_')}`, { defaultValue: d.label })}</option>)}
+                        {dptsFor(s).map((d) => <option key={d} value={d}>{d} {t(`knx.dpt.${d.replace('.', '_')}`)}</option>)}
                       </NativeSelect>
                     ) : <span className="text-muted-foreground">–</span>}
                   </TableCell>

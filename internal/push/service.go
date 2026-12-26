@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -222,7 +223,9 @@ type Report struct {
 // organization's alarms — its own users and the global administrators, who
 // see every organization — with their preferences. Organization 0 is the
 // platform itself (a gateway or the database in trouble): global
-// administrators only.
+// administrators only. A user limited to some sites or areas gets the alarms
+// raised there ($2 is the alarm; internal/plantscope has the same rule for the
+// pages), and nothing that is about no place at all.
 const recipientsQuery = `
 	SELECT ps.id, ps.user_id, ps.endpoint, ps.p256dh, ps.auth, ps.device_name, ps.user_agent, ps.created_at,
 		ps.last_success_at, ps.last_error, ps.last_error_at,
@@ -232,7 +235,13 @@ const recipientsQuery = `
 	FROM push_subscriptions ps
 	JOIN users u ON u.id = ps.user_id
 	LEFT JOIN push_preferences pp ON pp.user_id = u.id
-	WHERE (u.org_id = $1 AND $1 > 0) OR (u.org_id IS NULL AND u.role = 'admin')
+	LEFT JOIN LATERAL (SELECT g.area_id, a.site_id FROM alarm_events e JOIN tags t ON t.id = e.tag_id
+		JOIN gateways g ON g.id = t.gateway_id JOIN areas a ON a.id = g.area_id WHERE e.id = $2) at ON TRUE
+	WHERE (u.org_id IS NULL AND u.role = 'admin') OR (u.org_id = $1 AND $1 > 0
+		AND (NOT EXISTS (SELECT 1 FROM user_sites x WHERE x.user_id = u.id)
+			OR at.site_id IN (SELECT x.site_id FROM user_sites x WHERE x.user_id = u.id))
+		AND (NOT EXISTS (SELECT 1 FROM user_areas x WHERE x.user_id = u.id)
+			OR at.area_id IN (SELECT x.area_id FROM user_areas x WHERE x.user_id = u.id)))
 	ORDER BY ps.id`
 
 type recipient struct {
@@ -252,7 +261,7 @@ func (s *Service) Deliver(ctx context.Context, a *Alert) (Report, error) {
 	if org == 0 && a.AlarmID > 0 {
 		org = s.alarmOrg(ctx, a.AlarmID)
 	}
-	rows, err := s.db.QueryContext(ctx, recipientsQuery, org)
+	rows, err := s.db.QueryContext(ctx, recipientsQuery, org, a.AlarmID)
 	if err != nil {
 		return rep, fmt.Errorf("push: reading the recipients: %w", err)
 	}
@@ -377,6 +386,9 @@ func (s *Service) sendAll(ctx context.Context, subs []StoredSubscription, p *Pay
 		}
 		return out
 	}
+	// The library pads the message where it lies when there is room after it:
+	// with none left, each sending pads a copy of its own.
+	body = slices.Clip(body)
 	sem := make(chan struct{}, sendConcurrency)
 	var wg sync.WaitGroup
 	for i := range subs {

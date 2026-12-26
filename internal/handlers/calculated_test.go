@@ -2,32 +2,24 @@ package handlers
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
 
 func TestRedisCurrentValues(t *testing.T) {
-	store := map[string]string{
+	cur := RedisCurrentValues(kept{
 		"realtime:1": `{"v":12.5,"ts":1000,"q":0}`,
 		"realtime:2": `{"v":true,"ts":1000,"q":1}`,
 		"realtime:3": `{"v":"n/a","ts":1000,"q":0}`,
 		"realtime:4": `not json`,
-	}
-	get := func(k string) (string, error) {
-		if v, ok := store[k]; ok {
-			return v, nil
-		}
-		return "", errors.New("nil")
-	}
-	cur := RedisCurrentValues(get)
+	})
 	if s, ok := cur(1); !ok || s.V != 12.5 || s.Q != calc.Good || s.Ts != 1000 {
 		t.Fatalf("number: %+v %v", s, ok)
 	}
@@ -64,19 +56,14 @@ func TestCalcErrorCodes(t *testing.T) {
 }
 
 func TestCalcRequestNormalize(t *testing.T) {
-	negative, long := -1.0, strings.Repeat("m", 33)
 	r := CalcRequest{Alias: "  energia ", Expression: "x"}
 	if err := r.normalize(); err != nil || r.Alias != "energia" || r.Trigger != calc.OnChange {
 		t.Fatalf("%v %+v", err, r)
 	}
 	for _, bad := range []CalcRequest{
-		{Alias: ""},
 		{Alias: "x", Trigger: "periodic"},
 		{Alias: "x", Trigger: "periodic", PeriodMs: 100},
-		{Alias: "x", Trigger: "on_change", PeriodMs: 1000},
 		{Alias: "x", Trigger: "sometimes"},
-		{Alias: "x", Deadband: &negative},
-		{Alias: "x", Unit: &long},
 	} {
 		b := bad
 		if b.normalize() == nil {
@@ -85,46 +72,50 @@ func TestCalcRequestNormalize(t *testing.T) {
 	}
 }
 
-// A change of a calculated tag is of the fields given and of nothing else.
-func TestACalculatedTagKeepsWhatIsNotGiven(t *testing.T) {
-	a := newHistoryAPI(t)
-	a.Exec(`ALTER TABLE gateways ADD connection_config JSONB, ADD enabled BOOL`)
-	a.Exec(`CREATE TABLE calculated_tags (tag_id INT PRIMARY KEY, org_id INT, expression TEXT, inputs INT[], bindings JSONB, trigger TEXT,
-		period_ms INT, enabled BOOL, description TEXT, created_by INT, updated_at TIMESTAMPTZ DEFAULT now())`)
-	a.Exec(`CREATE TABLE calc_status (tag_id INT, last_value FLOAT8, last_quality INT, last_eval_at TIMESTAMPTZ, last_error TEXT, evaluations BIGINT)`)
-	h := NewCalcHandler(a.DB.DB, nil, nil)
-	a.r.POST("/api/calculated-tags", h.CreateCalculated)
-	a.r.PUT("/api/calculated-tags/:id", h.UpdateCalculated)
-
-	type settings struct {
-		Alias, Unit, Expression, Trigger, Description string
-		Decimals                                      int
-		Deadband                                      float64
-		Historize, Enabled                            bool
+// A change says only what changes: the rest of the tag stays, and what the
+// tag has beyond its expression is its own.
+//
+//nolint:gocyclo // one scenario against Postgres, step by step
+func TestACalculatedTagKeepsWhatAChangeDoesNotSay(t *testing.T) {
+	conn := plantDB(t)
+	addTag(t, conn, 201, 101, "flow", "DB1.DBD0", "REAL", "")
+	if _, err := conn.ExecContext(t.Context(), `INSERT INTO users (id, username, password_hash, role) VALUES (1, 'mario', 'x', 'admin') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
 	}
-	var got struct {
-		TagID int `json:"tag_id"`
-		settings
+	h := NewCalcHandler(conn, nil, nil)
+	call := api("admin", 101, func(r gin.IRoutes) {
+		r.POST("/c", h.CreateCalculated)
+		r.PUT("/c/:id", h.UpdateCalculated)
+	})
+	code, made := call("POST", "/c", `{"alias":"flow m3/h","area_id":101,"expression":"t201 * 3.6","unit":"m³/h","decimals":1,"deadband":0.2,"description":"from the pump"}`)
+	if code != 201 || made["historize"] != true || made["enabled"] != true {
+		t.Fatalf("%d %v", code, made)
 	}
-	is := func(when string, want settings) {
-		t.Helper()
-		if got.settings != want {
-			t.Errorf("%s: %+v, not %+v", when, got.settings, want)
+	path := fmt.Sprintf("/c/%v", made["tag_id"])
+	id := int(made["tag_id"].(float64))
+	if _, err := conn.ExecContext(t.Context(), `UPDATE tags SET value_labels = '{"0":"dry"}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	code, got := call("PUT", path, `{"trigger":"periodic","period_ms":5000}`)
+	if code != 200 || got["unit"] != "m³/h" || got["deadband"] != 0.2 || got["description"] != "from the pump" || got["period_ms"] != 5000.0 {
+		t.Fatalf("%d %v", code, got)
+	}
+	if code, got = call("PUT", path, `{"trigger":"on_change","unit":""}`); code != 200 || got["unit"] != "" || got["decimals"] != 1.0 || got["period_ms"] != 0.0 {
+		t.Fatalf("%d %v", code, got)
+	}
+	tag, err := tagstore.Get(t.Context(), conn, id)
+	if err != nil || tag.ValueLabels["0"] != "dry" || tag.Description != "from the pump" {
+		t.Errorf("%+v %v", tag, err)
+	}
+	if revs, err := tagstore.Revisions(t.Context(), conn, id, 10); err != nil || len(revs) < 2 || revs[len(revs)-1].Username != "mario" {
+		t.Errorf("the tag's history: %+v %v", revs, err)
+	}
+	for _, body := range []string{`{"alias":""}`, `{"decimals":40}`, `{"deadband":-1}`, `{"expression":"nothing + 1"}`, `{"trigger":"periodic","period_ms":1}`} {
+		if code, got := call("PUT", path, body); code != 400 {
+			t.Errorf("%s: %d %v", body, code, got)
 		}
 	}
-	a.ok(boss, "POST", "/api/calculated-tags", map[string]any{"area_id": 1, "alias": "plain", "expression": "level"}, &got)
-	is("a new one", settings{Alias: "plain", Expression: "level", Trigger: calc.OnChange, Decimals: 2, Historize: true, Enabled: true})
-
-	a.ok(boss, "POST", "/api/calculated-tags", map[string]any{"area_id": 1, "alias": "dose", "expression": "level * 2", "unit": "kg",
-		"decimals": 3, "deadband": 0.5, "historize": false, "description": "what goes in"}, &got)
-	want := settings{Alias: "dose", Unit: "kg", Expression: "level * 2", Trigger: calc.OnChange, Description: "what goes in", Decimals: 3,
-		Deadband: 0.5, Enabled: true}
-	is("created", want)
-	path := fmt.Sprintf("/api/calculated-tags/%d", got.TagID)
-	a.ok(boss, "PUT", path, map[string]any{"expression": "level * 3"}, &got)
-	want.Expression = "level * 3"
-	is("another expression", want)
-	a.ok(boss, "PUT", path, map[string]any{"unit": "", "deadband": 0, "description": ""}, &got)
-	want.Unit, want.Deadband, want.Description = "", 0, ""
-	is("emptied", want)
+	if code, got := call("POST", "/c", `{"alias":"FLOW m3/h","area_id":101,"expression":"1"}`); code != 400 {
+		t.Errorf("a name already taken: %d %v", code, got)
+	}
 }

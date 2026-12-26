@@ -170,7 +170,7 @@ func mintAPIKey(t *testing.T, admin *apiClient, orgID int, name string) string {
 	t.Helper()
 
 	status, body := admin.do("POST", fmt.Sprintf("/api/organizations/%d/api-keys", orgID),
-		map[string]string{"name": name})
+		map[string]interface{}{"name": name, "scopes": []string{"edge"}})
 	if status != 201 {
 		t.Fatalf("creating an API key returned %d: %s", status, truncate(body))
 	}

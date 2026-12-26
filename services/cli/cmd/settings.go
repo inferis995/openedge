@@ -19,7 +19,7 @@ var settingsCmd = &cobra.Command{
 }
 
 func init() {
-	settingsCmd.AddCommand(newWriteMaxAgeCmd(), newRetainCmd(), newPublishModeCmd(), newHistoryRetentionCmd(), newHistoryMaxIntervalCmd())
+	settingsCmd.AddCommand(newWriteMaxAgeCmd(), newPublishModeCmd(), newHistoryRetentionCmd(), newHistoryMaxIntervalCmd())
 	rootCmd.AddCommand(settingsCmd)
 }
 
@@ -76,46 +76,6 @@ Between 5 and 3600 seconds; 30 suits nearly everyone.`,
 				return err
 			}
 			PrintSuccess("write commands now stay valid for %d seconds", n)
-			return nil
-		},
-	}
-}
-
-// Values on the Unified Namespace are always retained, so a late subscriber
-// (external app, monitor "Ultimi valori" tab) immediately reads the freshest
-// known value. The setting is kept only so old scripts work.
-func newRetainCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "retain [on|off]",
-		Short: "Show or set retained publishing of the last known values",
-		Long: `Values on the Unified Namespace (uns/{org}/{site}/{area}/{line}/{machine}/{measure})
-are always published retained: one message per tag is kept by the broker and
-handed to any late subscriber, and cleared when the tag is deleted or moves.
-This setting no longer changes it; it is kept so existing scripts keep working.`,
-		Args: cobra.MaximumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			client := GetClient()
-			if len(args) == 0 {
-				return showSetting(cmd, client, func(s map[string]interface{}) string {
-					return "Retain last values: " + settingOr(s, "retain_last_values", "true (default)") + "."
-				})
-			}
-			on := false
-			switch args[0] {
-			case "on", "true", "1":
-				on = true
-			case "off", "false", "0":
-			default:
-				return badUsage("on or off, not %q", args[0])
-			}
-			if err := saveSettings(client, map[string]interface{}{"retain_last_values": on}); err != nil {
-				return err
-			}
-			if on {
-				PrintSuccess("saved (the Unified Namespace is always retained)")
-			} else {
-				PrintSuccess("saved — note: the Unified Namespace is always retained, this no longer turns it off")
-			}
 			return nil
 		},
 	}

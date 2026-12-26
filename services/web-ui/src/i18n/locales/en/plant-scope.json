@@ -1,0 +1,8 @@
+{
+  "plantScope": {
+    "page": "Your account sees only some sites or areas. This page also covers the rest of the organization: that part is not shown.",
+    "whole": "Your account is limited to some sites or areas, and this covers the whole organization.",
+    "outside": "This touches points outside the sites and areas of your account.",
+    "user_hint": "With sites or areas chosen, the account sees and commands only those: tags, live and historical values, alarms, synoptics, recipes and notifications. Orders, maintenance, quality, shifts and registers stay shared by the whole organization; its totals, reports and settings are not available."
+  }
+}

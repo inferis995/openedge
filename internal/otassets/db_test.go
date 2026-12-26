@@ -71,7 +71,7 @@ func TestInventoryLifecycle(t *testing.T) {
 	// What OpenEdge knows: an S7 gateway, a BACnet gateway with a device,
 	// an EtherNet/IP gateway whose upload read the identity.
 	compliancetest.Exec(t, conn,
-		`UPDATE gateways SET driver_type = 'S7', connection_config = '{"ip":"192.168.10.11","rack":0,"slot":1,"password":"secret"}' WHERE id = 1`,
+		`UPDATE gateways SET driver_type = 'S7', connection_config = '{"host":"192.168.10.11","rack":0,"slot":1,"password":"secret"}' WHERE id = 1`,
 		`INSERT INTO gateways (area_id, name, driver_type, connection_config) VALUES (1, 'BMS', 'BACNET_IP', '{"local_address":"0.0.0.0"}'),
 			(1, 'Logix', 'ETHERNET_IP', '{"host":"192.168.10.12","port":44818}')`,
 		`INSERT INTO bacnet_devices (gateway_id, device_instance, address, name, vendor_name, model_name) VALUES (3, 2001, '192.168.20.5:47808', 'UTA-01', 'Siemens Building Technologies', 'PXC4')`,

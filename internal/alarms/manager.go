@@ -224,7 +224,9 @@ func (m *Manager) loadGatewayContext() {
 	}
 }
 
-// LoadDefinitions reads all enabled alarm definitions for tags in this gateway
+// LoadDefinitions reads the enabled alarm definitions of this gateway's tags,
+// but those of the tags switched off: nothing is read of them, and their
+// silence is wanted.
 func (m *Manager) LoadDefinitions() {
 	if m.db == nil {
 		log.Printf("[ALARM-MANAGER] Cannot load definitions: db is nil")
@@ -234,10 +236,10 @@ func (m *Manager) LoadDefinitions() {
 	log.Printf("[ALARM-MANAGER] Loading definitions for gateway %d...", m.gatewayID)
 
 	rows, err := m.db.Query(`
-		SELECT a.id, a.tag_id, a.alarm_type, a.threshold, a.deadband, a.delay_seconds, a.severity, a.message, a.enabled
+		SELECT a.id, a.tag_id, a.alarm_type, a.threshold, a.deadband, a.delay_seconds, a.severity, COALESCE(a.message, ''), a.enabled
 		FROM alarm_definitions a
 		JOIN tags t ON a.tag_id = t.id
-		WHERE t.gateway_id = $1 AND a.enabled = true
+		WHERE t.gateway_id = $1 AND a.enabled = true AND t.enabled
 	`, m.gatewayID)
 
 	if err != nil {
@@ -418,6 +420,17 @@ func (m *Manager) EvaluateTag(tagID int, alias string, value interface{}, qualit
 // overtemperature hours after it happened. The health rules still count the
 // arrival as the sign of life, since that is what they watch for.
 func (m *Manager) EvaluateTagAt(tagID int, alias string, value interface{}, quality int, at time.Time) {
+	m.evaluate(tagID, alias, value, quality, at, true)
+}
+
+// EvaluateThresholdsAt judges a value that is no sign of life of its device:
+// one a person forced, or one of before the last, that came late. Frozen and
+// comm_loss go on counting the real silence.
+func (m *Manager) EvaluateThresholdsAt(tagID int, alias string, value interface{}, quality int, at time.Time) {
+	m.evaluate(tagID, alias, value, quality, at, false)
+}
+
+func (m *Manager) evaluate(tagID int, alias string, value interface{}, quality int, at time.Time, live bool) {
 	floatVal, isNumeric := toFloat(value)
 	if quality != qualityGood || !isNumeric {
 		// Bad quality, or a type the value rules cannot compare. Nothing here
@@ -429,10 +442,14 @@ func (m *Manager) EvaluateTagAt(tagID int, alias string, value interface{}, qual
 	}
 
 	m.mu.Lock()
-	m.remember(tagID, reading{alias: alias, value: floatVal, at: at})
+	if live || !at.Before(m.readings[tagID].at) {
+		m.remember(tagID, reading{alias: alias, value: floatVal, at: at})
+	}
 	if defs := m.definitions[tagID]; len(defs) > 0 {
-		// The sign of life the health rules wait for.
-		m.recordGoodSample(tagID, defs, floatVal, time.Now())
+		if live {
+			// The sign of life the health rules wait for.
+			m.recordGoodSample(tagID, defs, floatVal, time.Now())
+		}
 		m.judge(tagID, alias, defs, floatVal, at)
 	}
 	m.mu.Unlock()

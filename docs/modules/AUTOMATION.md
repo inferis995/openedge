@@ -15,7 +15,7 @@ piattaforma**, lo stesso del caricamento di una ricetta:
 - il valore, in unità ingegneristiche, è riportato in scala per il
   dispositivo e controllato rispetto al tipo del tag;
 - il driver conferma la scrittura e, dove può, la rilegge dal dispositivo
-  (`cmd/write/result/{gateway}`): un valore non confermato entro 5 s è un
+  (`cmd/write/result/{gateway}`): un valore non confermato entro 10 s è un
   errore;
 - un tag le cui scritture richiedono la firma elettronica (pacchetto
   Compliance) è rifiutato;

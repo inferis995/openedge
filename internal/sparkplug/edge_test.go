@@ -1,6 +1,7 @@
 package sparkplug
 
 import (
+	"errors"
 	"math"
 	"strings"
 	"sync"
@@ -416,11 +417,11 @@ func TestThePublisherFollowsThePublishMode(t *testing.T) {
 	p.Define(Gateway{OrgID: 3, ID: 7, Name: "PLC Linea 1", Protocol: "MODBUS_TCP"}, plant())
 	defer p.Close()
 	c := b.conn(t, 0)
-	_ = p.Publish(11, 1.5, 0, 1, false)
+	_ = p.Publish(11, 1.5, 0, 1)
 	mode = models.PublishModeLegacyOnly
-	_ = p.Publish(11, 2.5, 0, 2, false)
+	_ = p.Publish(11, 2.5, 0, 2)
 	mode = models.PublishModeSparkplugOnly
-	_ = p.Publish(11, 3.5, 0, 3, false)
+	_ = p.Publish(11, 3.5, 0, 3)
 	if n := len(ns.messages()); n != 2 {
 		t.Fatalf("namespace got %d values, want 2 (dual, legacy only)", n)
 	}
@@ -439,6 +440,15 @@ func TestThePublisherFollowsThePublishMode(t *testing.T) {
 	if last := c.messages()[len(c.messages())-1]; !strings.Contains(last.topic, "/NDEATH/plc-linea-1_7") {
 		t.Fatalf("the old node did not die: %s", last.topic)
 	}
+	// Sparkplug alone, and its session lost: the value goes to the history by
+	// the driver's own connection, which keeps it while the broker is away. It
+	// is not the current value of the namespace, which nobody keeps there.
+	c2.lost(errors.New("EOF"))
+	_ = p.Publish(11, 4.5, 0, 4)
+	if out := ns.messages(); len(out) != 3 || out[2].retained || !strings.Contains(string(out[2].payload), `"past":true`) ||
+		!strings.Contains(string(out[2].payload), `4.5`) {
+		t.Fatalf("a value while Sparkplug has no session: %+v", out)
+	}
 }
 
 // A transmitter in fault leaves a NaN or an infinity in its register: a value
@@ -453,14 +463,14 @@ func TestANumberThatIsNotFiniteIsALostValue(t *testing.T) {
 	c := b.conn(t, 0)
 	for _, mode = range []models.PublishMode{models.PublishModeDual, models.PublishModeLegacyOnly, models.PublishModeSparkplugOnly} {
 		for _, v := range []any{math.NaN(), float32(math.NaN()), math.Inf(1), float32(math.Inf(-1))} {
-			_ = p.Publish(11, float32(4.5), 0, 1000, false)
+			_ = p.Publish(11, float32(4.5), 0, 1000)
 			values, metrics := len(ns.messages()), len(c.messages())
-			if err := p.Publish(11, v, 0, 2000, false); err != nil {
+			if err := p.Publish(11, v, 0, 2000); err != nil {
 				t.Errorf("%s, %v: %v", mode, v, err)
 			}
 			if mode != models.PublishModeSparkplugOnly {
 				got := ns.messages()[values:]
-				if len(got) != 1 || string(got[0].payload) != `{"tag_id":11,"org_id":3,"v":null,"ts":2000,"q":2}` {
+				if len(got) != 1 || string(got[0].payload) != `{"tag_id":11,"org_id":3,"v":null,"ts":2000,"q":2,"qr":"sensor_failure"}` {
 					t.Errorf("%s, %v: %+v", mode, v, got)
 				}
 			}
@@ -486,4 +496,10 @@ func waitFor(t *testing.T, ok func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("timed out")
+}
+
+// toInt64 reads a decoded integer whatever its width.
+func toInt64(v interface{}) int64 {
+	n, _ := models.Number(v)
+	return int64(n)
 }

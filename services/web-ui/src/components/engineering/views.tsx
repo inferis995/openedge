@@ -45,7 +45,7 @@ export function PlanView({ plan, onlyChanges }: { plan: Plan; onlyChanges: boole
     const points = onlyChanges ? plan.points.filter((p) => p.action !== 'unchanged') : plan.points;
     const changes = (p: PointPlan) => (p.problems ?? []).length > 0
         ? <span className="text-status-critical">{(p.problems ?? []).map(problemText).join('. ')}</span>
-        : (p.changes ?? []).map((c) => t(`engineering.change.${c}`, { defaultValue: c })).join(', ');
+        : [...new Set((p.changes ?? []).map((c) => t([`engineering.field.${c}`, `tags.fields.${c}`], { defaultValue: c })))].join(', ');
     return (
         <div className="space-y-4">
             {problems.length > 0 && (

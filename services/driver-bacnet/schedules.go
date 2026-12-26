@@ -1,24 +1,26 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
-	"sync"
 	"time"
+
+	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
 )
 
-// Schedules and calendars of the devices: read on request into
-// bacnet_schedules, where core-api shows them; changed on request, when the
-// gateway allows commands, then read again. Asked on sys/bacnet/schedule/
-// {gateway}:
+// scheduleRequest is what core-api asks about the schedules and calendars of a
+// device, on sys/bacnet/schedule/{gateway}:
 //
 //	{"op": "refresh", "device": 1001}
 //	{"op": "write", "device": 1001, "kind": "schedule", "instance": 1, "doc": {...}, "user": "mario"}
-
+//
+// What they hold goes to bacnet_schedules, where core-api shows it.
 type scheduleRequest struct {
 	Op       string              `json:"op"`
 	Device   uint32              `json:"device"`
@@ -28,253 +30,180 @@ type scheduleRequest struct {
 	User     string              `json:"user"`
 }
 
-var scheduleMu sync.Mutex // one schedule job at a time
-
-func scheduleTopic(gatewayID int) string { return fmt.Sprintf("sys/bacnet/schedule/%d", gatewayID) }
-
-func (d *Driver) handleScheduleRequest(_ string, payload []byte) {
+func (p *protocol) onSchedule(_ string, payload []byte) {
 	var req scheduleRequest
 	if json.Unmarshal(payload, &req) != nil || req.Device >= bacnet.MaxInstance {
 		return
 	}
-	go func() {
-		scheduleMu.Lock()
-		defer scheduleMu.Unlock()
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	n := p.network()
+	if n == nil {
+		log.Printf("the schedules of device %d: %v", req.Device, errOff)
+		return
+	}
+	n.spawn("the schedules", func() {
+		n.schedules.Lock()
+		defer n.schedules.Unlock()
+		ctx, cancel := context.WithTimeout(n.ctx, 5*time.Minute)
 		defer cancel()
 		switch req.Op {
 		case "refresh":
-			if err := d.refreshSchedules(ctx, req.Device); err != nil {
-				log.Printf("%s schedules of device %d: %v", logPrefix, req.Device, err)
+			if err := n.refreshSchedules(ctx, req.Device); err != nil {
+				log.Printf("the schedules of device %d: %v", req.Device, err)
 			}
 		case "write":
-			d.writeSchedule(ctx, &req)
+			n.changeSchedule(ctx, &req)
 		}
-	}()
-}
-
-func (d *Driver) scheduleDevice(ctx context.Context, inst uint32) (*bacnet.Client, bacnet.Address, error) {
-	c, _ := d.net.currentClient()
-	if c == nil {
-		return nil, bacnet.Address{}, fmt.Errorf("the BACnet client is not running")
-	}
-	st, err := d.net.resolve(ctx, c, inst)
-	if err != nil {
-		return nil, bacnet.Address{}, err
-	}
-	d.net.mu.Lock()
-	addr := st.dev.Addr
-	d.net.mu.Unlock()
-	return c, addr, nil
+	})
 }
 
 // refreshSchedules reads every schedule and calendar of a device.
-func (d *Driver) refreshSchedules(ctx context.Context, inst uint32) error {
-	c, addr, err := d.scheduleDevice(ctx, inst)
+func (n *network) refreshSchedules(ctx context.Context, id uint32) error {
+	c, dev, err := n.speak(id)
 	if err != nil {
 		return err
 	}
-	d.net.mu.Lock()
-	dev := d.net.devices[inst].dev
-	d.net.mu.Unlock()
 	list, err := c.ObjectList(ctx, dev)
 	if err != nil {
 		return err
 	}
-	seen := map[bacnet.ObjectID]bool{}
+	seen := []string{}
 	for _, o := range list {
-		if o.Type != bacnet.ObjectSchedule && o.Type != bacnet.ObjectCalendar {
-			continue
+		if o.Type == bacnet.ObjectSchedule || o.Type == bacnet.ObjectCalendar {
+			seen = append(seen, fmt.Sprintf("%d:%d", o.Type, o.Instance))
+			doc, err := readSchedule(ctx, c, dev.Addr, o)
+			n.saveSchedule(ctx, id, o, &doc, err)
 		}
-		seen[o] = true
-		doc, rerr := readScheduleDoc(ctx, c, addr, o)
-		d.saveSchedule(ctx, inst, o, &doc, rerr)
 	}
-	return d.dropMissingSchedules(ctx, inst, seen)
+	_, err = n.r.DB.ExecContext(ctx, `DELETE FROM bacnet_schedules WHERE gateway_id = $1 AND device_instance = $2
+		AND NOT object_type || ':' || object_instance = ANY($3)`, n.r.GatewayID, id, pq.Array(seen))
+	return err
 }
 
-// readScheduleDoc reads a schedule's or calendar's properties.
-func readScheduleDoc(ctx context.Context, c *bacnet.Client, addr bacnet.Address, o bacnet.ObjectID) (bacnet.ScheduleDoc, error) {
+// readSchedule reads what a schedule or a calendar holds.
+func readSchedule(ctx context.Context, c *bacnet.Client, addr bacnet.Address, o bacnet.ObjectID) (doc bacnet.ScheduleDoc, err error) {
 	name, _ := c.ReadProperty(ctx, addr, o, bacnet.PropObjectName, nil)
-	pv, _ := c.ReadProperty(ctx, addr, o, bacnet.PropPresentValue, nil)
+	now, _ := c.ReadProperty(ctx, addr, o, bacnet.PropPresentValue, nil)
 	if o.Type == bacnet.ObjectCalendar {
 		raw, err := c.ReadPropertyRaw(ctx, addr, o, bacnet.PropDateList)
 		if err != nil {
-			return bacnet.ScheduleDoc{}, err
+			return doc, err
 		}
 		dates, err := bacnet.DecodeDateList(raw)
 		if err != nil {
-			return bacnet.ScheduleDoc{}, err
+			return doc, err
 		}
-		return bacnet.CalendarDocOf(o.Instance, text(name), pv, dates), nil
+		return bacnet.CalendarDocOf(o.Instance, text(name), now, dates), nil
 	}
 	raw, err := c.ReadPropertyRaw(ctx, addr, o, bacnet.PropWeeklySchedule)
 	if err != nil {
-		return bacnet.ScheduleDoc{}, err
+		return doc, err
 	}
 	week, err := bacnet.DecodeWeeklySchedule(raw)
 	if err != nil {
-		return bacnet.ScheduleDoc{}, err
+		return doc, err
 	}
-	var exc []bacnet.SpecialEvent
-	// The exception schedule is optional: a schedule without one is fine.
-	if raw, eerr := c.ReadPropertyRaw(ctx, addr, o, bacnet.PropExceptionSchedule); eerr == nil {
-		if exc, err = bacnet.DecodeExceptionSchedule(raw); err != nil {
-			return bacnet.ScheduleDoc{}, err
-		}
+	var exceptions []bacnet.SpecialEvent
+	raw, err = c.ReadPropertyRaw(ctx, addr, o, bacnet.PropExceptionSchedule)
+	if err == nil {
+		exceptions, err = bacnet.DecodeExceptionSchedule(raw)
+	}
+	if err != nil && !bacnet.IsMissing(err) { // a schedule can do without
+		return doc, err
 	}
 	def, _ := c.ReadProperty(ctx, addr, o, bacnet.PropScheduleDefault, nil)
-	return bacnet.ScheduleDocOf(o.Instance, text(name), pv, def, &week, exc), nil
+	return bacnet.ScheduleDocOf(o.Instance, text(name), now, def, &week, exceptions), nil
 }
 
-func (d *Driver) saveSchedule(ctx context.Context, dev uint32, o bacnet.ObjectID, doc *bacnet.ScheduleDoc, readErr error) {
-	errText := ""
-	var raw []byte
-	if readErr != nil {
-		errText = readErr.Error()
-	} else {
-		raw, _ = json.Marshal(doc)
+func (n *network) saveSchedule(ctx context.Context, id uint32, o bacnet.ObjectID, doc *bacnet.ScheduleDoc, failure error) {
+	var body interface{}
+	reason := ""
+	if failure != nil {
+		reason = failure.Error()
+	} else if b, err := json.Marshal(doc); err == nil {
+		body = b
 	}
-	if _, err := d.database.ExecContext(ctx, `
-		INSERT INTO bacnet_schedules (gateway_id, device_instance, object_type, object_instance, name, doc, read_at, error)
+	if _, err := n.r.DB.ExecContext(ctx, `
+		INSERT INTO bacnet_schedules AS s (gateway_id, device_instance, object_type, object_instance, name, doc, read_at, error)
 		VALUES ($1, $2, $3, $4, $5, $6, now(), NULLIF($7, ''))
 		ON CONFLICT (gateway_id, device_instance, object_type, object_instance) DO UPDATE SET
-			name = CASE WHEN EXCLUDED.doc IS NULL THEN bacnet_schedules.name ELSE EXCLUDED.name END,
-			doc = COALESCE(EXCLUDED.doc, bacnet_schedules.doc),
-			read_at = now(), error = EXCLUDED.error`,
-		d.gatewayID, int64(dev), int(o.Type), int64(o.Instance), doc.Name, nullJSON(raw), errText); err != nil {
-		log.Printf("%s saving schedule %s: %v", logPrefix, o, err)
+			name = CASE WHEN EXCLUDED.doc IS NULL THEN s.name ELSE EXCLUDED.name END,
+			doc = COALESCE(EXCLUDED.doc, s.doc), read_at = now(), error = EXCLUDED.error`,
+		n.r.GatewayID, id, o.Type, o.Instance, doc.Name, body, reason); err != nil {
+		log.Printf("%s of device %d: %v", o, id, err)
 	}
 }
 
-func nullJSON(b []byte) interface{} {
-	if len(b) == 0 {
-		return nil
-	}
-	return b
-}
-
-func (d *Driver) dropMissingSchedules(ctx context.Context, dev uint32, seen map[bacnet.ObjectID]bool) error {
-	rows, err := d.database.QueryContext(ctx, `SELECT object_type, object_instance FROM bacnet_schedules
-		WHERE gateway_id = $1 AND device_instance = $2`, d.gatewayID, int64(dev))
-	if err != nil {
-		return err
-	}
-	var gone []bacnet.ObjectID
-	for rows.Next() {
-		var typ int
-		var inst int64
-		if rows.Scan(&typ, &inst) == nil {
-			o := bacnet.ObjectID{Type: uint16(typ), Instance: uint32(inst)}
-			if !seen[o] {
-				gone = append(gone, o)
-			}
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	_ = rows.Close()
-	for _, o := range gone {
-		_, _ = d.database.ExecContext(ctx, `DELETE FROM bacnet_schedules WHERE gateway_id = $1 AND device_instance = $2
-			AND object_type = $3 AND object_instance = $4`, d.gatewayID, int64(dev), int(o.Type), int64(o.Instance))
-	}
-	return nil
-}
-
-// writeSchedule changes a schedule (weekly and exceptions) or a calendar
-// (dates), then reads it again so what is stored is what the device holds.
-func (d *Driver) writeSchedule(ctx context.Context, req *scheduleRequest) {
+// changeSchedule changes a schedule (the week and the exceptions) or a calendar
+// (the dates), and reads it back: what is stored is what the device holds.
+func (n *network) changeSchedule(ctx context.Context, req *scheduleRequest) {
 	o := bacnet.ObjectID{Type: bacnet.ObjectSchedule, Instance: req.Instance}
 	if req.Kind == "calendar" {
 		o.Type = bacnet.ObjectCalendar
 	}
-	err := d.doWriteSchedule(ctx, req, o)
-	status, errText := "written", ""
+	c, dev, err := n.speak(req.Device)
+	if err == nil {
+		err = n.writeSchedule(ctx, c, dev.Addr, req, o)
+		// Before the outcome: whoever sees "written" sees what it holds.
+		doc, failure := readSchedule(ctx, c, dev.Addr, o)
+		n.saveSchedule(ctx, req.Device, o, &doc, failure)
+	}
+	status, reason := "written", ""
 	if err != nil {
-		status, errText = "failed", err.Error()
-		log.Printf("%s writing %s of device %d: %v", logPrefix, o, req.Device, err)
-	} else {
-		log.Printf("%s %s of device %d written by %s", logPrefix, o, req.Device, req.User)
+		status, reason = "failed", err.Error()
 	}
-	// Read back first, then say how it went: whoever sees "written" sees
-	// what the device holds.
-	if c, addr, rerr := d.scheduleDevice(ctx, req.Device); rerr == nil {
-		doc, readErr := readScheduleDoc(ctx, c, addr, o)
-		d.saveSchedule(ctx, req.Device, o, &doc, readErr)
-	}
-	if _, uerr := d.database.ExecContext(ctx, `
+	log.Printf("%s of device %d, changed by %q: %s %s", o, req.Device, req.User, status, reason)
+	if _, err := n.r.DB.ExecContext(ctx, `
 		UPDATE bacnet_schedules SET write_status = $5, write_error = NULLIF($6, ''), written_at = now(), written_by = $7
 		WHERE gateway_id = $1 AND device_instance = $2 AND object_type = $3 AND object_instance = $4`,
-		d.gatewayID, int64(req.Device), int(o.Type), int64(o.Instance), status, errText, req.User); uerr != nil {
-		log.Printf("%s schedule status: %v", logPrefix, uerr)
+		n.r.GatewayID, req.Device, o.Type, o.Instance, status, reason, req.User); err != nil {
+		log.Printf("%s of device %d: %v", o, req.Device, err)
 	}
-	d.auditSchedule(req, o, err)
+	n.auditEntry("bacnet.schedule", map[string]interface{}{"device": req.Device, "object": o.String(), "user": req.User,
+		"result": cmp.Or(reason, status), "gateway_id": n.r.GatewayID}, err == nil)
 }
 
-func (d *Driver) doWriteSchedule(ctx context.Context, req *scheduleRequest, o bacnet.ObjectID) error {
-	cfg := d.cfg()
-	if cfg == nil || !cfg.BACnet.WritesEnabled {
-		return fmt.Errorf("commands are off for this gateway (writes_enabled)")
+func (n *network) writeSchedule(ctx context.Context, c *bacnet.Client, addr bacnet.Address, req *scheduleRequest, o bacnet.ObjectID) error {
+	if !n.cfg.WritesEnabled {
+		return errWritesOff
 	}
 	if req.Doc == nil {
-		return fmt.Errorf("no schedule to write")
-	}
-	c, addr, err := d.scheduleDevice(ctx, req.Device)
-	if err != nil {
-		return err
+		return errors.New("no schedule to write")
 	}
 	if o.Type == bacnet.ObjectCalendar {
-		dates, derr := bacnet.DatesOf(req.Doc)
-		if derr != nil {
-			return derr
+		dates, err := bacnet.DatesOf(req.Doc)
+		if err != nil {
+			return err
 		}
-		b, eerr := bacnet.EncodeDateList(dates)
-		if eerr != nil {
-			return eerr
+		raw, err := bacnet.EncodeDateList(dates)
+		if err != nil {
+			return err
 		}
-		return c.WritePropertyRaw(ctx, addr, o, bacnet.PropDateList, b)
+		return c.WritePropertyRaw(ctx, addr, o, bacnet.PropDateList, raw)
 	}
-	// The values go in the type the schedule has in the device, whatever the
+	// The values are of the type the device's schedule has, whatever the
 	// request says.
-	current, err := readScheduleDoc(ctx, c, addr, o)
+	current, err := readSchedule(ctx, c, addr, o)
 	if err != nil {
 		return fmt.Errorf("reading the schedule first: %w", err)
 	}
-	week, events, err := bacnet.ScheduleOf(req.Doc, current.ValueType)
+	week, exceptions, err := bacnet.ScheduleOf(req.Doc, current.ValueType)
 	if err != nil {
 		return err
 	}
-	wb, err := bacnet.EncodeWeeklySchedule(&week)
+	rawWeek, err := bacnet.EncodeWeeklySchedule(&week)
 	if err != nil {
 		return err
 	}
-	if werr := c.WritePropertyRaw(ctx, addr, o, bacnet.PropWeeklySchedule, wb); werr != nil {
-		return fmt.Errorf("weekly schedule: %w", werr)
-	}
-	eb, err := bacnet.EncodeExceptionSchedule(events)
+	rawExceptions, err := bacnet.EncodeExceptionSchedule(exceptions)
 	if err != nil {
 		return err
 	}
-	if err := c.WritePropertyRaw(ctx, addr, o, bacnet.PropExceptionSchedule, eb); err != nil {
-		return fmt.Errorf("exceptions: %w", err)
+	if err := c.WritePropertyRaw(ctx, addr, o, bacnet.PropWeeklySchedule, rawWeek); err != nil {
+		return fmt.Errorf("the week: %w", err)
+	}
+	if err := c.WritePropertyRaw(ctx, addr, o, bacnet.PropExceptionSchedule, rawExceptions); err != nil &&
+		(len(exceptions) > 0 || !bacnet.IsMissing(err)) {
+		return fmt.Errorf("the exceptions, after the week was written: %w", err)
 	}
 	return nil
-}
-
-func (d *Driver) auditSchedule(req *scheduleRequest, o bacnet.ObjectID, err error) {
-	source := fmt.Sprintf("driver-bacnet:%d", d.gatewayID)
-	result := "written"
-	if err != nil {
-		result = err.Error()
-	}
-	details, _ := json.Marshal(map[string]interface{}{"device": req.Device, "object": o.String(), "user": req.User,
-		"result": result, "gateway_id": d.gatewayID})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if _, aerr := d.database.ExecContext(ctx, `
-		INSERT INTO audit_logs (user_id, username, action, ip_address, user_agent, details, success)
-		VALUES (NULL, $1, 'bacnet.schedule', '0.0.0.0', $2, $3, $4)`, source, "openedge/"+source, details, err == nil); aerr != nil {
-		log.Printf("%s audit: %v", logPrefix, aerr)
-	}
 }

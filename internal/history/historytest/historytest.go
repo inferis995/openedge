@@ -75,14 +75,14 @@ func New(t testing.TB) *DB {
 	d.Exec(`CREATE TABLE organizations (id SERIAL PRIMARY KEY, name TEXT, timezone TEXT)`)
 	d.Exec(`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT, name TEXT, timezone TEXT)`)
 	d.Exec(`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`)
-	d.Exec(`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT, driver_type TEXT NOT NULL DEFAULT 'S7', scan_rate_ms INT NOT NULL DEFAULT 1000)`)
+	d.Exec(`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT, driver_type TEXT NOT NULL DEFAULT 'S7', scan_rate_ms INT NOT NULL DEFAULT 1000, enabled BOOL NOT NULL DEFAULT true)`)
 	d.Exec(`CREATE TABLE assets (id SERIAL PRIMARY KEY, org_id INT, area_id INT, name TEXT, line TEXT, equipment_type TEXT, description TEXT)`)
 	d.Exec(`CREATE TABLE asset_tags (asset_id INT, tag_id INT)`)
 	d.Exec(`CREATE TABLE uns_topic_pins (tag_id INT, topic TEXT)`)
 	d.Exec(`CREATE TABLE user_sites (user_id INT, site_id INT)`)
 	d.Exec(`CREATE TABLE user_areas (user_id INT, area_id INT)`)
 	d.Exec(`CREATE TABLE global_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, description TEXT)`)
-	d.Exec(`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, code TEXT, alias TEXT, data_type TEXT, historize BOOL DEFAULT true,
+	d.Exec(`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, code TEXT, alias TEXT, data_type TEXT, historize BOOL DEFAULT true, enabled BOOL NOT NULL DEFAULT true, scan_rate_ms INT, publish_deadband FLOAT8,
 		historize_deadband FLOAT8 DEFAULT 0, eu_unit TEXT NOT NULL DEFAULT '', eu_decimals INT NOT NULL DEFAULT 2, value_labels JSONB,
 		scaling_enabled BOOL NOT NULL DEFAULT false, scaling_eu_min FLOAT8 NOT NULL DEFAULT 0, scaling_eu_max FLOAT8 NOT NULL DEFAULT 100,
 		scaling_raw_min FLOAT8 NOT NULL DEFAULT 0, scaling_raw_max FLOAT8 NOT NULL DEFAULT 100, scaling_clamp BOOL NOT NULL DEFAULT true,

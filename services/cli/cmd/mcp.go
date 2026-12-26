@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -159,7 +160,7 @@ func annotateTool(name string) *mcpToolAnnotations {
 		}
 		a.ReadOnlyHint = &t
 		a.IdempotentHint = &t
-	case "delete", "write", "fleet", "send", "release":
+	case "delete", "write", "force", "fleet", "send", "release":
 		f := false
 		a.DestructiveHint = &t
 		a.IdempotentHint = &f
@@ -587,49 +588,6 @@ func buildClassicTools() []mcpTool {
 			InputSchema: jsonSchema(map[string]interface{}{}),
 		},
 		{
-			Name:        "list_gateways",
-			Description: "List all gateways, optionally filtered by organization",
-			InputSchema: jsonSchema(map[string]interface{}{
-				"org_id": propInt("Filter by organization ID (optional)"),
-			}),
-		},
-		{
-			Name: "list_tags",
-			Description: "List tags: id, alias, gateway_id, data_type, eu_unit by default. " +
-				"Narrow with gateway_id or area_id and search; fields=full for every field.",
-			InputSchema: jsonSchema(map[string]interface{}{
-				"gateway_id": propInt("Only this gateway's tags (optional)"),
-				"area_id":    propInt("Only this area's tags (optional; ignored with gateway_id)"),
-				"search":     propStr("Case-insensitive substring of the alias, or of the code when there is no alias (optional)"),
-				"fields":     propStr("compact (default) or full"),
-			}),
-		},
-		{
-			Name: "get_tag_value",
-			Description: "Last value of a tag, with its quality (good, uncertain, bad, or none when it never arrived), time, age and source: " +
-				"live, or historic when it was read from the history because nothing arrives any more.",
-			InputSchema: jsonSchema(map[string]interface{}{
-				"tag_id": propInt("The tag ID"),
-				"tag":    propStr("Its name or path, in place of tag_id"),
-			}),
-		},
-		{
-			Name:        "write_tag_value",
-			Description: "Write a value to a tag",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{
-				"tag_id": propInt("The tag ID"),
-				"value":  propAny("The value to write (number, boolean, or string)"),
-			}, []string{"tag_id", "value"}),
-		},
-		{
-			Name: "get_tag_shadows",
-			Description: "Last value of many tags at once, with gateway, quality (good, uncertain, bad, none), time, age and source (live or historic), " +
-				"as get_tag_value answers for one.",
-			InputSchema: jsonSchema(map[string]interface{}{
-				"gateway_id": propInt("Only the tags of this gateway (optional)"),
-			}),
-		},
-		{
 			Name:        "list_active_alarms",
 			Description: "List active alarms, optionally filtered by severity",
 			InputSchema: jsonSchema(map[string]interface{}{
@@ -655,32 +613,6 @@ func buildClassicTools() []mcpTool {
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"org_id": propInt("The organization ID"),
 			}, []string{"org_id"}),
-		},
-		{
-			Name:        "list_lorawan_devices",
-			Description: "List LoRaWAN devices for a gateway",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{
-				"gateway_id": propInt("The gateway ID"),
-			}, []string{"gateway_id"}),
-		},
-		{
-			Name:        "import_lorawan_tags",
-			Description: "Import LoRaWAN devices as tags for a gateway",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{
-				"gateway_id": propInt("The gateway ID"),
-				"devices":    propAny("Array of device objects to import"),
-			}, []string{"gateway_id", "devices"}),
-		},
-		{
-			Name:        "send_lorawan_downlink",
-			Description: "Send a downlink message to a LoRaWAN device",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{
-				"gateway_id":  propInt("The gateway ID"),
-				"device_id":   propStr("The device ID"),
-				"f_port":      propInt("LoRaWAN fPort (1-223)"),
-				"payload_hex": propStr("Payload as hex string"),
-				"confirmed":   propBool("Use confirmed downlink (optional, default false)"),
-			}, []string{"gateway_id", "device_id", "f_port", "payload_hex"}),
 		},
 		{
 			Name:        "get_aiops_summary",
@@ -920,71 +852,6 @@ func buildClassicTools() []mcpTool {
 				"site_id": propInt("Parent site ID"),
 			}, []string{"name", "site_id"}),
 		},
-		{
-			Name: "create_gateway",
-			Description: "Create a gateway (a field device connection). driver_type selects the protocol: " +
-				"MODBUS_TCP, S7, OPC_UA, MQTT, LORAWAN, BACNET_IP, KNX_IP, MBUS, SNMP, ETHERNET_IP, WMBUS, IEC_104 or DNP3. connection_config carries the " +
-				"protocol's settings, e.g. {\"ip\":\"192.168.1.10\",\"port\":502} for Modbus TCP, " +
-				"{\"ip\":\"192.168.1.20\",\"rack\":0,\"slot\":1} for S7, " +
-				"{\"broker_host\":\"…\",\"broker_port\":1883,\"broker_username\":\"…\",\"broker_password\":\"…\"," +
-				"\"decoder_preset\":\"mido\",\"stale_after_minutes\":420} for MQTT from an external broker " +
-				"with a payload decoder, {\"cov_enabled\":true} for a BACnet/IP building network found by broadcast " +
-				"(add bbmd_address or discovery_targets for other subnets; then scan_bacnet_network), " +
-				"{\"gateway_ip\":\"192.168.1.10\"} for a KNX bus through a KNX/IP interface (or {\"mode\":\"routing\"} " +
-				"for a KNX/IP router; then import_knx_group_addresses with the ETS export), " +
-				"{\"host\":\"192.168.1.30\",\"port\":10001} for M-Bus meters behind a serial-over-TCP converter " +
-				"(then scan_mbus_network), {\"host\":\"192.168.1.40\",\"version\":\"2c\",\"community\":\"public\"} for an SNMP agent " +
-				"(UPS, PDU, switch; version 3 with username, auth_protocol, auth_passphrase, priv_protocol, priv_passphrase; " +
-				"trap_port 1162 to receive traps; then scan_snmp_agent), {\"host\":\"192.168.1.50\",\"path\":\"1,0\"} for an " +
-				"EtherNet/IP controller (Logix in slot 0; then upload_enip_tags), {\"device\":\"/dev/ttyUSB0\",\"mode\":\"T1\"} " +
-				"for wireless M-Bus meters through an iM871A stick (then list_wmbus_meters). Writes on SNMP and EtherNet/IP " +
-				"need writes_enabled true.",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{
-				"name":              propStr("Gateway name"),
-				"area_id":           propInt("Parent area ID"),
-				"driver_type":       propStr("MODBUS_TCP, S7, OPC_UA, MQTT, LORAWAN, BACNET_IP, KNX_IP, MBUS, SNMP, ETHERNET_IP, WMBUS, IEC_104 or DNP3"),
-				"connection_config": propAny("Protocol settings as an object. OPC UA: endpoint, security_mode (None|Sign|SignAndEncrypt|Auto), security_policy (e.g. Basic256Sha256, or Auto), auth_mode (Anonymous|Username|Certificate), username, password"),
-				"scan_rate_ms":      propInt("Poll interval in milliseconds (default 1000)"),
-			}, []string{"name", "area_id", "driver_type", "connection_config"}),
-		},
-		{
-			Name:        "create_tag",
-			Description: "Create a single tag on a gateway.",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{
-				"gateway_id": propInt("Gateway ID"),
-				"code":       propStr("Device address, e.g. 40001 for Modbus, DB10.DBX0.0 for S7, 1001/AI:3 for BACnet"),
-				"alias":      propStr("Human-readable name"),
-				"data_type":  propStr("INT, REAL, BOOL, DINT or STRING"),
-				"historize":  propBool("Store its values in the history (default false)"),
-				"historize_mode": propStr("What is stored: change (default: when the value moves by the deadband or more, and once every ten minutes), " +
-					"all (rare data: analyses, daily reads), interval"),
-				"historize_deadband":        propNum("Smallest change that is stored, in the tag's unit, for mode change (default 0: any)"),
-				"historize_min_interval_ms": propInt("Store no more often than this; the interval of mode interval"),
-				"scaling_enabled":           propBool("Convert raw to engineering units"),
-				"scaling_raw_min":           propAny("Raw range minimum, e.g. 0"),
-				"scaling_raw_max":           propAny("Raw range maximum, e.g. 27648"),
-				"scaling_eu_min":            propAny("Engineering range minimum, e.g. 0"),
-				"scaling_eu_max":            propAny("Engineering range maximum, e.g. 100"),
-				"eu_unit":                   propStr("Engineering unit, e.g. bar"),
-			}, []string{"gateway_id", "code", "alias", "data_type"}),
-		},
-		{
-			Name:        "delete_tag",
-			Description: "Delete a tag. This also deletes everything the historian recorded for it.",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{
-				"tag_id": propInt("Tag ID"),
-			}, []string{"tag_id"}),
-		},
-		{
-			Name: "set_tag_alarms",
-			Description: "Replace a tag's alarm definitions. Send the whole set: this endpoint " +
-				"replaces rather than appends.",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{
-				"tag_id": propInt("Tag ID"),
-				"alarms": propAny("Array of {alarm_type: high|low, threshold, severity, message, " +
-					"deadband, delay_seconds, enabled}"),
-			}, []string{"tag_id", "alarms"}),
-		},
 
 		// ── Synoptics (SCADA mimic pages) ───────────────────────────────────
 
@@ -1036,14 +903,6 @@ func buildClassicTools() []mcpTool {
 			}, []string{"synoptic_id", "name", "layout"}),
 		},
 		{
-			Name: "get_opcua_certificate",
-			Description: "The client certificate an OPC UA gateway presents to its server (thumbprint, application URI, PEM). " +
-				"With security Sign/SignAndEncrypt or certificate login the server must trust it: give it to the server's administrator.",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{
-				"gateway_id": propInt("The OPC UA gateway ID"),
-			}, []string{"gateway_id"}),
-		},
-		{
 			Name:        "delete_synoptic",
 			Description: "Delete a SCADA mimic page",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
@@ -1052,6 +911,8 @@ func buildClassicTools() []mcpTool {
 		},
 	}
 
+	tools = append(tools, tagTools()...)
+	tools = append(tools, gatewayTools()...)
 	tools = append(tools, resourceTools()...)
 	tools = append(tools, bacnetTools()...)
 	tools = append(tools, knxTools()...)
@@ -1089,6 +950,7 @@ func buildClassicTools() []mcpTool {
 	tools = append(tools, shiftLogTools()...)
 	tools = append(tools, protocolServerTools()...)
 	tools = append(tools, serverStateTools()...)
+	tools = append(tools, apiKeyTools()...)
 	for i := range tools {
 		tools[i].Annotations = annotateTool(tools[i].Name)
 		addOrgArg(&tools[i])
@@ -1189,15 +1051,16 @@ func (s *mcpServer) handlePromptsGet(req *jsonRPCRequest) *jsonRPCResponse {
 	case "offline-triage":
 		org := arg("org_id")
 		text = "Trova le centraline mute dell'organization " + org + ": " +
-			"1) get_fleet_status per lo stato, 2) per ogni gateway offline get_tag_shadows " +
-			"e get_history_range per datare l'ultimo dato reale, list_history_events per le interruzioni. " +
+			"1) list_gateways per lo stato di ognuno, 2) get_gateway su quelli in errore o offline: la diagnostica dice " +
+			"da quando il dispositivo non risponde e quali tag non sono buoni e perché, 3) get_history_range " +
+			"per datare l'ultimo dato reale se la diagnostica manca, list_history_events per le interruzioni. " +
 			"Distingui 'mai contattato' da 'muto da una data': il secondo va in campo."
 	case "forecast-review":
 		org := arg("org_id")
 		text = "Rivedi le previsioni dell'organization " + org + ": " +
 			"1) get_upcoming_predictions: cosa è in arrivo (soglie, manutenzioni, ricambi, ordini, energia), prima " +
 			"quello con attention=true, 2) get_forecast_overview, 3) per i tag 'ok' confronta il valore previsto a fine " +
-			"orizzonte (e la fascia P10–P90) con le soglie di list_active_alarms e get_tag_value, 4) get_tag_forecast " +
+			"orizzonte (e la fascia P10–P90) con le soglie di list_active_alarms e il valore di get_tag_values, 4) get_tag_forecast " +
 			"sui tag a rischio. Rispondi in italiano: prima cosa richiede un'azione e quando, poi i tag in " +
 			"degrado. Di' sempre quanto fidarsi (trust). Una previsione 'unreliable' o 'learning' NON è una " +
 			"previsione: dilla come tale, mai come dato."
@@ -1213,9 +1076,10 @@ func (s *mcpServer) handlePromptsGet(req *jsonRPCRequest) *jsonRPCResponse {
 	case "commission-gateway":
 		gw := arg("gateway_id")
 		text = "Metti in servizio il gateway " + gw + " in ordine: " +
-			"1) list_tags per verificare i tag, 2) get_tag_value su ognuno per il primo " +
-			"dato reale, 3) set_tag_alarms con le soglie del cliente, " +
-			"4) check_health finale. Fermati e riporta se un tag non ha mai mandato dati."
+			"1) test_gateway e poi get_gateway: il dispositivo risponde? 2) list_tags per verificare i tag, " +
+			"3) get_tag_values con not_good per i tag senza un valore buono e il motivo di ognuno, " +
+			"4) set_tag_alarms con le soglie del cliente, 5) check_health finale. " +
+			"Fermati e riporta se un tag non ha mai mandato dati o ha un errore di configurazione."
 	default:
 		return s.errResponse(req.ID, -32602, "unknown prompt: "+params.Name)
 	}
@@ -1331,7 +1195,29 @@ func (s *mcpServer) executeTool(name string, args map[string]interface{}) (strin
 	return s.runTool(name, args)
 }
 
+// refusal is an API refusal as a model reads it: with its whole body, which has
+// the code, the conflicts, what uses the tag, what the device answered.
+type refusal struct{ *api.StatusError }
+
+func (r refusal) Error() string { return fmt.Sprintf("API error %d: %s", r.Code, r.Body) }
+func (r refusal) Unwrap() error { return r.StatusError }
+
 func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, error) {
+	out, err := s.dispatchTool(name, args)
+	var se *api.StatusError
+	if _, off := api.ModuleDisabled(err); !off && errors.As(err, &se) {
+		err = refusal{se}
+	}
+	return out, err
+}
+
+func (s *mcpServer) dispatchTool(name string, args map[string]interface{}) (string, error) {
+	if out, ok, err := s.tagTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.gatewayTool(name, args); ok {
+		return out, err
+	}
 	if out, ok, err := s.callResourceTool(name, args); ok {
 		return out, err
 	}
@@ -1443,52 +1329,12 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 	if out, ok, err := s.serverStateTool(name, args); ok {
 		return out, err
 	}
+	if out, ok, err := s.apiKeyTool(name, args); ok {
+		return out, err
+	}
 	switch name {
 	case "list_organizations":
 		return s.toolGet("/api/organizations")
-
-	case "list_gateways":
-		path := "/api/gateways"
-		if orgID := intArg(args, "org_id"); orgID > 0 {
-			path += "?org_id=" + strconv.Itoa(orgID)
-		}
-		return s.toolGet(path)
-
-	case "list_tags":
-		data, err := s.client.RawGet(listTagsPath(args))
-		if err != nil {
-			return "", err
-		}
-		return shapeTags(data, args)
-
-	case "get_tag_value":
-		return s.toolTagValue(args)
-
-	case "write_tag_value":
-		tagID := intArg(args, "tag_id")
-		if tagID == 0 {
-			return "", fmt.Errorf("tag_id is required")
-		}
-		value, ok := args["value"]
-		if !ok {
-			return "", fmt.Errorf("value is required")
-		}
-		// The plant write endpoint: the write-tags permission, the audit log,
-		// and the same rules for an OAuth token as for a login. The i3X
-		// endpoint wants the i3x_write flag instead, which OAuth tokens never
-		// carry, so an operator allowed to write could not from the agent.
-		body := map[string]interface{}{"value": value}
-		return s.toolPost(fmt.Sprintf("/api/tags/%d/write", tagID), body)
-
-	case "get_opcua_certificate":
-		gwID := intArg(args, "gateway_id")
-		if gwID <= 0 {
-			return "", fmt.Errorf("gateway_id is required")
-		}
-		return s.toolGet(fmt.Sprintf("/api/gateways/%d/opcua-certificate", gwID))
-
-	case "get_tag_shadows":
-		return s.toolTagValues(intArg(args, "gateway_id"))
 
 	case "list_active_alarms":
 		path := "/api/alarms/active"
@@ -1517,49 +1363,6 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 			return "", fmt.Errorf("org_id is required")
 		}
 		return s.toolPost(fmt.Sprintf("/api/organizations/%d/edge-restart", orgID), nil)
-
-	case "list_lorawan_devices":
-		gwID := intArg(args, "gateway_id")
-		if gwID == 0 {
-			return "", fmt.Errorf("gateway_id is required")
-		}
-		return s.toolGet(fmt.Sprintf("/api/gateways/%d/lorawan/devices", gwID))
-
-	case "import_lorawan_tags":
-		gwID := intArg(args, "gateway_id")
-		if gwID == 0 {
-			return "", fmt.Errorf("gateway_id is required")
-		}
-		devices, ok := args["devices"]
-		if !ok {
-			return "", fmt.Errorf("devices is required")
-		}
-		return s.toolPost(fmt.Sprintf("/api/gateways/%d/lorawan/devices/import", gwID), devices)
-
-	case "send_lorawan_downlink":
-		gwID := intArg(args, "gateway_id")
-		if gwID == 0 {
-			return "", fmt.Errorf("gateway_id is required")
-		}
-		deviceID := strArg(args, "device_id")
-		if deviceID == "" {
-			return "", fmt.Errorf("device_id is required")
-		}
-		fPort := intArg(args, "f_port")
-		if fPort == 0 {
-			return "", fmt.Errorf("f_port is required")
-		}
-		payloadHex := strArg(args, "payload_hex")
-		if payloadHex == "" {
-			return "", fmt.Errorf("payload_hex is required")
-		}
-		body := map[string]interface{}{
-			"device_id":   deviceID,
-			"f_port":      fPort,
-			"payload_hex": payloadHex,
-			"confirmed":   boolArg(args, "confirmed"),
-		}
-		return s.toolPost(fmt.Sprintf("/api/gateways/%d/lorawan/downlink", gwID), body)
 
 	case "get_aiops_summary":
 		hours := intArg(args, "hours")
@@ -1769,65 +1572,6 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 				},
 			},
 		})
-
-	case "create_gateway":
-		name := strArg(args, "name")
-		areaID := intArg(args, "area_id")
-		driver := strArg(args, "driver_type")
-		if name == "" || areaID == 0 || driver == "" {
-			return "", fmt.Errorf("name, area_id and driver_type are required")
-		}
-		conn, ok := args["connection_config"]
-		if !ok {
-			return "", fmt.Errorf("connection_config is required — for MODBUS_TCP it is " +
-				`{"ip":"...","port":502}`)
-		}
-		body := map[string]interface{}{
-			"name": name, "area_id": areaID,
-			"driver_type": driver, "connection_config": conn,
-		}
-		if rate := intArg(args, "scan_rate_ms"); rate > 0 {
-			body["scan_rate_ms"] = rate
-		} else {
-			body["scan_rate_ms"] = 1000
-		}
-		return s.toolPost("/api/gateways", body)
-
-	case "create_tag":
-		gwID := intArg(args, "gateway_id")
-		if gwID == 0 {
-			return "", fmt.Errorf("gateway_id is required")
-		}
-		body := map[string]interface{}{
-			"gateway_id": gwID,
-			"code":       strArg(args, "code"),
-			"alias":      strArg(args, "alias"),
-			"data_type":  strArg(args, "data_type"),
-		}
-		// Only forward the optional fields that were actually supplied, so an
-		// omitted flag keeps the server's default instead of being set false.
-		for _, k := range []string{"historize", "historize_mode", "historize_deadband", "historize_min_interval_ms", "scaling_enabled", "scaling_raw_min",
-			"scaling_raw_max", "scaling_eu_min", "scaling_eu_max", "eu_unit"} {
-			if v, ok := args[k]; ok {
-				body[k] = v
-			}
-		}
-		return s.toolPost("/api/tags", body)
-
-	case "delete_tag":
-		tagID := intArg(args, "tag_id")
-		if tagID == 0 {
-			return "", fmt.Errorf("tag_id is required")
-		}
-		return s.toolDelete(fmt.Sprintf("/api/tags/%d", tagID))
-
-	case "set_tag_alarms":
-		tagID := intArg(args, "tag_id")
-		alarms, ok := args["alarms"]
-		if tagID == 0 || !ok {
-			return "", fmt.Errorf("tag_id and alarms are required")
-		}
-		return s.toolPut(fmt.Sprintf("/api/tags/%d/alarms", tagID), alarms)
 
 	// ── Synoptics ───────────────────────────────────────────────────────────
 

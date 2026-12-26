@@ -1,15 +1,14 @@
 package middleware
 
 import (
-	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
+	"errors"
+	"log"
 	"net/http"
-	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/ralph/industrial-edge-middleware/internal/apikeys"
 )
 
 const APIKeyContextKey = "api_key_org_id"
@@ -19,58 +18,34 @@ const APIKeyContextKey = "api_key_org_id"
 // organization's only box, which is what they were.
 const APIKeyAgentContextKey = "api_key_edge_agent_id"
 
-// RequireAPIKey authenticates requests via an X-API-Key header.
-// On success it stores the org_id in the gin context under APIKeyContextKey.
-// Key format: oe_PPPPPPPP_RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
-// where PPPPPPPP is the 8-char hex prefix (stored in DB) and R... is the random part.
-func RequireAPIKey(db *sql.DB) gin.HandlerFunc {
+// RequireAPIKey authenticates a machine by its X-API-Key header, for one thing:
+// scope is one of apikeys.Scopes. It puts the key's organization in the context
+// under APIKeyContextKey.
+func RequireAPIKey(db *sql.DB, scope string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		key := c.GetHeader("X-API-Key")
-		if key == "" {
+		text := c.GetHeader("X-API-Key")
+		if text == "" {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing X-API-Key header"})
 			return
 		}
-
-		parts := strings.SplitN(key, "_", 3)
-		if len(parts) != 3 || parts[0] != "oe" {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid API key format"})
+		k, err := apikeys.Check(c.Request.Context(), db, text, scope)
+		var expired *apikeys.ExpiredError
+		var wrong *apikeys.ScopeError
+		switch {
+		case err == nil:
+		case errors.Is(err, apikeys.ErrUnknown), errors.As(err, &expired):
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 			return
-		}
-		prefix := "oe_" + parts[1]
-		hash := apiKeyHash(key)
-
-		var orgID int
-		var agentID sql.NullInt64
-		err := db.QueryRowContext(c.Request.Context(),
-			`SELECT org_id, edge_agent_id FROM org_api_keys
-			 WHERE key_prefix = $1 AND key_hash = $2 AND revoked_at IS NULL`,
-			prefix, hash,
-		).Scan(&orgID, &agentID)
-
-		if err == sql.ErrNoRows {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid or revoked API key"})
+		case errors.As(err, &wrong):
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": err.Error()})
 			return
-		}
-		if err != nil {
+		default:
+			log.Printf("[API-KEYS] %v", err)
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 			return
 		}
-
-		go func() {
-			_, _ = db.ExecContext(context.Background(),
-				`UPDATE org_api_keys SET last_used_at = $1
-				 WHERE key_prefix = $2 AND key_hash = $3`,
-				time.Now(), prefix, hash,
-			)
-		}()
-
-		c.Set(APIKeyContextKey, orgID)
-		c.Set(APIKeyAgentContextKey, int(agentID.Int64)) // 0 when the key predates boxes
+		c.Set(APIKeyContextKey, k.OrgID)
+		c.Set(APIKeyAgentContextKey, k.AgentID)
 		c.Next()
 	}
-}
-
-func apiKeyHash(key string) string {
-	h := sha256.Sum256([]byte(key))
-	return hex.EncodeToString(h[:])
 }

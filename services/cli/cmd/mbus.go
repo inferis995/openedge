@@ -66,7 +66,7 @@ var gatewaysMbusScanCmd = &cobra.Command{
 
 var gatewaysMbusMetersCmd = &cobra.Command{
 	Use:   "meters <gateway-id>",
-	Short: "Meters found, their records (code meter/record, value, unit) and the scan status",
+	Short: "Meters found, their records (value, unit, key: the tag address is meter/key) and the scan status",
 	Args:  cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		raw, err := GetClient().RawGet("/api/gateways/" + args[0] + "/mbus/meters")
@@ -139,7 +139,7 @@ func mbusTools() []mcpTool {
 			Description: "The meters an M-Bus gateway found (address = the tag code's meter part: primary or eight-digit " +
 				"secondary), manufacturer, medium, and each record as the meter last answered: index, quantity " +
 				"(energy, volume, power, flow_temperature…), value, unit (kWh, m³, W, °C…), function, storage, tariff; " +
-				"imported lists the records already tags. Tag code = address/index.",
+				"imported lists the records already tags. Tag code = address/key, the key being the record's header (0413).",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"gateway_id": propInt("The M-Bus gateway ID"),
 			}, []string{"gateway_id"}),

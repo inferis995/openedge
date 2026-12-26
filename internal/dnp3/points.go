@@ -1,274 +1,334 @@
 package dnp3
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
-	"math"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
-// PointRef is a tag's code: "group/index[:option][>index]".
+// PointRef is a tag's address: "group/index[:option][>command index]".
 //
-//	1/0           binary input 0 (static g1, events g2)
-//	3/2           double-bit input 2 (g3, g4)
-//	10/4          binary output status 4; a write sends a CROB to index 4
-//	12/7          a command-only CROB at index 7 (latch on/off by default)
-//	20/0, 21/0    counter, frozen counter
-//	30/5          analog input 5
-//	40/1:float    analog output status 1; a write sends g41v3 (float)
-//	41/3:int16    a command-only analog output (g41v2)
-//	1/0>12/0      breaker state at binary input 0, commanded with the CROB at 0
-//	1/0:trip_close>0  the same, trip/close pulses
+//	1/0               binary input 0
+//	3/2               double-bit input 2
+//	10/4              binary output 4: its state is read, a write commands it
+//	12/7              the command of output 7, whose state nobody reads
+//	20/0, 21/0        counter, frozen counter
+//	30/5              analog input 5
+//	40/1:float        analog output 1; a write sends a short float (g41v3)
+//	41/3:int16        the set point of output 3, that nobody reads (g41v2)
+//	110/0             octet string 0
+//	1/0:trip_close>0  the breaker at binary input 0, commanded at output 0
 //
-// A CROB's option: latch (default: LATCH_ON for true, LATCH_OFF for
-// false), pulse (PULSE_ON for true, PULSE_OFF for false), trip_close
-// (CLOSE for true, TRIP for false, both PULSE_ON). An analog output's:
-// int32 (default for INT and DINT tags), int16, float (default for REAL),
-// double.
+// The option is how it is commanded. A binary output: latch (the default:
+// LATCH_ON, LATCH_OFF), pulse (PULSE_ON, PULSE_OFF) or trip_close (CLOSE,
+// TRIP). An analog output: int32, int16, float or double; without one, the type
+// of the tag decides.
 type PointRef struct {
-	Type   PointType // what the tag reads; 0 for a command-only point
-	Index  uint32
+	Type   PointType // what the tag reads; 0 for a point that is only commanded
+	Index  uint16
 	Option string
-	// Command is the output a write sends: 12 (CROB) or 41 (analog), with
-	// its index; 0 when the tag takes no command.
+	// CommandGroup is what a write sends: 12 (a control relay output block) or
+	// 41 (an analog output block), at CommandIndex; 0 when it sends nothing.
 	CommandGroup byte
-	CommandIndex uint32
+	CommandIndex uint16
 }
 
-var crobOptions = map[string]bool{"latch": true, "pulse": true, "trip_close": true}
-var aoOptions = map[string]bool{"int32": true, "int16": true, "float": true, "double": true}
+// PointType is what a point is: the group its present value is read with.
+type PointType byte
 
-// ParsePointRef reads a tag code.
-//
-//nolint:gocyclo // every form of a code, each with its own error
+// The point types.
+const (
+	BinaryInput    PointType = 1
+	DoubleBitInput PointType = 3
+	BinaryOutput   PointType = 10
+	Counter        PointType = 20
+	FrozenCounter  PointType = 21
+	AnalogInput    PointType = 30
+	AnalogOutput   PointType = 40
+	OctetString    PointType = 110
+)
+
+// kind is what there is to know of a point type.
+type kind struct {
+	event    byte // the group of its changes
+	name     string
+	short    string // in the list of the points
+	command  byte   // the group of the command that goes with it, 0 for none
+	holds    func(models.DataType) bool
+	want     string
+	dataType string // of a tag nobody chose one for
+}
+
+var (
+	state  = func(dt models.DataType) bool { return dt.Kind != models.KindString }
+	number = func(dt models.DataType) bool { return dt.Numeric() }
+	total  = func(dt models.DataType) bool {
+		return dt.Kind == models.KindUnsigned && dt.Bits >= 32 || dt.Numeric() && dt.Bits == 64 || dt.Kind == models.KindFloat
+	}
+	words = func(dt models.DataType) bool { return dt.Kind == models.KindString }
+)
+
+const (
+	wantState  = "BOOL, or a number to have its code"
+	wantNumber = "a number: REAL, or an integer type"
+	wantTotal  = "UDINT (it goes up to 4294967295), LINT, ULINT, REAL or LREAL"
+)
+
+var kinds = map[PointType]kind{
+	BinaryInput:    {2, "binary input", "bi", 12, state, wantState, "BOOL"},
+	DoubleBitInput: {4, "double-bit input", "dbi", 12, state, wantState, "INT"},
+	BinaryOutput:   {11, "binary output", "bo", 12, state, wantState, "BOOL"},
+	Counter:        {22, "counter", "counter", 0, total, wantTotal, "UDINT"},
+	FrozenCounter:  {23, "frozen counter", "frozen_counter", 0, total, wantTotal, "UDINT"},
+	AnalogInput:    {32, "analog input", "ai", 41, number, wantNumber, "REAL"},
+	AnalogOutput:   {42, "analog output", "ao", 41, number, wantNumber, "REAL"},
+	OctetString:    {111, "octet string", "string", 0, words, "STRING", "STRING"},
+}
+
+// Types are all the point types.
+var Types = []PointType{BinaryInput, DoubleBitInput, BinaryOutput, Counter, FrozenCounter, AnalogInput, AnalogOutput, OctetString}
+
+func (p PointType) String() string { return kinds[p].name }
+
+// Short is the name of the type in the list of the points.
+func (p PointType) Short() string { return kinds[p].short }
+
+// DataType is the data type a tag of the type has when nobody chose one.
+func (p PointType) DataType() string { return kinds[p].dataType }
+
+// groups is the point type each group is of, 0 for the ones not read.
+var groups = func() (g [256]PointType) {
+	for t, k := range kinds {
+		g[t], g[k.event] = t, t
+	}
+	return g
+}()
+
+// options are how each command can be sent, the default first.
+var options = map[byte][]string{12: {"latch", "pulse", "trip_close"}, 41: {"int32", "int16", "float", "double"}}
+
+// ParsePointRef reads a tag's address.
 func ParsePointRef(code string) (PointRef, error) {
 	var r PointRef
-	s := strings.TrimSpace(code)
-	cmd := ""
-	if i := strings.IndexByte(s, '>'); i >= 0 {
-		s, cmd = strings.TrimSpace(s[:i]), strings.TrimSpace(s[i+1:])
+	s, command, commanded := strings.Cut(strings.TrimSpace(code), ">")
+	s, option, _ := strings.Cut(s, ":")
+	r.Option = strings.ToLower(strings.TrimSpace(option))
+	group, index, ok := strings.Cut(s, "/")
+	if !ok {
+		return r, fmt.Errorf("%q: an address is group/index, as in 1/0 or 30/5", code)
 	}
-	if i := strings.IndexByte(s, ':'); i >= 0 {
-		r.Option = strings.ToLower(strings.TrimSpace(s[i+1:]))
-		s = s[:i]
+	g, err := strconv.ParseUint(strings.TrimSpace(group), 10, 8)
+	t := PointType(g)
+	if _, known := kinds[t]; err != nil || !known && g != 12 && g != 41 {
+		return r, fmt.Errorf("%q: the group, before the /, is 1 (binary input), 3 (double-bit input), 10 (binary output), 20 (counter), "+
+			"21 (frozen counter), 30 (analog input), 40 (analog output), 110 (octet string), or for a command 12 or 41", code)
 	}
-	parts := strings.Split(s, "/")
-	if len(parts) != 2 {
-		return r, fmt.Errorf("%q: the code is group/index, e.g. 1/0 or 30/5", code)
+	if r.Index, err = parseIndex(index); err != nil {
+		return r, fmt.Errorf("%q: the index, after the /, is a number from 0 to 65535", code)
 	}
-	g, err := strconv.Atoi(strings.TrimSpace(parts[0]))
-	if err != nil {
-		return r, fmt.Errorf("%q: group", code)
-	}
-	idx, err := strconv.ParseUint(strings.TrimSpace(parts[1]), 10, 16)
-	if err != nil {
-		return r, fmt.Errorf("%q: index 0-65535", code)
-	}
-	r.Index = uint32(idx)
-	switch g {
-	case 1, 3, 10, 20, 21, 30, 40:
-		r.Type = PointType(g)
-	case 12, 41:
+	if g == 12 || g == 41 {
 		r.CommandGroup, r.CommandIndex = byte(g), r.Index
-	default:
-		return r, fmt.Errorf("%q: group %d is not 1, 3, 10, 12, 20, 21, 30, 40 or 41", code, g)
-	}
-	switch r.Type {
-	case BinaryOutput:
-		r.CommandGroup, r.CommandIndex = 12, r.Index
-	case AnalogOutput:
-		r.CommandGroup, r.CommandIndex = 41, r.Index
-	}
-	if cmd != "" {
-		ci := cmd
-		if j := strings.IndexByte(cmd, '/'); j >= 0 {
-			cg := strings.TrimSpace(cmd[:j])
-			ci = cmd[j+1:]
-			switch cg {
-			case "12", "41":
-				r.CommandGroup = byte(map[string]int{"12": 12, "41": 41}[cg])
-			default:
-				return r, fmt.Errorf("%q: a command goes to group 12 (CROB) or 41 (analog output)", code)
-			}
-		} else {
-			switch r.Type {
-			case BinaryInput, DoubleBitInput, BinaryOutput:
-				r.CommandGroup = 12
-			case AnalogInput, AnalogOutput:
-				r.CommandGroup = 41
-			default:
-				return r, fmt.Errorf("%q: a %s takes no command", code, r.Type)
-			}
+		if commanded {
+			return r, fmt.Errorf("%q: %d/%d is a command already: leave out what follows the >", code, g, r.Index)
 		}
-		n, err := strconv.ParseUint(strings.TrimSpace(ci), 10, 16)
-		if err != nil {
-			return r, fmt.Errorf("%q: the command index after > is 0-65535", code)
-		}
-		r.CommandIndex = uint32(n)
+	} else {
+		r.Type = t
 	}
-	if r.Option != "" {
-		ok := (r.CommandGroup == 12 && crobOptions[r.Option]) || (r.CommandGroup == 41 && aoOptions[r.Option])
-		if !ok {
-			return r, fmt.Errorf("%q: option %q (a CROB takes latch, pulse or trip_close; an analog output int32, int16, float or double)", code, r.Option)
+	if t == BinaryOutput || t == AnalogOutput {
+		r.CommandGroup, r.CommandIndex = kinds[t].command, r.Index
+	}
+	if commanded {
+		if err := r.commandedAt(command); err != nil {
+			return r, fmt.Errorf("%q: %w", code, err)
 		}
+	}
+	if o := options[r.CommandGroup]; r.Option != "" && !slices.Contains(o, r.Option) {
+		if o == nil {
+			return r, fmt.Errorf("%q: the option %q is for a command, and this takes none", code, r.Option)
+		}
+		return r, fmt.Errorf("%q: the option of the command is %s, not %q", code, strings.Join(o, ", "), r.Option)
 	}
 	return r, nil
 }
 
-// Code writes the ref back.
-func (r PointRef) Code() string {
-	var s string
-	if r.Type == 0 {
-		s = fmt.Sprintf("%d/%d", r.CommandGroup, r.CommandIndex)
-	} else {
-		s = fmt.Sprintf("%d/%d", byte(r.Type), r.Index)
+func parseIndex(s string) (uint16, error) {
+	n, err := strconv.ParseUint(strings.TrimSpace(s), 10, 16)
+	return uint16(n), err
+}
+
+// commandedAt reads what follows the >: an index, or group/index.
+func (r *PointRef) commandedAt(s string) error {
+	r.CommandGroup = kinds[r.Type].command
+	if r.CommandGroup == 0 {
+		return fmt.Errorf("a %s takes no command", r.Type)
 	}
+	if group, index, ok := strings.Cut(s, "/"); ok {
+		if strings.TrimSpace(group) != strconv.Itoa(int(r.CommandGroup)) {
+			return fmt.Errorf("a %s is commanded with group %d, not %s", r.Type, r.CommandGroup, group)
+		}
+		s = index
+	}
+	var err error
+	if r.CommandIndex, err = parseIndex(s); err != nil {
+		return errors.New("after > goes the index the command is sent to, 0 to 65535, as in 1/0>12/0")
+	}
+	return nil
+}
+
+// CheckAddress says what is wrong with a tag's address, or with its type for
+// that address, or nil.
+func CheckAddress(address string, dt models.DataType) error {
+	r, err := ParsePointRef(address)
+	if err != nil {
+		return err
+	}
+	return r.Check(dt)
+}
+
+// Check says whether a tag of a type can hold the point.
+func (r PointRef) Check(dt models.DataType) error {
+	k, ok := kinds[r.Type]
+	switch {
+	case ok:
+	case r.CommandGroup == 12:
+		k = kind{name: "binary output command", holds: state, want: wantState}
+	default:
+		k = kind{name: "analog output command", holds: number, want: wantNumber}
+	}
+	if !k.holds(dt) {
+		return fmt.Errorf("%s is a %s: its tag is %s, not %s", r.Code(), k.name, k.want, dt.Name)
+	}
+	return nil
+}
+
+// Code writes the address back.
+func (r PointRef) Code() string {
+	group, index := byte(r.Type), r.Index
+	if r.IsCommand() {
+		group = r.CommandGroup
+	}
+	s := fmt.Sprintf("%d/%d", group, index)
 	if r.Option != "" {
 		s += ":" + r.Option
 	}
-	implied := r.Type == 0 || (r.Type == BinaryOutput && r.CommandGroup == 12 && r.CommandIndex == r.Index) ||
-		(r.Type == AnalogOutput && r.CommandGroup == 41 && r.CommandIndex == r.Index)
-	if r.CommandGroup != 0 && !implied {
+	itself := r.IsCommand() || (r.Type == BinaryOutput || r.Type == AnalogOutput) && r.CommandIndex == r.Index
+	if r.Writable() && !itself {
 		s += fmt.Sprintf(">%d/%d", r.CommandGroup, r.CommandIndex)
 	}
 	return s
 }
 
 // Key is the point a measurement updates.
-func (r PointRef) Key() uint64 { return uint64(r.Type)<<32 | uint64(r.Index) }
+func (r PointRef) Key() uint32 { return pointKey(r.Type, r.Index) }
 
-// MeasurementKey is Key for a measurement.
-func MeasurementKey(t PointType, index uint32) uint64 { return uint64(t)<<32 | uint64(index) }
+func pointKey(t PointType, index uint16) uint32 { return uint32(t)<<16 | uint32(index) }
 
-// Writable says a write has an output to go to.
+// IsCommand says that the point is only commanded: nobody reads it.
+func (r PointRef) IsCommand() bool { return r.Type == 0 }
+
+// Writable says that a write has an output to go to.
 func (r PointRef) Writable() bool { return r.CommandGroup != 0 }
 
-// CROBFor is the CROB a write of v sends.
-func (r PointRef) CROBFor(v interface{}, pulseMs uint32) (CROB, error) {
-	on, err := boolValue(v)
-	if err != nil {
-		return CROB{}, err
+// DataType is the data type the tag has when nobody chose one.
+func (r PointRef) DataType() string {
+	switch {
+	case !r.IsCommand():
+		return r.Type.DataType()
+	case r.CommandGroup == 12:
+		return "BOOL"
 	}
-	c := CROB{Count: 1, OnMs: pulseMs}
-	switch r.Option {
-	case "pulse":
-		c.Code = OpPulseOff
-		if on {
-			c.Code = OpPulseOn
-		}
-	case "trip_close":
-		c.Code = OpPulseOn | TccTrip
-		if on {
-			c.Code = OpPulseOn | TccClose
-		}
-	default:
-		c.Code, c.OnMs = OpLatchOff, 0
-		if on {
-			c.Code = OpLatchOn
-		}
+	return "REAL"
+}
+
+// Command is the object a write of a value sends. pulseMs is how long a pulse
+// lasts.
+func (r PointRef) Command(v interface{}, dt models.DataType, pulseMs uint32) (Command, error) {
+	c := Command{Group: r.CommandGroup, Variation: 1, Index: r.CommandIndex}
+	if !r.Writable() {
+		return c, fmt.Errorf("a %s takes no command: say which output commands it, as in %s>0", r.Type, r.Code())
 	}
+	f, ok := models.Number(v)
+	if !ok {
+		return c, fmt.Errorf("%v is not a value to command", v)
+	}
+	if r.CommandGroup == 41 {
+		var err error
+		c.Variation = r.analogVariation(dt)
+		c.Object, err = analogBlock(c.Variation, f)
+		return c, err
+	}
+	// A tag that has the code of a double-bit input is commanded with it.
+	off, on := 0.0, 1.0
+	if r.Type == DoubleBitInput && dt.Kind != models.KindBool {
+		off, on = 1, 2
+	}
+	if f != off && f != on {
+		return c, fmt.Errorf("the command is %v (off, trip) or %v (on, close), not %v", off, on, v)
+	}
+	c.Object = relayBlock(cmp.Or(r.Option, "latch"), f == on, pulseMs)
 	return c, nil
 }
 
-// AnalogVariation is the g41 variation a write sends.
-func (r PointRef) AnalogVariation(dataType string) byte {
-	switch r.Option {
-	case "int32":
-		return 1
-	case "int16":
-		return 2
-	case "float":
-		return 3
-	case "double":
+func (r PointRef) analogVariation(dt models.DataType) byte {
+	switch {
+	case r.Option != "":
+		return byte(slices.Index(options[41], r.Option) + 1)
+	case dt.Name == "LREAL":
 		return 4
-	}
-	if strings.EqualFold(dataType, "REAL") {
+	case dt.Kind == models.KindFloat:
 		return 3
 	}
 	return 1
 }
 
-func boolValue(v interface{}) (bool, error) {
-	switch x := v.(type) {
-	case bool:
-		return x, nil
-	case float64:
-		if x == 0 || x == 1 {
-			return x == 1, nil
-		}
-	case int:
-		if x == 0 || x == 1 {
-			return x == 1, nil
-		}
-	case string:
-		switch strings.ToLower(strings.TrimSpace(x)) {
-		case "true", "1", "on", "close":
-			return true, nil
-		case "false", "0", "off", "trip":
-			return false, nil
-		}
+// Judge is what the outstation says of a value beside the value: the quality
+// it deserves, the reason of the platform for it, and why in words.
+//
+//nolint:gocyclo // one flag after the other
+func Judge(m *Measurement) (quality int, reason, message string) {
+	counter := m.Type == Counter || m.Type == FrozenCounter
+	analog := m.Type == AnalogInput || m.Type == AnalogOutput
+	input := m.Type == BinaryInput || m.Type == DoubleBitInput
+	has := func(flag byte) bool { return m.Flags&flag != 0 }
+	switch {
+	case has(FlagCommLost):
+		return models.QualityBad, models.ReasonComm, "the outstation has lost the device the value comes from (COMM_LOST)"
+	case !has(FlagOnline) && has(FlagRestart):
+		return models.QualityBad, models.ReasonNoData, "the outstation has restarted and has not read the point yet (RESTART)"
+	case !has(FlagOnline):
+		return models.QualityBad, models.ReasonDevice, "the outstation says that the point is off line (ONLINE is not set)"
+	case m.Type == DoubleBitInput && m.Value == 0:
+		return models.QualityUncertain, models.ReasonDevice, "intermediate: neither off nor on"
+	case m.Type == DoubleBitInput && m.Value == 3:
+		return models.QualityUncertain, models.ReasonDevice, "indeterminate: off and on together"
+	case has(FlagRemoteForced):
+		return models.QualityUncertain, models.ReasonManual, "the value was forced by a device behind the outstation (REMOTE_FORCED)"
+	case has(FlagLocalForced):
+		return models.QualityUncertain, models.ReasonManual, "the value was forced at the outstation (LOCAL_FORCED)"
+	case has(FlagRestart):
+		return models.QualityUncertain, models.ReasonStale, "the outstation has restarted and has not updated the point yet (RESTART)"
+	case input && has(FlagBit5):
+		return models.QualityUncertain, models.ReasonDevice, "the input changes too often and is filtered (CHATTER_FILTER)"
+	case analog && has(FlagBit5):
+		return models.QualityUncertain, models.ReasonRange, "the value is beyond what the outstation can measure or send (OVER_RANGE)"
+	case analog && has(FlagBit6):
+		return models.QualityUncertain, models.ReasonSensor, "the reference of the measurement is not right (REFERENCE_ERR)"
+	case counter && has(FlagBit5):
+		return models.QualityUncertain, models.ReasonRange, "the counter went past its end since the last reading (ROLLOVER)"
+	case counter && has(FlagBit6):
+		return models.QualityUncertain, models.ReasonDevice, "the counter cannot be compared with the reading before (DISCONTINUITY)"
 	}
-	return false, fmt.Errorf("a CROB takes true or false, not %v", v)
+	return models.QualityGood, "", ""
 }
 
-// AnalogValue reads a write's value as a number.
-func AnalogValue(v interface{}) (float64, error) {
-	switch x := v.(type) {
-	case float64:
-		return x, nil
-	case int:
-		return float64(x), nil
-	case bool:
-		if x {
-			return 1, nil
-		}
-		return 0, nil
-	case string:
-		f, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
-		if err == nil && !math.IsNaN(f) {
-			return f, nil
-		}
-	}
-	return 0, fmt.Errorf("an analog output takes a number, not %v", v)
-}
-
-// Quality, as every driver publishes it.
-const (
-	QualityGood      = 0
-	QualityUncertain = 1
-	QualityBad       = 2
-)
-
-// QualityOf maps a point's flags: not online or communication lost is bad;
-// restart (not updated since), forced, over range, reference error,
-// chatter filter, rollover, discontinuity are uncertain.
-func QualityOf(m *Measurement) int {
-	if !m.HasFlag {
-		return QualityGood
-	}
-	if m.Flags&FlagOnline == 0 || m.Flags&FlagCommLost != 0 {
-		return QualityBad
-	}
-	mask := byte(FlagRestart | FlagRemoteForced | FlagLocalForced | FlagChatterOrOver)
-	if m.Type == Counter || m.Type == FrozenCounter || m.Type == AnalogInput || m.Type == AnalogOutput {
-		mask |= FlagDiscOrRefErr
-	}
-	if m.Flags&mask != 0 {
-		return QualityUncertain
-	}
-	if m.Type == DoubleBitInput && (m.Value == 0 || m.Value == 3) {
-		return QualityBad // intermediate or indeterminate
-	}
-	return QualityGood
-}
-
-// FlagNames spells the flags out (for the point list).
+// FlagNames spells the flags out, for the list of the points.
 func FlagNames(m *Measurement) string {
-	if !m.HasFlag {
-		return ""
-	}
-	var f []string
-	names := []string{"ONLINE", "RESTART", "COMM_LOST", "REMOTE_FORCED", "LOCAL_FORCED", "", "", ""}
+	names := []string{"ONLINE", "RESTART", "COMM_LOST", "REMOTE_FORCED", "LOCAL_FORCED", "", ""}
 	switch m.Type {
 	case BinaryInput, DoubleBitInput:
 		names[5] = "CHATTER_FILTER"
@@ -277,6 +337,7 @@ func FlagNames(m *Measurement) string {
 	case AnalogInput, AnalogOutput:
 		names[5], names[6] = "OVER_RANGE", "REFERENCE_ERR"
 	}
+	var f []string
 	for i, n := range names {
 		if n != "" && m.Flags&(1<<i) != 0 {
 			f = append(f, n)
@@ -285,30 +346,20 @@ func FlagNames(m *Measurement) string {
 	return strings.Join(f, ",")
 }
 
-// DataTypeFor is the OpenEdge data type that holds a point type.
-func DataTypeFor(t PointType) string {
-	switch t {
-	case BinaryInput, BinaryOutput:
-		return "BOOL"
-	case DoubleBitInput:
-		return "INT"
-	case Counter, FrozenCounter:
-		return "DINT"
-	}
-	return "REAL"
-}
-
-// TagValue is the value a tag of dataType holds: a double-bit input is
-// its state 0-3 (1 off, 2 on), true when on as BOOL.
-func TagValue(m *Measurement, dataType string) interface{} {
-	switch strings.ToUpper(dataType) {
-	case "BOOL":
-		if m.Type == DoubleBitInput {
-			return m.Value == 2
+// TagValue is the value a tag of a type has for a measurement: a double-bit
+// input is true when it is on, a short float has the digits it was sent with.
+func TagValue(m *Measurement, dt models.DataType) (interface{}, error) {
+	switch {
+	case m.Type == OctetString:
+		return m.Text, nil
+	case m.Type == DoubleBitInput && dt.Kind == models.KindBool:
+		if m.Value == 0 || m.Value == 3 {
+			_, _, why := Judge(&Measurement{Type: m.Type, Value: m.Value, Flags: FlagOnline})
+			return nil, fmt.Errorf("%s (a tag of type INT has the code: 0 to 3)", why)
 		}
-		return m.Value != 0
-	case "STRING":
-		return strconv.FormatFloat(m.Value, 'f', -1, 64)
+		return m.Value == 2, nil
+	case m.short:
+		return float32(m.Value), nil
 	}
-	return m.Value
+	return m.Value, nil
 }

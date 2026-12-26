@@ -4,24 +4,23 @@ import (
 	"context"
 	"net/http"
 	"testing"
+
+	"github.com/ralph/industrial-edge-middleware/internal/dbtest"
 )
 
 // Deleting a site takes its areas, gateways and tags with it. It used to begin
 // with a table that never existed, so no site could be deleted.
 func TestSiteDelete(t *testing.T) {
-	d := zonesDB(t)
+	d := dbtest.Open(t)
 	ctx := context.Background()
-	for _, q := range []string{
-		`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT NOT NULL REFERENCES sites(id) ON DELETE RESTRICT)`,
-		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT NOT NULL REFERENCES areas(id) ON DELETE RESTRICT)`,
-		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT NOT NULL REFERENCES gateways(id))`,
-		`INSERT INTO areas (site_id) VALUES (1), (2)`,
-		`INSERT INTO gateways (area_id) VALUES (1), (2)`,
-		`INSERT INTO tags (gateway_id) VALUES (1), (1), (2)`,
-	} {
-		if _, err := d.ExecContext(ctx, q); err != nil {
-			t.Fatalf("%s: %v", q, err)
-		}
+	if _, err := d.ExecContext(ctx, `
+		TRUNCATE organizations CASCADE;
+		INSERT INTO organizations (id, name) VALUES (1, 'A'), (2, 'B');
+		INSERT INTO sites (id, org_id, name) VALUES (1, 1, 'S1'), (2, 2, 'B1');
+		INSERT INTO areas (id, site_id, name) VALUES (1, 1, 'a'), (2, 2, 'a');
+		INSERT INTO gateways (id, area_id, name, driver_type, connection_config) VALUES (1, 1, 'g', 'MODBUS_TCP', '{}'), (2, 2, 'g', 'MODBUS_TCP', '{}');
+		INSERT INTO tags (gateway_id, alias, code, data_type) VALUES (1, 'x', '40001', 'INT'), (1, 'y', '40002', 'INT'), (2, 'x', '40001', 'INT')`); err != nil {
+		t.Fatal(err)
 	}
 	h := NewSitesHandler(d, nil, nil)
 

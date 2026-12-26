@@ -7,351 +7,371 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net"
-	"strconv"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/gosnmp/gosnmp"
+	"github.com/lib/pq"
 
-	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
+	"github.com/ralph/industrial-edge-middleware/internal/fielddriver"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/snmp"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
 
-// Traps and informs. The listener runs while the gateway has a trap_port;
-// every trap that passes its checks (a source of the gateway, the trap
-// community or the v3 user) is kept in snmp_traps (the last keepTraps), and
-// the gateway's rules make alarms of them: raised by one trap, cleared by
-// another, or raised and cleared at once for an event. An alarm lives on a
-// BOOL tag of code trap:<key> (made the first time), true while raised:
-// its state reaches the namespace, the history and Sparkplug like any value.
+// traps keeps the traps the agent sends (snmp_traps, the last ones) and, by the
+// rules of the gateway, makes alarms of them. An alarm has a BOOL tag of its
+// own, trap:linkDown/3, made the first time it is raised: true while it is
+// raised.
 //
-// One goroutine handles the traps in the order they came.
+// One goroutine receives and one writes them down, in the order they came: the
+// one that receives never waits for the database.
+type traps struct {
+	r *fielddriver.Runtime
 
-const keepTraps = 1000
+	cfg     *snmp.GatewayConfig
+	cancel  context.CancelFunc
+	running sync.WaitGroup
 
-type trapJob struct {
-	trap snmp.Trap
-	from *net.UDPAddr
+	mu sync.Mutex
+	// open are the tags with a raised alarm, nil when they are to be read from
+	// the database.
+	open map[int]bool
+	// failed is why no trap is received.
+	failed error
 }
 
-type trapReceiver struct {
-	d    *Driver
-	jobs chan trapJob
+const (
+	alarmType  = "SNMP_TRAP"
+	keepTraps  = 1000
+	waitingMax = 512
+	dbLimit    = 10 * time.Second
+	retryEvery = 5 * time.Second
+)
 
-	mu       sync.Mutex
-	listener *gosnmp.TrapListener
-	key      string
-}
-
-func newTrapReceiver(d *Driver) *trapReceiver {
-	return &trapReceiver{d: d, jobs: make(chan trapJob, 512)}
-}
-
-// engineID is the listener's own SNMP engine id (the receiver of a v3
-// inform is authoritative): enterprise 8072 (net-snmp's), text format,
-// "openedge-{gateway}".
-func engineID(gatewayID int) string {
-	return string([]byte{0x80, 0x00, 0x1f, 0x88, 0x04}) + "openedge-" + strconv.Itoa(gatewayID)
-}
-
-// configure starts, stops or restarts the listener for the gateway's
-// settings.
-func (r *trapReceiver) configure(cfg *GatewayConfig) {
-	sc := cfg.SNMP
-	key := ""
-	if cfg.Gateway.Enabled && sc.TrapPort > 0 {
-		key = fmt.Sprintf("%d|%s|%s|%d|%s|%s|%v", sc.TrapPort, sc.TrapCommunity, sc.Username, sc.SecurityLevel,
-			sc.AuthPassphrase, sc.PrivPassphrase, sc.TrapSources)
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if key == r.key {
+func (t *traps) start(cfg *snmp.GatewayConfig) {
+	t.cfg = cfg
+	if cfg.TrapPort == 0 {
 		return
 	}
-	if r.listener != nil {
-		r.listener.Close()
-		r.listener = nil
-	}
-	r.key = key
-	if key == "" {
-		return
-	}
-	tl := snmp.NewTrapListener(&sc, engineID(r.d.gatewayID), logPrefix, func(p *gosnmp.SnmpPacket, from *net.UDPAddr) {
-		select {
-		case r.jobs <- trapJob{trap: snmp.ParseTrap(p), from: from}:
-		default:
-			log.Printf("%s trap queue full: a trap from %v was dropped", logPrefix, from)
+	var ctx context.Context
+	ctx, t.cancel = context.WithCancel(context.Background())
+	jobs := make(chan snmp.Trap, waitingMax)
+	t.running.Go(func() { t.listen(ctx, cfg, jobs) })
+	t.running.Go(func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case trap := <-jobs:
+				bg.Guard("keeping a trap", func() { t.keep(ctx, cfg, &trap) })
+			}
 		}
 	})
-	r.listener = tl
-	addr := net.JoinHostPort("0.0.0.0", strconv.Itoa(sc.TrapPort))
-	go func() {
-		if err := tl.Listen(addr); err != nil {
-			log.Printf("%s traps on %s: %v", logPrefix, addr, err)
-		}
-	}()
-	log.Printf("%s listening for traps and informs on UDP %d", logPrefix, sc.TrapPort)
 }
 
-func (r *trapReceiver) stop() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.listener != nil {
-		r.listener.Close()
-		r.listener = nil
+func (t *traps) stop() {
+	if t.cancel != nil {
+		t.cancel()
+		t.running.Wait()
+		t.cancel = nil
 	}
 }
 
-func (r *trapReceiver) run(stop <-chan struct{}) {
+// listen receives until ctx ends. A port that another program has is tried
+// again.
+func (t *traps) listen(ctx context.Context, cfg *snmp.GatewayConfig, jobs chan<- snmp.Trap) {
 	for {
-		select {
-		case <-stop:
+		r, err := snmp.Listen(cfg, t.r.GatewayID)
+		t.fail(err)
+		if err == nil {
+			log.Printf("listening for traps on UDP port %d", cfg.TrapPort)
+			err = r.Run(ctx, func(trap snmp.Trap) bool {
+				select {
+				case jobs <- trap:
+					return true
+				default:
+					return false
+				}
+			})
+			t.fail(err)
+		}
+		if ctx.Err() == nil {
+			log.Printf("the traps are not received: %v", err)
+		}
+		if !pause(ctx, retryEvery) {
 			return
-		case j := <-r.jobs:
-			r.handle(&j)
 		}
 	}
 }
 
-func (r *trapReceiver) handle(j *trapJob) {
-	cfg := r.d.cfg()
-	if cfg == nil {
-		return
-	}
-	t := j.trap
-	t.Source = j.from.IP.String()
-	name := t.Name
-	if name == "" {
-		name = snmp.NameOf(t.OID)
-	}
-	act, matched := snmp.Match(cfg.SNMP.TrapRules, &t)
-	key, what := "", ""
-	if matched {
-		key = act.Key()
-		switch {
-		case act.Event:
-			what = "event"
-		case act.Raise:
-			what = "raise"
-		default:
-			what = "clear"
-		}
-		r.apply(&act)
-	}
-	log.Printf("%s %s %s from %s (%s)%s", logPrefix, map[bool]string{true: "inform", false: "trap"}[t.Inform],
-		strings.TrimPrefix(t.OID, "."), t.Source, name, map[bool]string{true: ": " + what + " " + key, false: ""}[matched])
-	vars, _ := json.Marshal(t.Varbinds)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if _, err := r.d.database.ExecContext(ctx, `
-		INSERT INTO snmp_traps (gateway_id, received_at, source, version, inform, trap_oid, trap_name, varbinds, alarm_key, action)
-		VALUES ($1, now(), $2, $3, $4, $5, $6, $7, NULLIF($8, ''), NULLIF($9, ''))`,
-		r.d.gatewayID, t.Source, t.Version, t.Inform, strings.TrimPrefix(t.OID, "."), name, vars, key, what); err != nil {
-		log.Printf("%s keeping a trap: %v", logPrefix, err)
-		return
-	}
-	_, _ = r.d.database.ExecContext(ctx, `
-		DELETE FROM snmp_traps WHERE gateway_id = $1 AND id < (
-			SELECT id FROM snmp_traps WHERE gateway_id = $1 ORDER BY id DESC OFFSET $2 LIMIT 1)`, r.d.gatewayID, keepTraps-1)
+func (t *traps) fail(err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.failed = err
 }
 
-// apply raises or clears the rule's alarm.
-func (r *trapReceiver) apply(a *snmp.TrapAction) {
-	tag, err := r.d.trapTag(a)
+func pause(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
+	}
+}
+
+// check says whether the gateway makes this alarm.
+func (t *traps) check(key string) error {
+	name, _, _ := strings.Cut(key, "/")
+	if t.cfg.TrapPort == 0 {
+		return errors.New("no trap is received: trap_port is not set")
+	}
+	for i := range t.cfg.TrapRules {
+		if t.cfg.TrapRules[i].Name == name {
+			return nil
+		}
+	}
+	return fmt.Errorf("no rule for the traps is called %q (trap_alarms, standard_traps)", name)
+}
+
+// forget has the raised alarms read again: the tags have changed.
+func (t *traps) forget() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.open = nil
+}
+
+// report says of each tag whether its alarm is raised.
+func (t *traps) report(ctx context.Context, tags []int) {
+	if len(tags) == 0 {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var err error
+	if t.open == nil {
+		if t.open, err = t.load(ctx); err != nil {
+			err = fmt.Errorf("the open alarms: %w", err)
+		}
+	}
+	if t.failed != nil {
+		err = fmt.Errorf("the traps are not received: %w", t.failed)
+	}
 	if err != nil {
-		log.Printf("%s trap alarm %s: %v", logPrefix, a.Key(), err)
-		return
+		err = fielddriver.Fault{Reason: models.ReasonComm, Err: err}
 	}
-	if a.Raise {
-		r.raise(tag, a)
-		if a.Event {
-			r.clear(tag, a)
-		}
-		return
+	for _, id := range tags {
+		t.r.Report(fielddriver.Reading{Tag: id, Value: t.open[id], Err: err})
 	}
-	r.clear(tag, a)
 }
 
-// raise opens the point's alarm, unless it is open already (a repeated
-// trap). The row is written with internal/alarms like every alarm no
-// definition describes (a rule's); the database gives it its priority (from
-// the severity), whether its return to normal must be acknowledged, and its
-// transitions log (ISA-18.2, internal/db/alarm_workflow.go). An event needs
-// no acknowledgement once cleared: it is raised and back to normal at once,
-// and goes in the history, not on the console as RTNUN.
-func (r *trapReceiver) raise(tag *models.Tag, a *snmp.TrapAction) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+func (t *traps) load(ctx context.Context) (map[int]bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, dbLimit)
 	defer cancel()
-	msg := a.Message
-	if a.Instance != "" {
-		msg += ": " + a.Instance
-	}
-	def := models.AlarmDefinition{AlarmType: trapAlarmType, Severity: a.Severity, Message: msg}
-	if open, err := r.openAlarms(ctx, tag.ID); err != nil || len(open) > 0 {
-		if err != nil {
-			log.Printf("%s raising %s: %v", logPrefix, a.Key(), err)
-		}
-		return
-	}
-	id, err := alarms.OpenEvent(ctx, r.d.database, tag.ID, trapAlarmType, a.Severity, msg, 1, time.Now())
-	if err != nil {
-		log.Printf("%s raising %s: %v", logPrefix, a.Key(), err)
-		return
-	}
-	if a.Event {
-		if _, err = r.d.database.ExecContext(ctx, `UPDATE alarm_events SET ack_required = FALSE WHERE id = $1`, id); err != nil {
-			log.Printf("%s event %s: %v", logPrefix, a.Key(), err)
-		}
-	}
-	log.Printf("%s alarm %d raised: %s", logPrefix, id, msg)
-	r.d.publishAlarmEvent(id, tag.ID, tag.Alias, def, 1, "ACTIVE")
-	r.d.reportTrapState(tag, true)
-}
-
-// trapAlarmType is the alarm type of every trap alarm.
-const trapAlarmType = "SNMP_TRAP"
-
-type openAlarm struct {
-	id       int
-	sev, msg string
-}
-
-// openAlarms are the point's occurrences still active.
-func (r *trapReceiver) openAlarms(ctx context.Context, tagID int) ([]openAlarm, error) {
-	rows, err := r.d.database.QueryContext(ctx, `
-		SELECT id, severity, COALESCE(message, '') FROM alarm_events
-		WHERE tag_id = $1 AND alarm_type = $2 AND clear_time IS NULL ORDER BY id`, tagID, trapAlarmType)
+	rows, err := t.r.DB.QueryContext(ctx, `SELECT DISTINCT e.tag_id FROM alarm_events e JOIN tags g ON g.id = e.tag_id
+		WHERE g.gateway_id = $1 AND e.alarm_type = $2 AND e.clear_time IS NULL`, t.r.GatewayID, alarmType)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var out []openAlarm
-	for rows.Next() {
-		var o openAlarm
-		if err := rows.Scan(&o.id, &o.sev, &o.msg); err != nil {
-			return nil, err
-		}
-		out = append(out, o)
-	}
-	return out, rows.Err()
-}
-
-// clear returns the point's alarm to normal: NORM once acknowledged (or for
-// an event), else RTNUN, still to be acknowledged.
-func (r *trapReceiver) clear(tag *models.Tag, a *snmp.TrapAction) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	open, err := r.openAlarms(ctx, tag.ID)
-	if err != nil {
-		log.Printf("%s clearing %s: %v", logPrefix, a.Key(), err)
-		return
-	}
-	for _, o := range open {
-		if err := alarms.ClearEvent(ctx, r.d.database, o.id, time.Now()); err != nil {
-			log.Printf("%s clearing %s: %v", logPrefix, a.Key(), err)
-			continue
-		}
-		log.Printf("%s alarm %d cleared (%s)", logPrefix, o.id, a.Key())
-		r.d.publishAlarmEvent(o.id, tag.ID, tag.Alias, models.AlarmDefinition{AlarmType: trapAlarmType, Severity: o.sev, Message: o.msg}, 0, "CLEARED")
-	}
-	r.d.reportTrapState(tag, false)
-}
-
-// reportTrapState publishes a trap alarm tag's state; a tag just made is
-// not placed in the namespace yet: the reload it asked for publishes it.
-func (d *Driver) reportTrapState(tag *models.Tag, raised bool) {
-	if d.pub.Topic(tag.ID) == "" {
-		return
-	}
-	d.report(tag, raised, qualityGood, time.Now())
-}
-
-// trapTag is the tag a trap alarm is kept on, made the first time.
-func (d *Driver) trapTag(a *snmp.TrapAction) (*models.Tag, error) {
-	key := a.Key()
-	d.configMu.RLock()
-	p, ok := d.trapTags[key]
-	d.configMu.RUnlock()
-	if ok {
-		return p.tag, nil
-	}
-	alias := a.Message
-	if a.Instance != "" {
-		alias += " " + a.Instance
-	}
-	if r := []rune(alias); len(r) > 100 {
-		alias = string(r[:100])
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	t := models.Tag{GatewayID: d.gatewayID, Code: "trap:" + key, Alias: alias, DataType: "BOOL", Historize: true}
-	err := d.database.QueryRowContext(ctx, `SELECT id, alias FROM tags WHERE gateway_id = $1 AND code = $2`, d.gatewayID, t.Code).
-		Scan(&t.ID, &t.Alias)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = d.database.QueryRowContext(ctx, `
-			INSERT INTO tags (gateway_id, code, alias, data_type, historize, sort_order)
-			VALUES ($1, $2, $3, 'BOOL', true, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM tags WHERE gateway_id = $1))
-			RETURNING id`, d.gatewayID, t.Code, alias).Scan(&t.ID)
-		if err == nil {
-			log.Printf("%s tag %d made for the trap alarm %s", logPrefix, t.ID, key)
-		}
-	}
-	if err != nil {
-		return nil, fmt.Errorf("the alarm's tag: %w", err)
-	}
-	// Known from now on; the reload places it in the namespace and
-	// publishes its state (syncTrapStates).
-	d.configMu.Lock()
-	if d.trapTags != nil {
-		d.trapTags[key] = point{tag: &t, ref: snmp.PointRef{Trap: key, Factor: 1}}
-	}
-	d.configMu.Unlock()
-	select {
-	case d.reloadChan <- struct{}{}:
-	default:
-	}
-	return &t, nil
-}
-
-// syncTrapStates publishes every trap alarm tag's state: true while its
-// alarm is open (after a restart, a reload, a tag just made).
-func (d *Driver) syncTrapStates() {
-	d.configMu.RLock()
-	list := make([]point, 0, len(d.trapTags))
-	for _, p := range d.trapTags {
-		list = append(list, p)
-	}
-	d.configMu.RUnlock()
-	if len(list) == 0 {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 	open := map[int]bool{}
-	rows, err := d.database.QueryContext(ctx, `
-		SELECT DISTINCT e.tag_id FROM alarm_events e JOIN tags t ON t.id = e.tag_id
-		WHERE t.gateway_id = $1 AND e.alarm_type = $2 AND e.clear_time IS NULL`, d.gatewayID, trapAlarmType)
-	if err != nil {
-		log.Printf("%s trap alarms: %v", logPrefix, err)
-		return
-	}
 	for rows.Next() {
 		var id int
-		if rows.Scan(&id) == nil {
-			open[id] = true
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
 		}
+		open[id] = true
 	}
 	if err := rows.Err(); err != nil {
-		log.Printf("%s trap alarms: %v", logPrefix, err)
-		_ = rows.Close()
-		return
+		return nil, err
 	}
-	_ = rows.Close()
-	now := time.Now()
-	for _, p := range list {
-		d.report(p.tag, open[p.tag.ID], qualityGood, now)
+	return open, nil
+}
+
+// keep writes a trap down. While the database does not answer it is tried
+// again, and the next ones wait: a linkUp is not taken before its linkDown.
+func (t *traps) keep(ctx context.Context, cfg *snmp.GatewayConfig, trap *snmp.Trap) {
+	for {
+		err := t.save(ctx, cfg, trap)
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		log.Printf("the trap %s of %s was not kept: %v", trap.OID, trap.Source, err)
+		if refused(err) || !pause(ctx, retryEvery) {
+			return
+		}
 	}
+}
+
+// refused says whether the database will never take it: it answered, and it was
+// not that it is busy, closing or full.
+func refused(err error) bool {
+	var invalid tagstore.InvalidError
+	var answer *pq.Error
+	return errors.As(err, &invalid) ||
+		errors.As(err, &answer) && !slices.Contains([]string{"08", "40", "53", "55", "57"}, string(answer.Code.Class()))
+}
+
+// alarm is one that was raised or cleared.
+type alarm struct {
+	id                int
+	severity, message string
+	status            string
+}
+
+func (t *traps) save(ctx context.Context, cfg *snmp.GatewayConfig, trap *snmp.Trap) error {
+	ctx, cancel := context.WithTimeout(ctx, dbLimit)
+	defer cancel()
+	tx, err := t.r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	act, matched := snmp.Match(cfg.TrapRules, trap)
+	var tag *models.Tag
+	var made bool
+	var changed []alarm
+	if matched {
+		if tag, made, err = t.tagOf(ctx, tx, &act); err != nil {
+			return fmt.Errorf("the tag of the alarm: %w", err)
+		}
+	}
+	if tag != nil {
+		if changed, err = apply(ctx, tx, tag.ID, &act, trap.At); err != nil {
+			return fmt.Errorf("the alarm: %w", err)
+		}
+	}
+	if err := t.record(ctx, tx, trap, &act); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	for _, a := range changed {
+		log.Printf("alarm %d %s: %s", a.id, strings.ToLower(a.status), a.message)
+		value := 0.0
+		if a.status == "ACTIVE" {
+			value = 1
+		}
+		t.r.PublishAlarm(a.id, tag.ID, tag.Alias, models.AlarmDefinition{AlarmType: alarmType, Severity: a.severity, Message: a.message}, value, a.status)
+	}
+	if made {
+		log.Printf("tag %d, %q, made for the alarm of a trap", tag.ID, tag.Alias)
+		t.r.Reload() // which reports it
+	}
+	if len(changed) > 0 {
+		t.changed(tag.ID, &act, trap.At)
+	}
+	return nil
+}
+
+// changed reports the tag of an alarm now, without waiting for the next scan.
+func (t *traps) changed(tag int, act *snmp.TrapAction, at time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.open != nil {
+		t.open[tag] = act.Raise && !act.Event
+	}
+	if act.Raise {
+		t.r.Report(fielddriver.Reading{Tag: tag, Value: true, At: at, Event: true})
+		at = at.Add(time.Millisecond) // the history keeps one value for each instant
+	}
+	if !act.Raise || act.Event {
+		t.r.Report(fielddriver.Reading{Tag: tag, Value: false, At: at, Event: true})
+	}
+}
+
+// tagOf finds the tag of an alarm, and makes it when the alarm is raised for
+// the first time.
+func (t *traps) tagOf(ctx context.Context, tx *sql.Tx, act *snmp.TrapAction) (tag *models.Tag, made bool, err error) {
+	n := models.NewTag(t.r.GatewayID, "trap:"+act.Key, "", "BOOL")
+	tags, err := tagstore.List(ctx, tx, `WHERE t.gateway_id = $1 AND t.code = $2 ORDER BY t.id LIMIT 1`, n.GatewayID, n.Code)
+	switch {
+	case err != nil:
+		return nil, false, err
+	case len(tags) > 0:
+		return &tags[0], false, nil
+	case !act.Raise:
+		return nil, false, nil // it was never raised
+	}
+	if err = tagstore.As(ctx, tx, fmt.Sprintf("driver-snmp:%d", t.r.GatewayID), "driver"); err != nil {
+		return nil, false, err
+	}
+	alias := []rune(act.Message)
+	n.Alias, n.Historize = strings.TrimSpace(string(alias[:min(len(alias), 100)])), true
+	var taken tagstore.InvalidError
+	if err = tagstore.Insert(ctx, tx, &n); errors.As(err, &taken) {
+		n.Alias = n.Code // another tag has the name
+		err = tagstore.Insert(ctx, tx, &n)
+	}
+	return &n, true, err
+}
+
+// apply raises or clears an alarm. One that is raised already stays as it is.
+func apply(ctx context.Context, tx *sql.Tx, tag int, act *snmp.TrapAction, at time.Time) ([]alarm, error) {
+	var changed []alarm
+	if act.Raise {
+		a := alarm{severity: act.Severity, message: act.Message, status: "ACTIVE"}
+		// An event has nothing to acknowledge: it is over.
+		err := tx.QueryRowContext(ctx, `
+			INSERT INTO alarm_events (tag_id, status, alarm_type, severity, message, value_at_trigger, trigger_time)
+			SELECT $1, 'ACTIVE', $2::text, $3, $4, 1, $5
+			WHERE NOT EXISTS (SELECT 1 FROM alarm_events WHERE tag_id = $1 AND alarm_type = $2::text AND clear_time IS NULL)
+			RETURNING id`, tag, alarmType, a.severity, a.message, at).Scan(&a.id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		if err == nil && act.Event {
+			_, err = tx.ExecContext(ctx, `UPDATE alarm_events SET ack_required = FALSE WHERE id = $1`, a.id)
+		}
+		if err != nil {
+			return nil, err
+		}
+		changed = append(changed, a)
+		if !act.Event {
+			return changed, nil
+		}
+	}
+	rows, err := tx.QueryContext(ctx, `UPDATE alarm_events SET status = 'CLEARED', clear_time = $3
+		WHERE tag_id = $1 AND alarm_type = $2 AND clear_time IS NULL RETURNING id, severity, COALESCE(message, '')`, tag, alarmType, at)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		a := alarm{status: "CLEARED"}
+		if err := rows.Scan(&a.id, &a.severity, &a.message); err != nil {
+			return nil, err
+		}
+		changed = append(changed, a)
+	}
+	return changed, rows.Err()
+}
+
+func (t *traps) record(ctx context.Context, tx *sql.Tx, trap *snmp.Trap, act *snmp.TrapAction) error {
+	action := ""
+	switch {
+	case act.Key == "":
+	case act.Event:
+		action = "event"
+	case act.Raise:
+		action = "raise"
+	default:
+		action = "clear"
+	}
+	variables, err := json.Marshal(trap.Varbinds)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `
+		INSERT INTO snmp_traps (gateway_id, received_at, source, version, inform, trap_oid, trap_name, varbinds, alarm_key, action)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), NULLIF($10, ''))`,
+		t.r.GatewayID, trap.At, trap.Source, trap.Version, trap.Inform, trap.OID[1:], trap.Name, variables, act.Key, action); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM snmp_traps WHERE gateway_id = $1 AND id < (
+		SELECT id FROM snmp_traps WHERE gateway_id = $1 ORDER BY id DESC OFFSET $2 LIMIT 1)`, t.r.GatewayID, keepTraps-1)
+	return err
 }

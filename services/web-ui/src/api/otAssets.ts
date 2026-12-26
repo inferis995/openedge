@@ -253,7 +253,7 @@ export interface Finding {
     last_seen: string;
 }
 
-export interface DiagramAsset { id: number; name: string; role: string; ip: string; zone_id: number | null; vulnerabilities: number; kev: boolean; exposure: number }
+export interface DiagramAsset { id: number; site_id: number | null; area_id: number | null; name: string; role: string; ip: string; zone_id: number | null; vulnerabilities: number; kev: boolean; exposure: number }
 export interface DiagramEdge { src_zone_id: number; dst_zone_id: number; kinds: Record<string, number>; services: string[]; count: number }
 export interface Diagram { zones: Zone[]; conduits: Conduit[]; assets: DiagramAsset[]; findings: DiagramEdge[] }
 

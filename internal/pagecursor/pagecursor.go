@@ -19,6 +19,10 @@ import (
 // Header is the response header carrying the next page's cursor.
 const Header = "X-Next-Cursor"
 
+// TotalHeader carries how many there are when a list is answered a page at a
+// time.
+const TotalHeader = "X-Total-Count"
+
 // Encode is the cursor after the row of time at and id.
 func Encode(at time.Time, id int64) string {
 	return fmt.Sprintf("%d.%d", at.UnixMicro(), id)

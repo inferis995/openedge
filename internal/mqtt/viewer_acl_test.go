@@ -59,9 +59,9 @@ func sends(acls []map[string]interface{}, topic string) bool {
 }
 
 var (
-	acme = TenantScope{OrgID: 7, OrgName: "Acme Corp", SiteNames: []string{"Plant A"}, GatewayIDs: []int{70, 71}}
+	acme = TenantScope{OrgID: 7, GatewayIDs: []int{70, 71}}
 	// The neighbor: another organization on the same broker.
-	beta = TenantScope{OrgID: 8, OrgName: "Beta", SiteNames: []string{"North"}, GatewayIDs: []int{80}}
+	beta = TenantScope{OrgID: 8, GatewayIDs: []int{80}}
 )
 
 // Topics that belong to Beta, one per kind of traffic the broker carries.
@@ -84,8 +84,6 @@ var betaTopics = []string{
 	"sys/health/80",
 	"sys/health/8/80",
 	"sys/command/reload/80",
-	"sys/command/write/80",
-	"sys/command/settings-reload/80",
 	"sys/lorawan/down/80",
 	"sys/bacnet/discover/80",
 	"sys/bacnet/ack/80",
@@ -93,8 +91,6 @@ var betaTopics = []string{
 	"sys/identify/80",
 	"cmd/write/80",
 	"cmd/write/result/80",
-	"cmd/Beta/North/Area/GW/temp",
-	"cmd/result/beta/north/area/gw/temp",
 }
 
 func roles(s TenantScope) map[string][]map[string]interface{} {
@@ -128,14 +124,14 @@ func TestTheNeighborsTopicsAreRealTopics(t *testing.T) {
 	}
 }
 
-// An organization with no site yet has its Sparkplug group all the same (it
+// An organization with no gateway yet has its Sparkplug group all the same (it
 // is its id), and every Sparkplug grant names it: never a group wildcard.
 func TestEverySparkplugGrantNamesTheOrganizationsGroup(t *testing.T) {
-	bare := TenantScope{OrgID: 7, OrgName: "Acme Corp"}
+	bare := TenantScope{OrgID: 7}
 	for name, acls := range roles(bare) {
 		for _, topic := range betaTopics {
 			if receives(acls, topic) || sends(acls, topic) {
-				t.Errorf("%s role of an organization with no sites reaches %q", name, topic)
+				t.Errorf("%s role of an organization with no gateways reaches %q", name, topic)
 			}
 		}
 		for _, a := range acls {
@@ -150,26 +146,15 @@ func TestEverySparkplugGrantNamesTheOrganizationsGroup(t *testing.T) {
 		}
 	}
 	if !receives(uiViewerACLs(bare), "spBv1.0/org-7/NBIRTH/plc_70") {
-		t.Error("an organization with no sites does not see its own edge nodes")
+		t.Error("an organization with no gateways does not see its own edge nodes")
 	}
 }
 
-// The group is the organization's id, not its name: two organizations whose
-// names once made the same group ("acme" + site "a-b", "acme-a" + site "b")
-// have nothing in common now, and a renamed organization keeps its grant.
-func TestTheGroupIsTheOrganizationsIDNotItsName(t *testing.T) {
-	one := TenantScope{OrgID: 1, OrgName: "acme", SiteNames: []string{"a-b"}}
-	two := TenantScope{OrgID: 2, OrgName: "acme-a", SiteNames: []string{"b"}}
-	if one.SparkplugGroup() == two.SparkplugGroup() {
-		t.Fatal("two organizations share a group")
-	}
+// The group is the organization's id: no two share one, whatever their names.
+func TestTheGroupIsTheOrganizationsID(t *testing.T) {
+	one := TenantScope{OrgID: 1}
 	if receives(uiViewerACLs(one), "spBv1.0/org-2/DDATA/n_1/d") || receives(orgRoleACLs(one), "spBv1.0/org-2/DDATA/n_1/d") {
 		t.Error("an organization reads another's Sparkplug data")
-	}
-	renamed := one
-	renamed.OrgName = "Acme Renamed"
-	if renamed.SparkplugGroup() != one.SparkplugGroup() {
-		t.Error("a rename moved the group")
 	}
 }
 
@@ -262,7 +247,7 @@ func TestNoRoleCanIssueACommand(t *testing.T) {
 	for name, acls := range roles(acme) {
 		for _, topic := range []string{
 			"spBv1.0/org-7/DCMD/area-gw/dev", "spBv1.0/org-7/NCMD/area-gw",
-			"cmd/write/70", "sys/command/write/70", "sys/command/reload/70", "cmd/acme-corp/plant-a/area/gw/t",
+			"cmd/write/70", "sys/command/reload/70",
 			"sys/update/7", "sys/restart/7", "sys/bacnet/discover/70", "sys/bacnet/ack/70", "sys/bacnet/schedule/70",
 		} {
 			if sends(acls, topic) {
@@ -274,7 +259,7 @@ func TestNoRoleCanIssueACommand(t *testing.T) {
 
 // A browser identity cannot publish at all, whatever the scope.
 func TestUIViewerCannotPublishAnything(t *testing.T) {
-	for _, s := range []TenantScope{acme, {OrgID: 7, OrgName: "Acme Corp"}} {
+	for _, s := range []TenantScope{acme, {OrgID: 7}} {
 		acls := uiViewerACLs(s)
 		for _, a := range acls {
 			if a["acltype"] == "publishClientSend" && a["allow"] == true {
@@ -284,24 +269,6 @@ func TestUIViewerCannotPublishAnything(t *testing.T) {
 		if sends(acls, "uns/7/plant-a/area/_unassigned/gw/temp") {
 			t.Error("the viewer can publish tag data")
 		}
-	}
-}
-
-// A name that is not one topic level must not become a grant: "+" would be
-// every organization, "a/b" organization a's site b.
-func TestUnsafeNamesAreNeverGranted(t *testing.T) {
-	for _, name := range []string{"+", "#", "Beta/North", "$SYS"} {
-		s := TenantScope{OrgID: 9, OrgName: name, SiteNames: []string{"x"}}
-		for role, acls := range roles(s) {
-			for _, topic := range betaTopics {
-				if receives(acls, topic) || sends(acls, topic) {
-					t.Errorf("org named %q: %s role reaches %q", name, role, topic)
-				}
-			}
-		}
-	}
-	if TopicSafe("+") || TopicSafe("a/b") || TopicSafe("") || TopicSafe("$x") || !TopicSafe("Acme Corp") {
-		t.Error("TopicSafe disagrees with the cases above")
 	}
 }
 

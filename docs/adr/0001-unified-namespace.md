@@ -112,9 +112,9 @@ sono nomi, per scelta. La sincronizzazione cancella quelli vecchi.
 
 Ogni valore è pubblicato **con retain**, QoS 1 (`uns.PublishValue`): un
 client che si collega legge subito il valore corrente di ogni misura. Il
-payload è il `models.TagPayload` della piattaforma come prima (`tag_id`,
-`org_id`, `v`, `ts`, `q`, `eu`), quindi la logica dell'historian e di
-core-api non cambia; l'unità e il resto stanno in `_meta`. Il campo
+payload è il `models.TagPayload` della piattaforma (`tag_id`, `org_id`, `v`,
+`ts`, `q` e, quando la qualità non è buona, il motivo `qr`), lo stesso che
+leggono l'historian e core-api; l'unità e il resto stanno in `_meta`. Il campo
 facoltativo `sts` porta l'ora del dispositivo in microsecondi quando il
 protocollo la fornisce (IEC 104, DNP3, OPC UA): chi non lo conosce lo ignora,
 un payload senza `sts` vale come prima ([SOE.md](../modules/SOE.md)).
@@ -133,6 +133,10 @@ retain):
   ripubblicato sul nuovo topic, al suo gateway viene chiesto di ricaricare, e
   il vecchio topic viene cancellato **due volte** (di nuovo 10 s dopo, nel
   caso il driver abbia pubblicato ancora una volta prima di ricaricare);
+- un valore che arriva sul vecchio nome di un tag appena rinominato vale come
+  gli altri (è della stessa organizzazione, e nessun altro tag vive lì); il
+  topic su cui non vive più nessuno, anche se non è mai stato registrato
+  perché due modifiche si sono seguite, viene cancellato dopo gli stessi 10 s;
 - un passaggio gira all'avvio, ogni 5 minuti, e mezzo secondo dopo ogni
   modifica riuscita tramite le API a tag, gateway, macchine, siti, aree,
   organizzazioni o regole di allarme (un middleware gin; le scritture verso

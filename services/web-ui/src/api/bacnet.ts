@@ -1,4 +1,5 @@
 import apiClient from './client';
+import type { TagDataType } from '@/types';
 
 export interface BacnetDiscovery {
   status: 'requested' | 'running' | 'done' | 'error';
@@ -30,7 +31,7 @@ export interface BacnetObject {
   description: string;
   units?: string;
   unit_symbol?: string;
-  data_type: 'REAL' | 'BOOL' | 'DINT' | 'STRING';
+  data_type: TagDataType;
   code: string;
   imported: boolean;
 }

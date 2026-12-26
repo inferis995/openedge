@@ -1,0 +1,82 @@
+{
+ "deduplicationId": "3ac7e3c4-4401-4b8d-9386-a5c902f9202d",
+ "time": "2026-03-02T08:15:30.482913Z",
+ "deviceInfo": {
+  "tenantId": "52f14cd4-c6f1-4fbd-8f87-4025e1d49242",
+  "tenantName": "ChirpStack",
+  "applicationId": "17c82e96-be03-4f38-aef3-f83d48582d97",
+  "applicationName": "Plant",
+  "deviceProfileId": "14855bf7-d10d-4aee-b618-ebfcb64dc7ad",
+  "deviceProfileName": "Milesight EM300-TH",
+  "deviceName": "Cold room 1",
+  "devEui": "24e124136b502217",
+  "tags": {
+   "line": "3"
+  }
+ },
+ "devAddr": "00189440",
+ "adr": true,
+ "dr": 5,
+ "fCnt": 142,
+ "fPort": 85,
+ "data": "AXVjA2fZAA==",
+ "object": {
+  "alarm": false,
+  "battery": 99,
+  "co2": null,
+  "door": "closed",
+  "history": [
+   {
+    "t": 21.5
+   },
+   {
+    "t": 21.6
+   }
+  ],
+  "humidity": 48.5,
+  "probe": {
+   "ok": true,
+   "t": 4.2
+  },
+  "temperature": 21.7
+ },
+ "rxInfo": [
+  {
+   "gatewayId": "0016c001f153a14c",
+   "uplinkId": 4217106255,
+   "nsTime": "2026-03-02T08:15:30.482913Z",
+   "timeSinceGpsEpoch": "1456474548s",
+   "rssi": -101,
+   "snr": -2.5,
+   "channel": 3,
+   "rfChain": 1,
+   "context": "E3OWOQ==",
+   "metadata": {
+    "region_common_name": "EU868",
+    "region_config_id": "eu868"
+   },
+   "crcStatus": "CRC_OK"
+  },
+  {
+   "gatewayId": "ac1f09fffe0fd1c5",
+   "uplinkId": 1123998,
+   "nsTime": "2026-03-02T08:15:30.482913Z",
+   "rssi": -57,
+   "snr": 10.2,
+   "channel": 3,
+   "context": "I3OWOQ==",
+   "crcStatus": "CRC_OK"
+  }
+ ],
+ "txInfo": {
+  "frequency": 867100000,
+  "modulation": {
+   "lora": {
+    "bandwidth": 125000,
+    "spreadingFactor": 7,
+    "codeRate": "CR_4_5"
+   }
+  }
+ },
+ "regionConfigId": "eu868"
+}

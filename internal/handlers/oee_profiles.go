@@ -13,6 +13,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // OEEProfile is what the OEE of a line is worked out from. Its tags may be on
@@ -97,9 +98,15 @@ func (h *OEEHandler) profiles(ctx context.Context, where string, args ...any) ([
 }
 
 // enabledProfiles are the profiles in use of org, or of every organization
-// when org is nil.
-func (h *OEEHandler) enabledProfiles(ctx context.Context, org *int) ([]OEEProfile, error) {
-	return h.profiles(ctx, `p.enabled AND ($1::int IS NULL OR p.org_id = $1)`, org)
+// when org is nil; of those, the ones inside plant.
+func (h *OEEHandler) enabledProfiles(ctx context.Context, org *int, plant *plantscope.Scope) ([]OEEProfile, error) {
+	return h.profiles(ctx, `p.enabled AND ($1::int IS NULL OR p.org_id = $1) AND `+profilesIn(plant), org)
+}
+
+// profilesIn is the condition on oee_profiles p for the lines that are all
+// inside plant.
+func profilesIn(plant *plantscope.Scope) string {
+	return plant.Row("p.area_id", "p.gateway_id", "p.run_time_tag_id", "p.produced_tag_id", "p.good_tag_id")
 }
 
 // profile reads one of org's (nil: of any organization), sql.ErrNoRows when

@@ -1,4 +1,147 @@
 definitions:
+  github_com_ralph_industrial-edge-middleware_internal_apikeys.Key:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: string
+      edge_agent_id:
+        description: |-
+          The edge box the key was made for, 0 for the other keys and for those
+          made before boxes had an identity, which count as the only box.
+        type: integer
+      edge_agent_name:
+        type: string
+      expired:
+        type: boolean
+      expires_at:
+        description: 'nil: never'
+        type: string
+      expires_soon:
+        description: 'ExpiresSoon: the organization''s administrators are being warned.'
+        type: boolean
+      id:
+        type: integer
+      key_prefix:
+        type: string
+      last_used_at:
+        type: string
+      name:
+        type: string
+      org_id:
+        type: integer
+      scopes:
+        items:
+          type: string
+        type: array
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_fielddriver.Problem:
+    properties:
+      address:
+        type: string
+      alias:
+        type: string
+      message:
+        type: string
+      quality:
+        type: integer
+      reason:
+        type: string
+      since:
+        type: string
+      tag_id:
+        type: integer
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_fielddriver.ScanStats:
+    properties:
+      average_ms:
+        type: number
+      every_ms:
+        type: integer
+      last_ms:
+        type: number
+      longest_ms:
+        type: number
+      overruns:
+        description: Overruns are the readings skipped because the one before had
+          not ended.
+        type: integer
+      tags:
+        type: integer
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_fielddriver.Status:
+    properties:
+      at:
+        type: string
+      backlog_bytes:
+        description: Backlog is how many bytes wait on disk for the broker.
+        type: integer
+      device:
+        description: Device is primary or backup on a redundant pair, else empty.
+        type: string
+      driver:
+        type: string
+      drops:
+        description: Drops is how many times the device stopped answering.
+        type: integer
+      error:
+        type: string
+      gateway_id:
+        type: integer
+      last_write_error:
+        type: string
+      problems:
+        description: |-
+          Problems are the tags that are not good and why, the first MaxProblems
+          of them; Tags counts them all.
+        items:
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_fielddriver.Problem'
+        type: array
+      published:
+        type: integer
+      reads:
+        description: Reads and Published count values since the start.
+        type: integer
+      scans:
+        items:
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_fielddriver.ScanStats'
+        type: array
+      since:
+        type: string
+      started_at:
+        type: string
+      state:
+        description: |-
+          State is online, error (the device does not answer, no tag is heard any
+          more, or the gateway is not configured properly), disabled, simulated or
+          starting.
+        type: string
+      tags:
+        $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_fielddriver.TagCounts'
+      version:
+        type: string
+      writes_failed:
+        type: integer
+      writes_ok:
+        type: integer
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_fielddriver.TagCounts:
+    properties:
+      bad:
+        type: integer
+      disabled:
+        type: integer
+      forced:
+        type: integer
+      good:
+        type: integer
+      total:
+        type: integer
+      uncertain:
+        type: integer
+      waiting:
+        type: integer
+    type: object
   github_com_ralph_industrial-edge-middleware_internal_history.Analysis:
     properties:
       average:
@@ -482,19 +625,63 @@ definitions:
       zero_based:
         type: boolean
     type: object
+  github_com_ralph_industrial-edge-middleware_internal_models.ScalingPoint:
+    properties:
+      eu:
+        format: float64
+        type: number
+      raw:
+        format: float64
+        type: number
+    type: object
   github_com_ralph_industrial-edge-middleware_internal_models.Tag:
     properties:
       alias:
+        type: string
+      byte_order:
+        description: |-
+          ByteOrder is the order in which the device sends the bytes of a value
+          wider than one register, on the protocols that do not fix it (Modbus):
+          ABCD, CDAB, BADC, DCBA. Empty: the gateway's.
         type: string
       code:
         type: string
       created_at:
         type: string
       data_type:
+        description: DataType is what the device holds (ParseDataType).
         type: string
+      description:
+        description: |-
+          Description says what the point is, for people: "Return temperature,
+          boiler 2". The alias is the name programs use.
+        type: string
+      enabled:
+        description: |-
+          Enabled is off for a tag that is not read: kept with its history and
+          its configuration, and shown as switched off.
+        type: boolean
       eu_decimals:
         type: integer
       eu_unit:
+        type: string
+      filter_s:
+        description: |-
+          FilterS is the time constant, in seconds, of the smoothing of a noisy
+          reading; 0: none.
+        type: number
+      forced_at:
+        type: string
+      forced_by:
+        type: string
+      forced_reason:
+        type: string
+      forced_until:
+        type: string
+      forced_value:
+        description: |-
+          ForcedValue replaces what the device says, in engineering units, until
+          ForcedUntil or until someone lifts it: a sensor under maintenance.
         type: string
       gateway_id:
         type: integer
@@ -520,25 +707,62 @@ definitions:
           JsonPath: for MQTT tags whose payload is JSON, extract this dotted path.
           Empty/NULL = whole payload is the value.
         type: string
+      publish_deadband:
+        description: |-
+          PublishDeadband is the smallest change that is published, in
+          engineering units; 0: every change.
+        type: number
+      raw_fault_high:
+        type: number
+      raw_fault_low:
+        description: |-
+          RawFaultLow and RawFaultHigh are raw values a working sensor cannot
+          give; beyond them the value is bad.
+        type: number
+      rev:
+        description: |-
+          Rev grows by one with every change of the configuration
+          (tag_revisions). A caller that sends back the revision it read is told
+          when somebody else changed the tag in between.
+        type: integer
       scaling_clamp:
         type: boolean
+      scaling_cutoff:
+        description: |-
+          ScalingCutoff, in percent of the engineering range: below it the value
+          is the start of the range.
+        type: number
       scaling_enabled:
         description: |-
-          EU Scaling — raw-to-engineering-unit conversion applied at ingestion.
-          When ScalingEnabled=true the stored/broadcast value is already in EU.
-          Linear formula: eu = (raw − RawMin) / (RawMax − RawMin) × (EuMax − EuMin) + EuMin
-          For BOOL tags only Invert is relevant.
+          The conversion from the device's units to engineering units, applied
+          once, by the driver (internal/scaling). Invert is for BOOL tags and does
+          not need ScalingEnabled.
         type: boolean
       scaling_eu_max:
         type: number
       scaling_eu_min:
         type: number
+      scaling_mode:
+        type: string
       scaling_raw_max:
         type: number
       scaling_raw_min:
         type: number
+      scaling_table:
+        description: ScalingTable is the points of the "table" mode.
+        items:
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ScalingPoint'
+        type: array
+      scan_rate_ms:
+        description: 'ScanRateMs is how often the tag is read; nil: as its gateway.'
+        type: integer
       sort_order:
         type: number
+      stale_after_s:
+        description: |-
+          StaleAfterS is how long the source may be silent before the value stops
+          being good; nil: the gateway's rule.
+        type: integer
       trend_line:
         description: |-
           TrendLine is how its value is drawn between two readings: auto, linear
@@ -548,6 +772,15 @@ definitions:
         allOf:
         - $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ValueLabels'
         description: ValueLabels name the tag's values (state texts); see ValueLabels.
+      write_access:
+        description: WriteAccess is who may write the tag (WriteAccess… constants).
+        type: string
+      write_max:
+        type: number
+      write_min:
+        description: WriteMin and WriteMax bound what may be written, in engineering
+          units.
+        type: number
     type: object
   github_com_ralph_industrial-edge-middleware_internal_models.ValueLabels:
     additionalProperties:
@@ -579,6 +812,141 @@ definitions:
         type: string
       value:
         type: string
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_tagstore.Change:
+    properties:
+      field:
+        type: string
+      new:
+        type: object
+      old:
+        type: object
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_tagstore.HeldTag:
+    properties:
+      alias:
+        type: string
+      hold:
+        type: string
+      id:
+        type: integer
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_tagstore.Removal:
+    properties:
+      deleted:
+        description: Deleted are the tags that are gone, with their history.
+        items:
+          type: integer
+        type: array
+      held:
+        description: Held are the tags left because a legal hold covers their history.
+        items:
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_tagstore.HeldTag'
+        type: array
+      in_use:
+        description: InUse are the tags left because something uses them.
+        items:
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_tagstore.UsedTag'
+        type: array
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_tagstore.Revision:
+    properties:
+      action:
+        description: created, updated, deleted
+        type: string
+      at:
+        type: string
+      changes:
+        items:
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_tagstore.Change'
+        type: array
+      rev:
+        type: integer
+      source:
+        type: string
+      tag:
+        description: Tag is the whole configuration after the change.
+        type: object
+      username:
+        type: string
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_tagstore.Use:
+    properties:
+      id:
+        type: integer
+      kind:
+        description: |-
+          Kind is what it is ("synoptic", "alarm", "oee"…), for the interface to
+          name; Name says which one, when it has a name.
+        type: string
+      name:
+        type: string
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_tagstore.UsedTag:
+    properties:
+      alias:
+        type: string
+      id:
+        type: integer
+      uses:
+        items:
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_tagstore.Use'
+        type: array
+    type: object
+  internal_handlers.APIKeyCreated:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: string
+      edge_agent_id:
+        description: |-
+          The edge box the key was made for, 0 for the other keys and for those
+          made before boxes had an identity, which count as the only box.
+        type: integer
+      edge_agent_name:
+        type: string
+      expired:
+        type: boolean
+      expires_at:
+        description: 'nil: never'
+        type: string
+      expires_soon:
+        description: 'ExpiresSoon: the organization''s administrators are being warned.'
+        type: boolean
+      id:
+        type: integer
+      key:
+        description: 'The key itself: it is shown here and never again.'
+        type: string
+      key_prefix:
+        type: string
+      last_used_at:
+        type: string
+      name:
+        type: string
+      org_id:
+        type: integer
+      scopes:
+        items:
+          type: string
+        type: array
+    type: object
+  internal_handlers.APIKeyRequest:
+    properties:
+      expires_at:
+        description: When it stops working; without it, never.
+        type: string
+      name:
+        example: Calendario sale riunioni
+        type: string
+      scopes:
+        description: 'What it opens: edge, occupancy, special-systems.'
+        example:
+        - occupancy
+        items:
+          type: string
+        type: array
     type: object
   internal_handlers.Area:
     properties:
@@ -618,6 +986,115 @@ definitions:
       username:
         type: string
     type: object
+  internal_handlers.BulkDeleteRequest:
+    properties:
+      force:
+        description: Force deletes the tags that something uses too.
+        type: boolean
+      ids:
+        description: IDs are the tags to delete.
+        items:
+          type: integer
+        type: array
+    required:
+    - ids
+    type: object
+  internal_handlers.BulkTagRequest:
+    properties:
+      ids:
+        description: IDs are the tags to change.
+        items:
+          type: integer
+        type: array
+      set:
+        description: Set is the fields to change, as in PUT /api/tags/{id}.
+        type: object
+    required:
+    - ids
+    - set
+    type: object
+  internal_handlers.CopyGatewayRequest:
+    properties:
+      area_id:
+        description: 'AreaID is where the copy goes; absent: next to the original.'
+        type: integer
+      connection_config:
+        additionalProperties: true
+        description: |-
+          Connection has the settings that change, usually the address; null takes
+          one away. The others, passwords included, are the original's.
+        type: object
+      enabled:
+        description: Enabled is false for a copy to finish before its driver starts.
+        type: boolean
+      name:
+        type: string
+      replace_in_addresses:
+        $ref: '#/definitions/internal_handlers.Replacement'
+      replace_in_names:
+        allOf:
+        - $ref: '#/definitions/internal_handlers.Replacement'
+        description: |-
+          ReplaceInNames changes the tags' names and descriptions (P01 to P02),
+          ReplaceInAddresses their addresses (DB10 to DB11, a device's topic).
+    type: object
+  internal_handlers.CopyGatewayResponse:
+    properties:
+      alarms:
+        type: integer
+      area_id:
+        type: integer
+      connection_config:
+        $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ConnectionConfig'
+      connection_status:
+        description: online, error, offline or unknown
+        type: string
+      created_at:
+        type: string
+      device:
+        description: primary or backup, on a redundant pair
+        type: string
+      driver_type:
+        type: string
+      edge_agent_id:
+        description: |-
+          EdgeAgentID is the box that polls this gateway; absent means the server.
+          It was read from the database and then dropped here, so the UI showed
+          every gateway as the server's and an edit could not show the assignment.
+        type: integer
+      enabled:
+        type: boolean
+      id:
+        type: integer
+      last_seen:
+        description: Unix timestamp in milliseconds
+        type: integer
+      latitude:
+        description: Map placement, decimal degrees. Omitted when the gateway has
+          none.
+        type: number
+      longitude:
+        type: number
+      name:
+        type: string
+      scan_rate_ms:
+        type: integer
+      state:
+        description: |-
+          What the driver says of itself while it runs (fielddriver.Status); all
+          of it is at GET /api/gateways/{id}/diagnostics.
+        type: string
+      state_error:
+        type: string
+      state_since:
+        type: string
+      tag_counts:
+        $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_fielddriver.TagCounts'
+      tags:
+        type: integer
+      zero_based:
+        type: boolean
+    type: object
   internal_handlers.CreateAreaRequest:
     properties:
       boundary:
@@ -650,8 +1127,14 @@ definitions:
           gateway created with a box chosen in the form went to the server.
         type: integer
       enabled:
-        description: 'Optional, default true: false stores it switched off'
+        description: |-
+          Enabled false creates it switched off: it is not read until it is
+          switched on.
         type: boolean
+      latitude:
+        type: number
+      longitude:
+        type: number
       name:
         type: string
       scan_rate_ms:
@@ -684,67 +1167,63 @@ definitions:
     - name
     - org_id
     type: object
-  internal_handlers.CreateTagRequest:
-    properties:
-      alias:
-        type: string
-      code:
-        type: string
-      data_type:
-        type: string
-      eu_decimals:
-        type: integer
-      eu_unit:
-        type: string
-      gateway_id:
-        type: integer
-      historize:
-        type: boolean
-      historize_deadband:
-        type: number
-      historize_max_interval_s:
-        description: 'null: the installation''s'
-        type: integer
-      historize_min_interval_ms:
-        type: integer
-      historize_mode:
-        description: 'How its readings are stored: see models.Tag.'
-        type: string
-      invert:
-        type: boolean
-      json_path:
-        description: |-
-          JsonPath: for MQTT tags whose payload is JSON, extract this dotted path
-          (e.g. "temp" from {"temp":22}). Empty/omitted = whole payload as value.
-        type: string
-      scaling_clamp:
-        type: boolean
-      scaling_enabled:
-        description: EU Scaling
-        type: boolean
-      scaling_eu_max:
-        type: number
-      scaling_eu_min:
-        type: number
-      scaling_raw_max:
-        type: number
-      scaling_raw_min:
-        type: number
-      trend_line:
-        type: string
-    required:
-    - alias
-    - code
-    - data_type
-    - gateway_id
-    type: object
   internal_handlers.CurrentValueResponse:
     properties:
       q:
         type: integer
+      qr:
+        type: string
       ts:
         type: integer
       v: {}
+    type: object
+  internal_handlers.ForceTagRequest:
+    properties:
+      minutes:
+        description: |-
+          Minutes until the device's value comes back by itself; 0: until
+          somebody lifts it.
+        type: integer
+      reason:
+        description: Reason is why, for whoever sees the forced value.
+        type: string
+      value:
+        description: Value, in engineering units.
+    type: object
+  internal_handlers.GatewayDiagnostics:
+    properties:
+      connection_status:
+        description: |-
+          ConnectionStatus is online, error (the driver runs, the device does not
+          answer), offline (no driver) or unknown.
+        type: string
+      current:
+        description: |-
+          Current is false when the driver is not running: Driver is then the last
+          it said.
+        type: boolean
+      driver:
+        $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_fielddriver.Status'
+      driver_type:
+        type: string
+      enabled:
+        type: boolean
+      id:
+        type: integer
+      last_seen:
+        type: integer
+      name:
+        type: string
+      received_at:
+        description: |-
+          ReceivedAt is when Driver arrived, by the server's clock; the times in
+          it are of the driver's.
+        type: string
+      silent:
+        description: |-
+          Silent is true when the driver runs and has said nothing for over a
+          minute.
+        type: boolean
     type: object
   internal_handlers.GatewayWithHealth:
     properties:
@@ -753,9 +1232,12 @@ definitions:
       connection_config:
         $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ConnectionConfig'
       connection_status:
-        description: '"online" or "offline"'
+        description: online, error, offline or unknown
         type: string
       created_at:
+        type: string
+      device:
+        description: primary or backup, on a redundant pair
         type: string
       driver_type:
         type: string
@@ -782,6 +1264,17 @@ definitions:
         type: string
       scan_rate_ms:
         type: integer
+      state:
+        description: |-
+          What the driver says of itself while it runs (fielddriver.Status); all
+          of it is at GET /api/gateways/{id}/diagnostics.
+        type: string
+      state_error:
+        type: string
+      state_since:
+        type: string
+      tag_counts:
+        $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_fielddriver.TagCounts'
       zero_based:
         type: boolean
     type: object
@@ -814,6 +1307,13 @@ definitions:
         example: Acme Corp
         type: string
     type: object
+  internal_handlers.Replacement:
+    properties:
+      from:
+        type: string
+      to:
+        type: string
+    type: object
   internal_handlers.Site:
     properties:
       created_at:
@@ -840,6 +1340,20 @@ definitions:
         items:
           $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_selfcheck.Problem'
         type: array
+    type: object
+  internal_handlers.TagShadowResponse:
+    properties:
+      quality:
+        type: integer
+      reason:
+        type: string
+      source:
+        type: string
+      tag_id:
+        type: integer
+      ts:
+        type: integer
+      value: {}
     type: object
   internal_handlers.TagStorage:
     properties:
@@ -924,7 +1438,7 @@ definitions:
     properties:
       boundary:
         description: |-
-          Optional new perimeter. Nil leaves the stored boundary alone; an
+          Optional new perimeter. Not sent, the stored boundary stays; an
           explicit JSON null clears it — an area taken off the map stays off.
         type: object
       name:
@@ -934,6 +1448,11 @@ definitions:
     type: object
   internal_handlers.UpdateGatewayRequest:
     properties:
+      area_id:
+        description: |-
+          AreaID moves the gateway, with its tags and their history, to another
+          area of the organization.
+        type: integer
       connection_config:
         $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ConnectionConfig'
       driver_type:
@@ -948,9 +1467,6 @@ definitions:
       enabled:
         type: boolean
       latitude:
-        description: |-
-          Map placement. Nil leaves the coordinates alone; both must arrive
-          together — one without the other would put the gateway in the sea.
         type: number
       longitude:
         type: number
@@ -986,57 +1502,26 @@ definitions:
     required:
     - name
     type: object
-  internal_handlers.UpdateTagRequest:
+  internal_handlers.WriteResponse:
     properties:
-      alias:
-        type: string
       code:
         type: string
-      data_type:
+      confirmed:
+        description: 'Confirmed: the device holds the value.'
+        type: boolean
+      message:
         type: string
-      eu_decimals:
+      read_back:
+        description: |-
+          ReadBack is what the device holds after the write, in engineering
+          units, when the driver could read it.
+      took_ms:
         type: integer
-      eu_unit:
-        type: string
-      historize:
-        type: boolean
-      historize_deadband:
-        type: number
-      historize_max_interval_s:
-        description: 'null: the installation''s'
-        type: integer
-      historize_min_interval_ms:
-        type: integer
-      historize_mode:
-        description: 'How its readings are stored: see models.Tag.'
-        type: string
-      invert:
-        type: boolean
-      json_path:
-        type: string
-      scaling_clamp:
-        type: boolean
-      scaling_enabled:
-        description: EU Scaling
-        type: boolean
-      scaling_eu_max:
-        type: number
-      scaling_eu_min:
-        type: number
-      scaling_raw_max:
-        type: number
-      scaling_raw_min:
-        type: number
-      trend_line:
-        type: string
-      value_labels:
-        allOf:
-        - $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ValueLabels'
-        description: ValueLabels replaces the tag's value names; {} clears them.
     type: object
   internal_handlers.WriteTagRequest:
     properties:
-      value: {}
+      value:
+        type: number
     required:
     - value
     type: object
@@ -1068,6 +1553,19 @@ definitions:
         items:
           $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Span'
         type: array
+    type: object
+  internal_handlers.reached:
+    properties:
+      address:
+        type: string
+      code:
+        description: answers, opcua_session, simulated, only_driver, own_broker; no_answer,
+          opcua_failed, blocked
+        type: string
+      message:
+        type: string
+      success:
+        type: boolean
     type: object
   internal_handlers.storageAnswer:
     properties:
@@ -1357,6 +1855,12 @@ paths:
       responses:
         "204":
           description: Area deleted
+        "400":
+          description: Invalid id
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "403":
           description: Forbidden
           schema:
@@ -1400,6 +1904,12 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/internal_handlers.Area'
+        "400":
+          description: Invalid id
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "403":
           description: Forbidden
           schema:
@@ -1677,6 +2187,12 @@ paths:
       responses:
         "204":
           description: Gateway deleted
+        "400":
+          description: Invalid id
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "403":
           description: Forbidden
           schema:
@@ -1720,6 +2236,12 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/internal_handlers.GatewayWithHealth'
+        "400":
+          description: Invalid id
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "403":
           description: Forbidden
           schema:
@@ -1854,11 +2376,58 @@ paths:
       tags:
       - alarms
       - alarms
-  /api/gateways/{id}/test:
+  /api/gateways/{id}/copy:
     post:
       consumes:
       - application/json
-      description: Test TCP connection to the gateway
+      description: 'A second gateway like the first, for a machine like the first:
+        its connection, its tags with all their configuration, and their alarms, all
+        or nothing. The request says what differs'
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Gateway ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: What differs
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.CopyGatewayRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_handlers.CopyGatewayResponse'
+        "400":
+          description: 'The copy would not work: the reason'
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Gateway or area not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Copy a gateway
+      tags:
+      - gateways
+  /api/gateways/{id}/diagnostics:
+    get:
+      description: 'What the driver of the gateway reports: whether the device answers
+        and since when, how long the readings take at each scan rate, the tags by
+        quality, the tags that are not good and why, the writes, and what waits for
+        the broker.'
       parameters:
       - description: Organization ID
         in: header
@@ -1876,8 +2445,42 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
+            $ref: '#/definitions/internal_handlers.GatewayDiagnostics'
+        "404":
+          description: Gateway not found
+          schema:
+            additionalProperties:
+              type: string
             type: object
+      summary: Diagnostics of a gateway
+      tags:
+      - gateways
+  /api/gateways/{id}/test:
+    post:
+      consumes:
+      - application/json
+      description: 'Reach the gateway''s device from the server: a session on an OPC
+        UA server, a TCP connection to the devices that take one. For the others (serial
+        lines, UDP protocols, devices that publish on the platform''s broker) the
+        answer says to look at the gateway''s diagnostics'
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Gateway ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.reached'
         "404":
           description: Gateway not found
           schema:
@@ -3084,6 +3687,12 @@ paths:
       responses:
         "204":
           description: Site deleted
+        "400":
+          description: Invalid id
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "403":
           description: Forbidden
           schema:
@@ -3127,6 +3736,12 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/internal_handlers.Site'
+        "400":
+          description: Invalid id
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "403":
           description: Forbidden
           schema:
@@ -3207,7 +3822,9 @@ paths:
     get:
       consumes:
       - application/json
-      description: Get a list of tags for the specified gateway
+      description: List the organization's tags, or those of a gateway or an area.
+        q searches in the name, the address and the description. With limit the answer
+        is one page and the X-Total-Count header says how many there are.
       parameters:
       - description: Organization ID (optional for global admin)
         in: header
@@ -3216,7 +3833,55 @@ paths:
       - description: Gateway ID
         in: query
         name: gateway_id
-        required: true
+        type: integer
+      - description: Area ID
+        in: query
+        name: area_id
+        type: integer
+      - description: Text to search for
+        in: query
+        name: q
+        type: string
+      - description: Data type
+        in: query
+        name: data_type
+        type: string
+      - description: Driver of the gateway
+        in: query
+        name: driver_type
+        type: string
+      - description: Only the tags read (true) or switched off (false)
+        in: query
+        name: enabled
+        type: boolean
+      - description: Only the tags with a forced value
+        in: query
+        name: forced
+        type: boolean
+      - description: Only the tags with a history
+        in: query
+        name: historize
+        type: boolean
+      - description: Only the tags with alarms configured
+        in: query
+        name: alarms
+        type: boolean
+      - description: Only the tags in alarm now
+        in: query
+        name: in_alarm
+        type: boolean
+      - description: alias or code, with a - in front for the other way round; without
+          it, the order given to the tags
+        in: query
+        name: sort
+        type: string
+      - description: Page size (at most 1000)
+        in: query
+        name: limit
+        type: integer
+      - description: How many to skip
+        in: query
+        name: offset
         type: integer
       produces:
       - application/json
@@ -3239,12 +3904,6 @@ paths:
             additionalProperties:
               type: string
             type: object
-        "404":
-          description: Gateway not found
-          schema:
-            additionalProperties:
-              type: string
-            type: object
         "500":
           description: Server error
           schema:
@@ -3255,18 +3914,24 @@ paths:
       tags:
       - tags
     post:
+      consumes:
+      - application/json
+      description: Create a tag. gateway_id, code, alias and data_type are required;
+        every other field of a tag may be given. A field no tag has is refused.
       parameters:
       - description: Organization ID
         in: header
         name: X-Organization-ID
         required: true
         type: integer
-      - description: Tag creation request
+      - description: The tag
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/internal_handlers.CreateTagRequest'
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag'
+      produces:
+      - application/json
       responses:
         "201":
           description: Created
@@ -3296,11 +3961,15 @@ paths:
             additionalProperties:
               type: string
             type: object
+      summary: Create a tag
+      tags:
+      - tags
   /api/tags/{id}:
     delete:
       consumes:
       - application/json
-      description: Delete a tag by ID
+      description: Delete a tag with its history. When something still uses it (a
+        synoptic, an alarm, a recipe…) the answer is 409 with the list, unless force=true.
       parameters:
       - description: Organization ID
         in: header
@@ -3312,22 +3981,26 @@ paths:
         name: id
         required: true
         type: integer
+      - description: Delete it even if it is used
+        in: query
+        name: force
+        type: boolean
       produces:
       - application/json
       responses:
         "204":
           description: Tag deleted
-        "403":
-          description: Forbidden
-          schema:
-            additionalProperties:
-              type: string
-            type: object
         "404":
           description: Tag not found
           schema:
             additionalProperties:
               type: string
+            type: object
+        "409":
+          description: 'The tag is used (tag_in_use: used_by lists where), or its
+            history is under a legal hold (legal_hold)'
+          schema:
+            additionalProperties: true
             type: object
         "500":
           description: Server error
@@ -3360,12 +4033,6 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag'
-        "403":
-          description: Forbidden
-          schema:
-            additionalProperties:
-              type: string
-            type: object
         "404":
           description: Tag not found
           schema:
@@ -3384,7 +4051,9 @@ paths:
     put:
       consumes:
       - application/json
-      description: Update a tag by ID
+      description: Change the fields given, leave the others. A field no tag has is
+        refused. With rev (the revision the change was made on) the answer is 409
+        when somebody else changed the tag in the meantime.
       parameters:
       - description: Organization ID
         in: header
@@ -3396,12 +4065,12 @@ paths:
         name: id
         required: true
         type: integer
-      - description: Tag update request
+      - description: The fields to change
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/internal_handlers.UpdateTagRequest'
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag'
       produces:
       - application/json
       responses:
@@ -3415,14 +4084,14 @@ paths:
             additionalProperties:
               type: string
             type: object
-        "403":
-          description: Forbidden
+        "404":
+          description: Tag not found
           schema:
             additionalProperties:
               type: string
             type: object
-        "404":
-          description: Tag not found
+        "409":
+          description: Somebody else changed the tag
           schema:
             additionalProperties:
               type: string
@@ -3508,9 +4177,8 @@ paths:
       - alarms
   /api/tags/{id}/current:
     get:
-      consumes:
-      - application/json
-      description: Get the current value of a tag from Redis cache
+      description: 'The current value of a tag: q is 0 good, 1 uncertain, 2 bad, and
+        qr says why'
       parameters:
       - description: Organization ID
         in: header
@@ -3529,6 +4197,74 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/internal_handlers.CurrentValueResponse'
+        "404":
+          description: Tag not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get current tag value
+      tags:
+      - tags
+  /api/tags/{id}/force:
+    delete:
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Tag ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag'
+        "404":
+          description: Tag not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Give a tag back the device's value
+      tags:
+      - tags
+    put:
+      consumes:
+      - application/json
+      description: Put a value in place of what the device says, for a sensor under
+        maintenance. The value is published as good, with the reason "manual"; the
+        device is not written.
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Tag ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: The value and why
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.ForceTagRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag'
         "400":
           description: Invalid request
           schema:
@@ -3541,26 +4277,149 @@ paths:
             additionalProperties:
               type: string
             type: object
-        "500":
-          description: Server error
+      summary: Force a tag's value
+      tags:
+      - tags
+  /api/tags/{id}/revisions:
+    get:
+      description: Who changed what, when and through what, the newest first
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Tag ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: How many (default 50, at most 500)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_tagstore.Revision'
+            type: array
+        "404":
+          description: Tag not found
           schema:
             additionalProperties:
               type: string
             type: object
-        "503":
-          description: Redis not available
+      summary: The history of a tag's configuration
+      tags:
+      - tags
+  /api/tags/{id}/revisions/{rev}/restore:
+    post:
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Tag ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: The revision to go back to
+        in: path
+        name: rev
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag'
+        "404":
+          description: Tag or revision not found
           schema:
             additionalProperties:
               type: string
             type: object
-      summary: Get current tag value
+      summary: Go back to an earlier configuration of a tag
+      tags:
+      - tags
+  /api/tags/{id}/shadow:
+    get:
+      description: 'The current value of a tag with where it was read: live, historic
+        (from the history) or unknown'
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Tag ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.TagShadowResponse'
+        "404":
+          description: Tag not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get a tag's last known value
+      tags:
+      - tags
+  /api/tags/{id}/usage:
+    get:
+      description: The synoptics, alarms, recipes, sequences, rules, calculated tags,
+        OEE and energy settings that name a tag
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Tag ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_tagstore.Use'
+            type: array
+        "404":
+          description: Tag not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Where a tag is used
       tags:
       - tags
   /api/tags/{id}/write:
     post:
       consumes:
       - application/json
-      description: Send a write command to the gateway for the specified tag
+      description: Write a value, in engineering units, to the tag's device and wait
+        for the device's confirmation (at most 10 s)
       parameters:
       - description: Organization ID
         in: header
@@ -3582,13 +4441,21 @@ paths:
       - application/json
       responses:
         "200":
-          description: Write command sent
+          description: 'Written: the device confirmed'
+          schema:
+            $ref: '#/definitions/internal_handlers.WriteResponse'
+        "202":
+          description: Sent, not confirmed in time
+          schema:
+            $ref: '#/definitions/internal_handlers.WriteResponse'
+        "400":
+          description: The value does not fit the tag
           schema:
             additionalProperties:
               type: string
             type: object
-        "400":
-          description: Invalid request
+        "403":
+          description: Not allowed to write this tag
           schema:
             additionalProperties:
               type: string
@@ -3599,13 +4466,133 @@ paths:
             additionalProperties:
               type: string
             type: object
-        "500":
-          description: Server error
+        "409":
+          description: 'Refused: read-only, an interlock, the driver or the device'
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: The broker or the configuration is not available
           schema:
             additionalProperties:
               type: string
             type: object
       summary: Write tag value
+      tags:
+      - tags
+  /api/tags/bulk:
+    put:
+      consumes:
+      - application/json
+      description: 'Give the same fields to many tags: all of them are changed, or
+        none is.'
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: The tags and the fields
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.BulkTagRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: integer
+            type: object
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: 'Some tags are not there, listed in missing: none was changed'
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Change many tags at once
+      tags:
+      - tags
+  /api/tags/bulk-delete:
+    post:
+      consumes:
+      - application/json
+      description: Delete tags with their history, in one go. The tags that something
+        uses (a synoptic, an alarm, a recipe…) stay and are listed in in_use with
+        what uses them, unless force is true; a calculated tag deleted together with
+        its inputs does not keep them. The tags whose history is under a legal hold
+        always stay, listed in held. One that is no longer there is in none of the
+        three.
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: The tags
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.BulkDeleteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_tagstore.Removal'
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete many tags at once
+      tags:
+      - tags
+  /api/tags/shadows:
+    get:
+      description: Of the tags named in ids, of one gateway, or of the whole organization
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Tag IDs, separated by commas
+        in: query
+        name: ids
+        type: string
+      - description: Gateway ID
+        in: query
+        name: gateway_id
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_handlers.TagShadowResponse'
+            type: array
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get the last known values of many tags
       tags:
       - tags
   /api/trend-views:
@@ -3737,6 +4724,95 @@ paths:
       summary: Delete a trend view
       tags:
       - history
+  /organizations/{id}/api-keys:
+    get:
+      description: Without their text, which nobody can read again. The expired ones
+        are included until they are revoked.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_apikeys.Key'
+            type: array
+      security:
+      - BearerAuth: []
+      summary: The organization's API keys.
+      tags:
+      - API keys
+    post:
+      consumes:
+      - application/json
+      description: 'The key opens only what its scopes name: edge (an edge box: its
+        configuration, health, updates), occupancy (a calendar''s bookings), special-systems
+        (the events of a fire, intrusion or access system). Its text is in the answer
+        and cannot be read again.'
+      parameters:
+      - description: Organization ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: The key
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.APIKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_handlers.APIKeyCreated'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Make an API key for one of the organization's machines.
+      tags:
+      - API keys
+  /organizations/{id}/api-keys/{key_id}:
+    delete:
+      description: It stops working at once, for good.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Key ID
+        in: path
+        name: key_id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Revoke an API key.
+      tags:
+      - API keys
   /system/problems:
     get:
       produces:
@@ -3751,4 +4827,41 @@ paths:
       summary: 'The server''s own checks: what is broken now, and what was.'
       tags:
       - System
+  /users/{id}/mfa:
+    delete:
+      description: Turns two-step verification off for a user who lost the phone and
+        the recovery codes, and ends their sessions. Where the organization requires
+        it, the next login asks to set it up again. Not for your own account.
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Reset a user's two-step verification.
+      tags:
+      - Users
 swagger: "2.0"

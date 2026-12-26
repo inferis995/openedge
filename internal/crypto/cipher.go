@@ -87,7 +87,10 @@ func Encrypt(plaintext string) (string, error) {
 		log.Printf("[CRYPTO] ERROR: refusing to encrypt — %v", ErrNoEncryptionKey)
 		return "", ErrNoEncryptionKey
 	}
+	return encryptWith(k, plaintext)
+}
 
+func encryptWith(k []byte, plaintext string) (string, error) {
 	block, err := aes.NewCipher(k)
 	if err != nil {
 		return "", err
@@ -108,61 +111,60 @@ func Encrypt(plaintext string) (string, error) {
 	return base64.URLEncoding.EncodeToString(ciphertext), nil
 }
 
+// errNotOurs is open's error for text that is not what Encrypt writes.
+var errNotOurs = errors.New("crypto: not an encrypted value")
+
+// openWith is the opposite of encryptWith, with no fallback.
+func openWith(k []byte, encrypted string) (string, error) {
+	data, err := base64.URLEncoding.DecodeString(encrypted)
+	if err != nil {
+		return "", errNotOurs
+	}
+	block, err := aes.NewCipher(k)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	if len(data) < gcm.NonceSize() {
+		return "", errNotOurs
+	}
+	plain, err := gcm.Open(nil, data[:gcm.NonceSize()], data[gcm.NonceSize():], nil)
+	if err != nil {
+		return "", ErrWrongKey
+	}
+	return string(plain), nil
+}
+
 // Decrypt decrypts an AES-GCM base64 encoded string using the ENCRYPTION_KEY env var.
 // ENCRYPTION_KEY must be a 32-character string (32 bytes = AES-256).
 //
 // Legacy values written before encryption was configured are stored raw, so every
 // path that cannot decrypt returns the input unchanged — otherwise existing
-// deployments would lose access to their settings. Unlike before, each of those
-// fall-open paths is logged loudly so an operator can spot values that are sitting
-// in the database in the clear.
+// deployments would lose access to their settings. Each of those fall-open paths
+// is logged, so that an operator can spot values that are sitting in the database
+// in the clear. A new column uses Seal and Open, which can tell the two apart.
 func Decrypt(encryptedStr string) (string, error) {
 	if encryptedStr == "" {
 		return "", nil
 	}
-
 	k, ok := key()
 	if !ok {
-		// Cannot decrypt at all; assume the value is a legacy plaintext one.
 		log.Printf("[CRYPTO] WARN: reading setting without decryption — %v", ErrNoEncryptionKey)
 		return encryptedStr, nil
 	}
-
-	// Try to decode base64
-	data, err := base64.URLEncoding.DecodeString(encryptedStr)
-	if err != nil {
-		// Not base64 at all → legacy plain text value.
-		// Returning nil despite err is deliberate: pre-encryption deployments
-		// stored these values in the clear and must keep working.
-		log.Printf("[CRYPTO] WARN: stored value is not base64 — treating as legacy plaintext (stored unencrypted)")
-		return encryptedStr, nil //nolint:nilerr // legacy plaintext fallback, logged above
-	}
-
-	block, err := aes.NewCipher(k)
-	if err != nil {
-		return "", err
-	}
-
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return "", err
-	}
-
-	nonceSize := gcm.NonceSize()
-	if len(data) < nonceSize {
-		// Too short to carry a GCM nonce → legacy plain text value.
-		log.Printf("[CRYPTO] WARN: stored value is shorter than the GCM nonce — treating as legacy plaintext (stored unencrypted)")
-		return encryptedStr, nil
-	}
-
-	nonce, ciphertext := data[:nonceSize], data[nonceSize:]
-	plaintextBytes, err := gcm.Open(nil, nonce, ciphertext, nil)
-	if err != nil {
+	plain, err := openWith(k, encryptedStr)
+	switch {
+	case err == nil:
+		return plain, nil
+	case errors.Is(err, errNotOurs):
+		log.Printf("[CRYPTO] WARN: stored value is not an encrypted one — treating as legacy plaintext (stored unencrypted)")
+	default:
 		// Either the key rotated (real data loss) or this is legacy plaintext that
 		// happened to base64-decode. Both are worth an operator's attention.
 		log.Printf("[CRYPTO] WARN: AES-GCM open failed — treating as legacy plaintext; if ENCRYPTION_KEY was rotated this value is unrecoverable")
-		return encryptedStr, nil //nolint:nilerr // legacy plaintext fallback, logged above
 	}
-
-	return string(plaintextBytes), nil
+	return encryptedStr, nil
 }

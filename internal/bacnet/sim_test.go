@@ -108,7 +108,7 @@ func TestAgainstBACpypes(t *testing.T) {
 		t.Fatalf("who-is: %v %v", devs, err)
 	}
 	dev := devs[0]
-	if dev.Instance != 1001 || dev.VendorID != 999 || !dev.CanSendSegmented() {
+	if dev.Instance != 1001 || dev.VendorID != 999 || dev.Segmentation != 0 {
 		t.Errorf("I-Am %+v", dev)
 	}
 	// A directed Who-Is for another instance gets nothing.
@@ -207,15 +207,21 @@ func simSegmentedRPM(t *testing.T, c *Client, s *sim, dev Device) {
 	if len(res) != 200 || res[198].Value != "AHU01'Spare099" {
 		t.Errorf("%d results, last %+v", len(res), res[len(res)-1])
 	}
-	// All 400 at once: ReadMany splits them into requests that fit.
-	all, rpm, err := c.ReadMany(ctx, dev, reqs, true)
-	if err != nil || !rpm || len(all) != 800 || all[799].Value != float32(399) {
-		t.Errorf("ReadMany: %d results, rpm %v, %v", len(all), rpm, err)
+	// All 400 at once, in requests whose answers fit, with one that is not
+	// there among them.
+	var refs []PointRef
+	for i := 0; i < 400; i++ {
+		obj := ObjectID{ObjectAnalogValue, uint32(100 + i)}
+		refs = append(refs, PointRef{Object: obj, Property: PropObjectName}, PointRef{Object: obj, Property: PropPresentValue})
 	}
-	// One by one gives the same.
-	one, _, _ := c.ReadMany(ctx, dev, reqs[:3], false)
-	if len(one) != 6 || one[4].Value != "AHU01'Spare002" {
-		t.Errorf("one by one: %+v", one)
+	refs[10].Object.Instance = 99999
+	plan := NewPlan(dev, refs)
+	all, err := c.Read(ctx, dev, plan)
+	if err != nil || len(all) != 800 || all[799].Value != float32(399) || !IsMissing(all[10].Err) || all[12].Value != "AHU01'Spare006" {
+		t.Errorf("%d results, %+v, %v", len(all), all[10:13], err)
+	}
+	if len(plan.batches) > 25 {
+		t.Errorf("%d requests", len(plan.batches))
 	}
 }
 

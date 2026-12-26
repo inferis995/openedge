@@ -3,65 +3,20 @@ package protocolserver
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
-	"fmt"
-	"os"
-	"strings"
 	"testing"
-	"time"
 
-	_ "github.com/lib/pq"
-
-	edb "github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/dbtest"
 	"github.com/ralph/industrial-edge-middleware/internal/opcua"
 )
 
-// testDB makes, in a schema of its own on OPENEDGE_TEST_DSN, the core tables
-// the protocol servers read, two organizations with a tag each, and runs the
-// migration.
+// testDB is the real schema with two organizations and their tags.
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
-	dsn := os.Getenv("OPENEDGE_TEST_DSN")
-	if dsn == "" {
-		t.Skip("OPENEDGE_TEST_DSN not set")
-	}
-	ctx := context.Background()
-	admin, err := sql.Open("postgres", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema := fmt.Sprintf("ps_test_%d", time.Now().UnixNano())
-	if _, err = admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`)
-		_ = admin.Close()
-	})
-	sep := "?"
-	if strings.Contains(dsn, "?") {
-		sep = "&"
-	}
-	db, err := sql.Open("postgres", dsn+sep+"search_path="+schema)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := dbtest.Open(t)
 	for _, q := range []string{
-		`CREATE TABLE organizations (id SERIAL PRIMARY KEY, name TEXT)`,
-		`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT, name TEXT)`,
-		`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`,
-		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT, driver_type TEXT, connection_config JSONB)`,
-		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
-			code VARCHAR(500) NOT NULL, alias VARCHAR(100) NOT NULL, data_type VARCHAR(20) NOT NULL,
-			historize BOOLEAN DEFAULT FALSE, historize_deadband FLOAT DEFAULT 0, historize_mode TEXT DEFAULT 'change', historize_min_interval_ms INT DEFAULT 0,
-			historize_max_interval_s INT, trend_line TEXT DEFAULT 'auto', scaling_enabled BOOLEAN NOT NULL DEFAULT false,
-			scaling_eu_min DOUBLE PRECISION NOT NULL DEFAULT 0, scaling_eu_max DOUBLE PRECISION NOT NULL DEFAULT 100,
-			eu_unit TEXT NOT NULL DEFAULT '', eu_decimals INT NOT NULL DEFAULT 2, value_labels JSONB)`,
-		`CREATE TABLE assets (id SERIAL PRIMARY KEY, org_id INT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
-			area_id INT, line TEXT NOT NULL DEFAULT '', equipment_type TEXT NOT NULL DEFAULT '')`,
-		`CREATE TABLE asset_tags (asset_id INT NOT NULL, tag_id INT NOT NULL, PRIMARY KEY (asset_id, tag_id))`,
-		`CREATE TABLE uns_topic_pins (tag_id INT PRIMARY KEY, topic TEXT NOT NULL)`,
+		`TRUNCATE organizations RESTART IDENTITY CASCADE`,
 		`INSERT INTO organizations (name) VALUES ('Acme'), ('Rival')`,
 		`INSERT INTO sites (org_id, name) VALUES (1, 'HQ'), (2, 'Other')`,
 		`INSERT INTO areas (site_id, name) VALUES (1, 'Piano 1'), (2, 'Elsewhere')`,
@@ -69,12 +24,10 @@ func testDB(t *testing.T) *sql.DB {
 		`INSERT INTO tags (gateway_id, code, alias, data_type, eu_unit) VALUES
 			(1, '40001', 'Setpoint', 'REAL', '°C'), (1, '1', 'Enable', 'BOOL', ''), (2, '40001', 'Rival secret', 'REAL', '')`,
 	} {
-		if _, err = db.ExecContext(ctx, q); err != nil {
+		if _, err := db.ExecContext(t.Context(), q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	edb.MigrateEngineering(ctx, db)
-	edb.MigrateProtocolServers(ctx, db)
 	return db
 }
 
@@ -176,6 +129,17 @@ func checkWrites(t *testing.T, db *sql.DB, got []Point) {
 	} {
 		if _, werr := CheckWrite(ctx, db, &req); !errors.Is(werr, ErrWriteRefused) {
 			t.Errorf("%+v: %v", req, werr)
+		}
+	}
+}
+
+// The digits of a 64-bit counter get to core-api.
+func TestAWriteRequestKeepsTheValueWhole(t *testing.T) {
+	for _, v := range []any{int64(9007199254740993), uint64(18446744073709551615), 21.5, true, "auto"} {
+		b, err := json.Marshal(&WriteRequest{OrgID: 1, TagID: 2, Value: v, Protocol: ProtocolOPCUA})
+		var got WriteRequest
+		if err != nil || json.Unmarshal(b, &got) != nil || got.Value != v || got.TagID != 2 || got.Protocol != ProtocolOPCUA {
+			t.Errorf("%v: %+v %v", v, got, err)
 		}
 	}
 }

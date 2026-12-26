@@ -8,6 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/opcua"
 	"github.com/ralph/industrial-edge-middleware/internal/otassets"
 )
 
@@ -19,13 +21,11 @@ func parseGatewayConnConfig(connConfig []byte, entry *GatewayInfraEntry) {
 		_ = json.Unmarshal(connConfig, &cfg)
 	}
 	entry.Host, entry.Port = otassets.GatewayEndpoint(entry.DriverType, cfg)
-	if h, ok := cfg["server_host"].(string); ok && entry.Host == "" {
-		entry.Host = h // the network server of a LoRaWAN gateway
-		if p, ok := cfg["server_port"].(float64); ok {
-			entry.Port = int(p)
-		}
+	link := models.DeviceConnection(cfg, false)
+	entry.TLSEnabled, _ = link["tls"].(bool)
+	if mode, _ := link["security_mode"].(string); mode == opcua.ModeSignAndEncrypt {
+		entry.TLSEnabled = true
 	}
-	entry.TLSEnabled = entry.DriverType == "LORAWAN" || entry.Port == 8883 || entry.Port == 4843
 }
 
 // computeInfraSummary aggregates online/offline/TLS/auth counts from a gateway list.

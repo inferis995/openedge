@@ -4,27 +4,27 @@ import (
 	"encoding/binary"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
-// PointRef is what a tag reads. Two kinds:
+// PointRef is what a tag reads:
 //
-//	Motor_Speed                    a controller-scope Logix tag
-//	Program:Main.Counter           a program-scope one
-//	Recipe.Steps[3].Temperature    a member of a structure (UDT), an array element
-//	Matrix[1,2]                    an element of a two-dimensional array
-//	Status.5                       bit 5 of an integer tag (a BOOL)
-//	Line_Name:STRING               the CIP type, when the tag's own data type
-//	                               does not say it (SINT, UINT, LREAL, …)
-//	@1/1/7:SHORT_STRING            a generic CIP attribute (class/instance/attribute,
-//	                               decimal or 0x hex), Get/Set_Attribute_Single:
-//	                               any EtherNet/IP device, not only a Logix
+//	Motor_Speed                    a tag of the controller
+//	Program:Main.Counter           a tag of a program
+//	Local:1:I.Data                 a tag of an I/O module
+//	Recipe.Steps[3].Temperature    a member of a structure, an element of an array
+//	Matrix[1,2]                    an element of an array of two dimensions
+//	Status.5                       bit 5 of a whole number
+//	@1/1/7:SHORT_STRING            a CIP attribute (class/instance/attribute,
+//	                               decimal or 0x hexadecimal) of any device
 type PointRef struct {
-	Symbol   string    // the symbolic path without the bit: "Program:Main.Counter"
-	Segments []Segment // the symbolic path, parsed
-	Bit      int       // -1, or the bit of an integer
-	Type     Type      // 0 when the code does not name one
+	Segments []Segment
+	Bit      int  // -1, or the bit of a whole number
+	Type     Type // 0 when the address does not say: a controller does
 
 	Generic                    bool
 	Class, Instance, Attribute uint32
@@ -37,199 +37,187 @@ type Segment struct {
 }
 
 var (
-	nameRE    = regexp.MustCompile(`^(Program:)?[A-Za-z_][A-Za-z0-9_]*$`)
-	segmentRE = regexp.MustCompile(`^([A-Za-z_:][A-Za-z0-9_:]*)(?:\[([0-9 ,]+)\])?$`)
-	genericRE = regexp.MustCompile(`^@\s*(0x[0-9a-fA-F]+|[0-9]+)\s*/\s*(0x[0-9a-fA-F]+|[0-9]+)\s*/\s*(0x[0-9a-fA-F]+|[0-9]+)$`)
+	// A program, a tag, or the data of an I/O module ("Local:1:I", "Drive:O1").
+	firstRE   = regexp.MustCompile(`(?i)^(Program:[a-z_]\w*|[a-z_]\w*((:\d+)?:S?[IOCS]\d*)?)$`)
+	nameRE    = regexp.MustCompile(`^[A-Za-z_]\w*$`)
+	segmentRE = regexp.MustCompile(`^([^\[\]]+)(?:\[([0-9, ]+)\])?$`)
+	bitRE     = regexp.MustCompile(`^(.+)\.([0-9]+)$`)
 )
 
-func parseNumber(s string) (uint32, error) {
-	v, err := strconv.ParseUint(strings.TrimSpace(s), 0, 32)
-	return uint32(v), err
-}
-
-// ParsePointRef reads a tag code.
-func ParsePointRef(code string) (PointRef, error) {
-	c := strings.TrimSpace(code)
+// ParsePointRef reads the address of a tag.
+func ParsePointRef(address string) (PointRef, error) {
+	s := strings.TrimSpace(address)
 	r := PointRef{Bit: -1}
-	if i := strings.LastIndexByte(c, ':'); i >= 0 {
-		if t, ok := TypeByName(strings.ToUpper(strings.TrimSpace(c[i+1:]))); ok {
-			r.Type = t
-			c = strings.TrimSpace(c[:i])
+	if i := strings.LastIndexByte(s, ':'); i > 0 {
+		if t, ok := TypeByName(strings.ToUpper(strings.TrimSpace(s[i+1:]))); ok {
+			r.Type, s = t, strings.TrimSpace(s[:i])
 		}
 	}
 	var err error
-	switch {
-	case c == "":
-		err = fmt.Errorf("empty")
-	case strings.HasPrefix(c, "@"):
-		err = r.parseGeneric(c)
-	default:
-		err = r.parseSymbol(c)
+	if rest, ok := strings.CutPrefix(s, "@"); ok {
+		err = r.parseAttribute(rest)
+	} else {
+		err = r.parseSymbol(s)
 	}
 	if err != nil {
-		return r, fmt.Errorf("tag code %q: %w", code, err)
+		return PointRef{}, fmt.Errorf("%q is not an EtherNet/IP address: %w", address, err)
 	}
 	return r, nil
 }
 
-func (r *PointRef) parseGeneric(c string) error {
-	m := genericRE.FindStringSubmatch(c)
-	if m == nil {
-		return fmt.Errorf("a CIP attribute is @class/instance/attribute, e.g. @1/1/7")
+func (r *PointRef) parseAttribute(s string) error {
+	parts := strings.Split(s, "/")
+	if len(parts) != 3 {
+		return fmt.Errorf("an attribute is @class/instance/attribute, as @1/1/7")
 	}
-	var err error
 	r.Generic = true
-	if r.Class, err = parseNumber(m[1]); err == nil {
-		if r.Instance, err = parseNumber(m[2]); err == nil {
-			r.Attribute, err = parseNumber(m[3])
-		}
-	}
-	if err != nil || r.Class == 0 || r.Class > 0xFFFF || r.Attribute > 0xFFFF {
-		return fmt.Errorf("class 1-65535, attribute 0-65535")
-	}
-	return nil
-}
-
-func (r *PointRef) parseSymbol(c string) error {
-	parts, err := splitSymbol(c)
-	if err != nil {
-		return err
-	}
-	// A last part that is a number is a bit of the integer before it.
-	if n := len(parts); n > 1 && isDigits(parts[n-1]) {
-		b, _ := strconv.Atoi(parts[n-1])
-		if b > 63 {
-			return fmt.Errorf("bit %d: 0-63", b)
-		}
-		r.Bit = b
-		parts = parts[:n-1]
-	}
-	for i, p := range parts {
-		s, perr := parseSegment(p, i == 0)
-		if perr != nil {
-			return perr
-		}
-		r.Segments = append(r.Segments, s)
-	}
-	r.Symbol = joinSegments(r.Segments)
-	if r.Bit >= 0 && r.Type == 0 {
-		r.Type = TypeBOOL
-	}
-	return nil
-}
-
-// parseSegment reads "Name" or "Name[1,2]"; only the first may be
-// "Program:X".
-func parseSegment(p string, first bool) (Segment, error) {
-	m := segmentRE.FindStringSubmatch(p)
-	if len(m) < 3 || !nameRE.MatchString(m[1]) || (!first && strings.HasPrefix(m[1], "Program:")) {
-		return Segment{}, fmt.Errorf("%q is not a tag or member name", p)
-	}
-	s := Segment{Name: m[1]}
-	if m[2] == "" {
-		return s, nil
-	}
-	for _, ix := range strings.Split(m[2], ",") {
-		v, err := parseNumber(ix)
+	for i, f := range []struct {
+		to   *uint32
+		name string
+		bits int
+	}{{&r.Class, "class", 16}, {&r.Instance, "instance", 32}, {&r.Attribute, "attribute", 16}} {
+		n, err := strconv.ParseUint(strings.TrimSpace(parts[i]), 0, f.bits)
 		if err != nil {
-			return s, fmt.Errorf("index %q", ix)
+			return fmt.Errorf("the %s must be a number of %d bits, not %q", f.name, f.bits, parts[i])
 		}
-		s.Indexes = append(s.Indexes, v)
+		*f.to = uint32(n)
 	}
-	if len(s.Indexes) > 3 {
-		return s, fmt.Errorf("at most three dimensions")
-	}
-	return s, nil
+	return nil
 }
 
-func isDigits(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, c := range s {
-		if c < '0' || c > '9' {
-			return false
+func (r *PointRef) parseSymbol(s string) error {
+	if m := bitRE.FindStringSubmatch(s); m != nil {
+		bit, err := strconv.Atoi(m[2])
+		if err != nil || bit > 63 {
+			return fmt.Errorf("the bits of a whole number are 0 to 63")
 		}
+		r.Bit, s = bit, m[1]
 	}
-	return true
+	for i, part := range splitDots(s) {
+		m := segmentRE.FindStringSubmatch(part)
+		if m == nil {
+			return fmt.Errorf("write it as Motor.Speed, Levels[3], Program:Main.Counter or Status.5")
+		}
+		re := nameRE
+		if i == 0 {
+			re = firstRE
+		}
+		seg := Segment{Name: strings.TrimSpace(m[1])}
+		if !re.MatchString(seg.Name) {
+			return fmt.Errorf("%q is not the name of a tag or of a member", seg.Name)
+		}
+		if m[2] != "" {
+			for _, ix := range strings.Split(m[2], ",") {
+				n, err := strconv.ParseUint(strings.TrimSpace(ix), 10, 32)
+				if err != nil {
+					return fmt.Errorf("%q is not an index", ix)
+				}
+				seg.Indexes = append(seg.Indexes, uint32(n))
+			}
+			if len(seg.Indexes) > 3 {
+				return fmt.Errorf("an array has at most three dimensions")
+			}
+		}
+		r.Segments = append(r.Segments, seg)
+	}
+	if strings.HasPrefix(strings.ToLower(r.Segments[0].Name), "program:") && len(r.Segments) == 1 {
+		return fmt.Errorf("add the tag of the program, as Program:Main.Counter")
+	}
+	return nil
 }
 
-// splitSymbol splits at the dots outside brackets, keeping "Program:X" as
-// one part.
-func splitSymbol(s string) ([]string, error) {
-	var out []string
-	depth, start := 0, 0
+// splitDots splits at the dots outside brackets.
+func splitDots(s string) []string {
+	var parts []string
+	depth, from := 0, 0
 	for i, c := range s {
 		switch c {
 		case '[':
 			depth++
 		case ']':
 			depth--
-			if depth < 0 {
-				return nil, fmt.Errorf("unbalanced ]")
-			}
 		case '.':
 			if depth == 0 {
-				out = append(out, strings.TrimSpace(s[start:i]))
-				start = i + 1
+				parts, from = append(parts, s[from:i]), i+1
 			}
 		}
 	}
-	if depth != 0 {
-		return nil, fmt.Errorf("unbalanced [")
-	}
-	out = append(out, strings.TrimSpace(s[start:]))
-	for _, p := range out {
-		if p == "" {
-			return nil, fmt.Errorf("an empty name")
-		}
-	}
-	return out, nil
+	return append(parts, s[from:])
 }
 
-func joinSegments(segs []Segment) string {
-	parts := make([]string, len(segs))
-	for i, s := range segs {
-		parts[i] = s.Name
+// Symbol is the name without the bit and the type.
+func (r *PointRef) Symbol() string {
+	var b strings.Builder
+	for i, s := range r.Segments {
+		if i > 0 {
+			b.WriteByte('.')
+		}
+		b.WriteString(s.Name)
+		for j, ix := range s.Indexes {
+			b.WriteString(map[bool]string{true: "[", false: ","}[j == 0])
+			b.WriteString(strconv.FormatUint(uint64(ix), 10))
+		}
 		if len(s.Indexes) > 0 {
-			ix := make([]string, len(s.Indexes))
-			for j, v := range s.Indexes {
-				ix[j] = strconv.FormatUint(uint64(v), 10)
-			}
-			parts[i] += "[" + strings.Join(ix, ",") + "]"
+			b.WriteByte(']')
 		}
 	}
-	return strings.Join(parts, ".")
+	return b.String()
 }
 
-// Code is the reference written as a tag code.
+// Code is the reference written as an address.
 func (r *PointRef) Code() string {
-	var s string
-	if r.Generic {
-		s = fmt.Sprintf("@%d/%d/%d", r.Class, r.Instance, r.Attribute)
-	} else {
-		s = r.Symbol
+	s := fmt.Sprintf("@%d/%d/%d", r.Class, r.Instance, r.Attribute)
+	if !r.Generic {
+		s = r.Symbol()
 		if r.Bit >= 0 {
 			s += "." + strconv.Itoa(r.Bit)
 		}
 	}
-	if r.Type != 0 && (r.Bit < 0 || r.Type != TypeBOOL) {
+	if r.Type != 0 {
 		s += ":" + r.Type.String()
 	}
 	return s
 }
 
-// Path is the request path: ANSI extended symbol segments and element
-// segments, or the class/instance/attribute of a generic attribute.
-func (r *PointRef) Path() []byte {
-	if r.Generic {
-		return LogicalPath(r.Class, r.Instance, r.Attribute, true)
+// Check says whether the address can give a value of a data type. What a
+// controller's tag holds only the controller knows: it is checked when it is
+// read.
+func (r *PointRef) Check(dt models.DataType) error {
+	if r.Bit >= 0 {
+		if dt.Kind != models.KindBool {
+			return fmt.Errorf("a bit is a BOOL, not a %s", dt.Name)
+		}
+		if r.Type != 0 && r.Type != TypeBOOL && (r.Type.holds().Kind == models.KindFloat || r.Bit >= r.Type.Size()*8) {
+			return fmt.Errorf("a %s has no bit %d", r.Type, r.Bit)
+		}
+		return nil
 	}
-	return SymbolPath(r.Segments)
+	if r.Type == 0 {
+		return nil
+	}
+	has := r.Type.holds()
+	ok := has.Kind == dt.Kind
+	if has.Numeric() {
+		ok = dt.Kind == models.KindFloat || (has.Integer() && dt.Integer() && dt.Min <= has.Min && dt.Max >= has.Max)
+	}
+	if !ok {
+		return fmt.Errorf("a %s does not fit a %s tag: make the tag a %s", r.Type, dt.Name, DataTypeFor(r.Type))
+	}
+	return nil
 }
 
-// SymbolPath encodes a symbolic path (1756-PM020, "IOI").
-func SymbolPath(segs []Segment) []byte {
+// CheckAddress checks a tag's address against its type, for whoever is
+// configuring it.
+func CheckAddress(address string, dt models.DataType) error {
+	r, err := ParsePointRef(address)
+	if err != nil {
+		return err
+	}
+	return r.Check(dt)
+}
+
+// symbolPath writes names and indexes as a CIP path.
+func symbolPath(segs []Segment) []byte {
 	var b []byte
 	for _, s := range segs {
 		b = append(b, 0x91, byte(len(s.Name)))
@@ -238,47 +226,38 @@ func SymbolPath(segs []Segment) []byte {
 			b = append(b, 0)
 		}
 		for _, ix := range s.Indexes {
-			switch {
-			case ix <= 0xFF:
-				b = append(b, 0x28, byte(ix))
-			case ix <= 0xFFFF:
-				b = append(b, 0x29, 0)
-				b = binary.LittleEndian.AppendUint16(b, uint16(ix))
-			default:
-				b = append(b, 0x2A, 0)
-				b = binary.LittleEndian.AppendUint32(b, ix)
-			}
+			b = appendLogical(b, 0x28, ix)
 		}
 	}
 	return b
 }
 
-// LogicalPath encodes class/instance[/attribute] logical segments.
-func LogicalPath(class, instance, attribute uint32, withAttribute bool) []byte {
-	var b []byte
-	if class <= 0xFF {
-		b = append(b, 0x20, byte(class))
-	} else {
-		b = append(b, 0x21, 0)
-		b = binary.LittleEndian.AppendUint16(b, uint16(class))
-	}
+// attributePath writes class, instance and attribute as a CIP path.
+func attributePath(class, instance, attribute uint32) []byte {
+	return appendLogical(instancePath(class, instance), 0x30, attribute)
+}
+
+func instancePath(class, instance uint32) []byte {
+	return appendLogical(appendLogical(nil, 0x20, class), 0x24, instance)
+}
+
+// appendLogical adds a logical segment, in the shortest form the number fits.
+func appendLogical(b []byte, kind byte, n uint32) []byte {
 	switch {
-	case instance <= 0xFF:
-		b = append(b, 0x24, byte(instance))
-	case instance <= 0xFFFF:
-		b = append(b, 0x25, 0)
-		b = binary.LittleEndian.AppendUint16(b, uint16(instance))
-	default:
-		b = append(b, 0x26, 0)
-		b = binary.LittleEndian.AppendUint32(b, instance)
+	case n <= 0xFF:
+		return append(b, kind, byte(n))
+	case n <= 0xFFFF:
+		return binary.LittleEndian.AppendUint16(append(b, kind|1, 0), uint16(n))
 	}
-	if withAttribute {
-		if attribute <= 0xFF {
-			b = append(b, 0x30, byte(attribute))
-		} else {
-			b = append(b, 0x31, 0)
-			b = binary.LittleEndian.AppendUint16(b, uint16(attribute))
-		}
+	return binary.LittleEndian.AppendUint32(append(b, kind|2, 0), n)
+}
+
+// with is a copy of the names whose last one has other indexes, or that go on
+// with a member.
+func with(segs []Segment, index []uint32, members ...Segment) []Segment {
+	out := slices.Clone(segs)
+	if index != nil {
+		out[len(out)-1].Indexes = index
 	}
-	return b
+	return append(out, members...)
 }

@@ -47,7 +47,7 @@ const Header = ({ onMenuClick }: HeaderProps) => {
     const location = useLocation();
     const { t } = useTranslation();
 
-    const { isMqttConnected, isMqttConnecting, connectMqtt } = useMqttStore();
+    const { isMqttConnected, isMqttConnecting, noMqttForAccount, connectMqtt } = useMqttStore();
     const { isOrgScoped, isGlobalAdmin } = useAuthStore();
     const { nav, settings } = useNavigation();
     const unacked = useUnackedAlarmCount();
@@ -208,7 +208,7 @@ const Header = ({ onMenuClick }: HeaderProps) => {
                 )}
 
                 {/* Live connection. Connected is the normal state: quiet. */}
-                <div
+                {!noMqttForAccount && <div
                     role="status"
                     title={live.hint}
                     className={cn(
@@ -218,7 +218,7 @@ const Header = ({ onMenuClick }: HeaderProps) => {
                     <span aria-hidden className={cn("size-2 shrink-0 rounded-full", live.lamp)} />
                     <span className="hidden xl:inline">{live.label}</span>
                     <span className="sr-only xl:hidden">{live.label}</span>
-                </div>
+                </div>}
 
                 {/* Alarms waiting for someone. */}
                 <Link

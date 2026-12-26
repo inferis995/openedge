@@ -25,6 +25,9 @@ func TestATagSheetIsPreviewedAppliedAndExported(t *testing.T) {
 	suffix := uniqueSuffix()
 	org := createOrg(t, admin, "sheet-"+suffix)
 	gw := seedInventoryGateway(t, db, org.ID, "sheet-plc-"+suffix)
+	if _, err := db.Exec(`UPDATE gateways SET driver_type = 'S7', connection_config = '{"host":"10.9.9.9","rack":0,"slot":1}' WHERE id = $1`, gw); err != nil {
+		t.Fatal(err)
+	}
 	orgAdmin := createOrgAdmin(t, admin, org.ID, "sheet-"+suffix, "e2e-Password-"+suffix)
 
 	sheet := "Nome;Indirizzo;Tipo;Storicizza;Banda morta;Unità;Scalatura;Grezzo min;Grezzo max;Min EU;Max EU\n" +
@@ -39,7 +42,7 @@ func TestATagSheetIsPreviewedAppliedAndExported(t *testing.T) {
 			Changes []string `json:"changes"`
 		} `json:"rows"`
 		Created, Updated, Unchanged, Invalid int
-		Applied                             bool
+		Applied                              bool
 	}
 	uploadSheet(t, orgAdmin, gw, sheet, false, &res)
 	if res.Created != 2 || res.Applied {

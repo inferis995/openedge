@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -18,9 +17,12 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/i3x"
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
 
 // I3XHandler exposes OpenEdge data via the CESMII i3X Access API standard.
@@ -39,12 +41,13 @@ type I3XHandler struct {
 	db          *sql.DB
 	mqttClient  MQTTClient
 	redisClient RedisClient
+	writer      *Writer
 	store       *history.Store
 }
 
 // NewI3XHandler creates a new i3X Access API handler
-func NewI3XHandler(db *sql.DB, mqttClient MQTTClient, redisClient RedisClient) *I3XHandler {
-	return &I3XHandler{db: db, mqttClient: mqttClient, redisClient: redisClient, store: history.New(db)}
+func NewI3XHandler(db *sql.DB, mqttClient MQTTClient, redisClient RedisClient, writer *Writer) *I3XHandler {
+	return &I3XHandler{db: db, mqttClient: mqttClient, redisClient: redisClient, writer: writer, store: history.New(db)}
 }
 
 // ─── ID helpers ──────────────────────────────────────────────────────────────
@@ -109,36 +112,33 @@ func parseTagID(s string) (int, bool) {
 	return id, err == nil
 }
 
-// currentValueFromRedis reads the current tag value from the same tag_shadow
-// the tags page uses — never the raw realtime key, which can carry a stale
-// offline stamp (quality 2 on fresh data) the UI already healed past. The
-// gateway stale window is applied exactly like GetShadowBatch, so i3X and the
-// dashboard always agree on what "alive" means.
-func (h *I3XHandler) currentValueFromRedis(ctx context.Context, tagID int) *i3x.PropertyValue {
+// withCurrent gives properties the current values of their tags, all read
+// together; Current stays nil for a tag that has none.
+func (h *I3XHandler) withCurrent(items ...i3x.Property) []i3x.Property {
+	if len(items) == 0 {
+		return []i3x.Property{}
+	}
 	if h.redisClient == nil {
-		return nil
+		return items
 	}
-	raw, err := h.redisClient.Get(fmt.Sprintf("tag_shadow:%d", tagID))
+	ids := make([]int, len(items))
+	for i := range items {
+		ids[i], _ = parseTagID(items[i].ID)
+	}
+	values, err := livevalue.Get(h.redisClient, ids)
 	if err != nil {
-		return nil
+		return items
 	}
-	var shadow TagShadowResponse
-	if err := json.Unmarshal([]byte(raw), &shadow); err != nil {
-		return nil
+	for i, id := range ids {
+		if p, ok := values[id]; ok {
+			items[i].Current = &i3x.PropertyValue{ //nolint:gosec // one id for each item
+				Value:     p.Value,
+				Quality:   i3x.MapQuality(p.Quality, p.Value != nil),
+				Timestamp: time.UnixMilli(p.Timestamp),
+			}
+		}
 	}
-	var gwID int
-	if err := h.db.QueryRowContext(ctx, `SELECT gateway_id FROM tags WHERE id = $1`, tagID).Scan(&gwID); err == nil {
-		ApplyStaleAging(ctx, h.db, gwID, &shadow)
-	}
-	ts := time.Unix(0, shadow.Ts*int64(time.Millisecond))
-	if shadow.Ts == 0 {
-		ts = time.Now()
-	}
-	return &i3x.PropertyValue{
-		Value:     shadow.Value,
-		Quality:   i3x.MapQuality(shadow.Quality, shadow.Value != nil),
-		Timestamp: ts,
-	}
+	return items
 }
 
 // ─── Equipment endpoints ─────────────────────────────────────────────────────
@@ -522,9 +522,9 @@ func (h *I3XHandler) ListEquipmentProperties(c *gin.Context) {
 	// Paginate (a single gateway can carry thousands of tags).
 	limit, offset := paginationParams(c, 500, 5000)
 	rows, err := h.db.Query(`
-		SELECT id, alias, data_type, historize
-		FROM tags WHERE gateway_id = $1
-		ORDER BY sort_order ASC, id ASC
+		SELECT t.id, t.alias, `+models.ShownTypeSQL+`, t.historize
+		FROM tags t WHERE t.gateway_id = $1
+		ORDER BY t.sort_order ASC, t.id ASC
 		LIMIT $2 OFFSET $3`, gwID, limit, offset)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": "DB_ERROR", "message": "Failed to query properties"})
@@ -547,12 +547,9 @@ func (h *I3XHandler) ListEquipmentProperties(c *gin.Context) {
 			EquipmentID: gwEquipmentID(gwID),
 			DataType:    i3x.MapDataType(dataType),
 			Historize:   historize,
-			Current:     h.currentValueFromRedis(c.Request.Context(), tagID),
 		})
 	}
-	if items == nil {
-		items = []i3x.Property{}
-	}
+	items = h.withCurrent(items...)
 	c.JSON(http.StatusOK, i3x.ListResponse[i3x.Property]{Items: items, Total: len(items)})
 }
 
@@ -573,7 +570,7 @@ func (h *I3XHandler) GetEquipmentProperty(c *gin.Context) {
 	var historize bool
 	var actualGWID, ownerOrgID int
 	err := h.db.QueryRow(`
-		SELECT t.alias, t.data_type, t.historize, t.gateway_id, s.org_id
+		SELECT t.alias, `+models.ShownTypeSQL+`, t.historize, t.gateway_id, s.org_id
 		FROM tags t
 		JOIN gateways g ON t.gateway_id = g.id
 		JOIN areas a ON g.area_id = a.id
@@ -598,14 +595,13 @@ func (h *I3XHandler) GetEquipmentProperty(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, i3x.Property{
+	c.JSON(http.StatusOK, h.withCurrent(i3x.Property{
 		ID:          tagPropertyID(tagID),
 		Name:        alias,
 		EquipmentID: gwEquipmentID(gwID),
 		DataType:    i3x.MapDataType(dataType),
 		Historize:   historize,
-		Current:     h.currentValueFromRedis(c.Request.Context(), tagID),
-	})
+	})[0])
 }
 
 // ─── Properties (flat, cross-equipment) ─────────────────────────────────────
@@ -630,7 +626,7 @@ func (h *I3XHandler) ListProperties(c *gin.Context) {
 	var args []interface{}
 	switch {
 	case orgFilter != nil && gwIDFilter != nil:
-		q = `SELECT t.id, t.alias, t.data_type, t.historize, t.gateway_id
+		q = `SELECT t.id, t.alias, ` + models.ShownTypeSQL + `, t.historize, t.gateway_id
 		     FROM tags t
 		     JOIN gateways g ON t.gateway_id = g.id
 		     JOIN areas a ON g.area_id = a.id
@@ -640,7 +636,7 @@ func (h *I3XHandler) ListProperties(c *gin.Context) {
 		     LIMIT $3 OFFSET $4`
 		args = []interface{}{*orgFilter, *gwIDFilter, limit, offset}
 	case orgFilter != nil:
-		q = `SELECT t.id, t.alias, t.data_type, t.historize, t.gateway_id
+		q = `SELECT t.id, t.alias, ` + models.ShownTypeSQL + `, t.historize, t.gateway_id
 		     FROM tags t
 		     JOIN gateways g ON t.gateway_id = g.id
 		     JOIN areas a ON g.area_id = a.id
@@ -650,7 +646,7 @@ func (h *I3XHandler) ListProperties(c *gin.Context) {
 		     LIMIT $2 OFFSET $3`
 		args = []interface{}{*orgFilter, limit, offset}
 	case gwIDFilter != nil:
-		q = `SELECT t.id, t.alias, t.data_type, t.historize, t.gateway_id
+		q = `SELECT t.id, t.alias, ` + models.ShownTypeSQL + `, t.historize, t.gateway_id
 		     FROM tags t
 		     JOIN gateways g ON t.gateway_id = g.id
 		     JOIN areas a ON g.area_id = a.id
@@ -660,7 +656,7 @@ func (h *I3XHandler) ListProperties(c *gin.Context) {
 		     LIMIT $2 OFFSET $3`
 		args = []interface{}{*gwIDFilter, limit, offset}
 	default:
-		q = `SELECT t.id, t.alias, t.data_type, t.historize, t.gateway_id
+		q = `SELECT t.id, t.alias, ` + models.ShownTypeSQL + `, t.historize, t.gateway_id
 		     FROM tags t
 		     JOIN gateways g ON t.gateway_id = g.id
 		     JOIN areas a ON g.area_id = a.id
@@ -693,12 +689,9 @@ func (h *I3XHandler) ListProperties(c *gin.Context) {
 			EquipmentID: gwEquipmentID(gwID),
 			DataType:    i3x.MapDataType(dataType),
 			Historize:   historize,
-			Current:     h.currentValueFromRedis(c.Request.Context(), tagID),
 		})
 	}
-	if items == nil {
-		items = []i3x.Property{}
-	}
+	items = h.withCurrent(items...)
 	c.JSON(http.StatusOK, i3x.ListResponse[i3x.Property]{Items: items, Total: len(items)})
 }
 
@@ -714,7 +707,7 @@ func (h *I3XHandler) GetProperty(c *gin.Context) {
 	var historize bool
 	var gwID, ownerOrgID int
 	err := h.db.QueryRow(`
-		SELECT t.alias, t.data_type, t.historize, t.gateway_id, s.org_id
+		SELECT t.alias, `+models.ShownTypeSQL+`, t.historize, t.gateway_id, s.org_id
 		FROM tags t
 		JOIN gateways g ON t.gateway_id = g.id
 		JOIN areas a ON g.area_id = a.id
@@ -734,47 +727,42 @@ func (h *I3XHandler) GetProperty(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, i3x.Property{
+	c.JSON(http.StatusOK, h.withCurrent(i3x.Property{
 		ID:          tagPropertyID(tagID),
 		Name:        alias,
 		EquipmentID: gwEquipmentID(gwID),
 		DataType:    i3x.MapDataType(dataType),
 		Historize:   historize,
-		Current:     h.currentValueFromRedis(c.Request.Context(), tagID),
-	})
+	})[0])
 }
 
 // WritePropertyValue handles PUT /api/i3x/v1/properties/:id/value
-// Sends a write command via MQTT to the owning gateway driver.
-// Requires the caller to have the i3x_write permission (admin always allowed).
+// Writes to the tag's device and waits for its confirmation, as every write
+// does (Writer). Requires the caller to have the i3x_write permission (admin
+// always allowed).
 func (h *I3XHandler) WritePropertyValue(c *gin.Context) {
 	if !middleware.HasI3xWrite(c) {
 		c.JSON(http.StatusForbidden, gin.H{"code": "FORBIDDEN", "message": "i3X write permission required"})
 		return
 	}
-
 	tagID, ok := parseTagID(c.Param("id"))
 	if !ok {
 		c.JSON(http.StatusBadRequest, gin.H{"code": "INVALID_ID", "message": "Property ID must be in the form tag-{n}"})
 		return
 	}
-
 	var req i3x.WritePropertyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"code": "INVALID_BODY", "message": err.Error()})
 		return
 	}
-
-	var code, dataType string
-	var gwID, ownerOrgID int
-	err := h.db.QueryRow(`
-		SELECT t.code, t.data_type, t.gateway_id, s.org_id
-		FROM tags t
-		JOIN gateways g ON t.gateway_id = g.id
-		JOIN areas a ON g.area_id = a.id
-		JOIN sites s ON a.site_id = s.id
-		WHERE t.id = $1`, tagID).Scan(&code, &dataType, &gwID, &ownerOrgID)
-	if err == sql.ErrNoRows {
+	value, err := models.DecodeValue(req.Value)
+	if err != nil || value == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": "INVALID_BODY", "message": "a value to write is required"})
+		return
+	}
+	ctx := context.WithoutCancel(c.Request.Context())
+	o, err := h.writer.OrderFor(ctx, tagID)
+	if errors.Is(err, tagstore.ErrNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"code": "NOT_FOUND", "message": "Property not found"})
 		return
 	}
@@ -782,69 +770,24 @@ func (h *I3XHandler) WritePropertyValue(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": "DB_ERROR", "message": "Failed to query property"})
 		return
 	}
-	orgFilter := middleware.GetOrgFilterForQuery(c)
-	if orgFilter != nil && *orgFilter != ownerOrgID {
+	if orgFilter := middleware.GetOrgFilterForQuery(c); orgFilter != nil && *orgFilter != o.OrgID {
 		c.JSON(http.StatusForbidden, gin.H{"code": "FORBIDDEN", "message": "Access denied"})
 		return
 	}
+	o.Value, o.Source, o.Admin = value, writeSource(c, "i3x"), middleware.IsAdmin(c)
+	out, _ := h.writer.Write(ctx, o)
 
-	if h.mqttClient == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"code": "MQTT_UNAVAILABLE", "message": "MQTT broker not connected"})
-		return
-	}
-	// A GxP tag whose writes need an electronic signature (Compliance pack)
-	// is written only from the OpenEdge interface, where a person signs.
-	if Signatures.WriteNeedsSignature(c.Request.Context(), ownerOrgID, tagID) {
-		c.JSON(http.StatusForbidden, gin.H{"code": "SIGNATURE_REQUIRED",
-			"message": "writes to this tag need an electronic signature: write it from the OpenEdge interface"})
-		return
-	}
-
-	// Engineering units in, raw out — see internal/handlers/write_scaling.go.
-	// The i3X API reports values through the same scaled read path as the rest
-	// of the product, so a caller writing back what it read must get the same
-	// conversion the synoptic does.
-	if err := gatewayAcceptsWrites(c.Request.Context(), h.db, gwID, code); err != nil {
-		status, errCode := http.StatusConflict, "NOT_WRITABLE"
-		if errors.Is(err, ErrScalingUnknown) {
-			status, errCode = http.StatusServiceUnavailable, "DB_ERROR"
-		}
-		c.JSON(status, gin.H{"code": errCode, "message": err.Error()})
-		return
-	}
-
-	deviceValue, scaleErr := toDeviceValue(c.Request.Context(), h.db, tagID, req.Value)
-	if scaleErr != nil {
-		if errors.Is(scaleErr, ErrScalingUnknown) {
-			c.JSON(http.StatusServiceUnavailable,
-				gin.H{"code": "SCALING_UNAVAILABLE", "message": scaleErr.Error()})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"code": "OUT_OF_RANGE", "message": scaleErr.Error()})
-		return
-	}
-	if err := CheckInterlocks(c.Request.Context(), tagID, req.Value, writeSource(c, "i3x")); err != nil {
-		interlockRefused(c, err)
-		return
-	}
-
-	cmd := models.NewWriteCommand(tagID, code, deviceValue, dataType)
-
-	payload, _ := json.Marshal(cmd)
-	topic := fmt.Sprintf("cmd/write/%d", gwID)
 	details := map[string]interface{}{
-		"tag_id": tagID, "code": code, "data_type": dataType, "value": req.Value, "gateway_id": gwID, "via": "i3x",
+		"tag_id": tagID, "code": o.Tag.Code, "data_type": o.Tag.DataType, "value": value, "gateway_id": o.Tag.GatewayID, "via": "i3x",
 	}
-	if err := h.mqttClient.Publish(topic, string(payload)); err != nil {
-		details["error"] = err.Error()
-		audit.Log(c, h.db, audit.Entry{Action: "tag.write", Success: false, Details: details})
-		c.JSON(http.StatusInternalServerError, gin.H{"code": "PUBLISH_ERROR", "message": "Failed to send write command"})
-		return
-	}
+	out.Record(details)
 	// Who wrote what to the plant, as for every other write.
-	audit.Log(c, h.db, audit.Entry{Action: "tag.write", Success: true, Details: details})
-
-	c.JSON(http.StatusOK, gin.H{"message": "Write command sent"})
+	audit.Log(c, h.db, audit.Entry{Action: "tag.write", Success: out.Err == nil, Details: details})
+	status, body := writeAnswer(&out)
+	if code, ok := body["code"].(string); ok {
+		body["code"] = strings.ToUpper(code) // as every i3X code
+	}
+	c.JSON(status, body)
 }
 
 // ─── Alarms ──────────────────────────────────────────────────────────────────
@@ -919,7 +862,7 @@ func (h *I3XHandler) ListAlarmHistory(c *gin.Context) {
 	var q string
 	var args []interface{}
 	if orgFilter != nil {
-		q = baseSelect + ` WHERE s.org_id = $1 ORDER BY e.trigger_time DESC LIMIT $2 OFFSET $3`
+		q = baseSelect + ` WHERE s.org_id = $1 AND ` + plantscope.From(c).Areas("a.id") + ` ORDER BY e.trigger_time DESC LIMIT $2 OFFSET $3`
 		args = []interface{}{*orgFilter, limit, offset}
 	} else {
 		q = baseSelect + ` ORDER BY e.trigger_time DESC LIMIT $1 OFFSET $2`
@@ -1434,7 +1377,7 @@ func (h *I3XHandler) BatchReadProperties(c *gin.Context) {
 	}
 
 	q := fmt.Sprintf(`
-		SELECT t.id, t.alias, t.data_type, t.historize, t.gateway_id, s.org_id
+		SELECT t.id, t.alias, `+models.ShownTypeSQL+`, t.historize, t.gateway_id, s.org_id
 		FROM tags t
 		JOIN gateways g ON t.gateway_id = g.id
 		JOIN areas a ON g.area_id = a.id
@@ -1471,11 +1414,8 @@ func (h *I3XHandler) BatchReadProperties(c *gin.Context) {
 			EquipmentID: gwEquipmentID(gwID),
 			DataType:    i3x.MapDataType(dataType),
 			Historize:   historize,
-			Current:     h.currentValueFromRedis(c.Request.Context(), tagID),
 		})
 	}
-	if items == nil {
-		items = []i3x.Property{}
-	}
+	items = h.withCurrent(items...)
 	c.JSON(http.StatusOK, i3x.ListResponse[i3x.Property]{Items: items, Total: len(items)})
 }

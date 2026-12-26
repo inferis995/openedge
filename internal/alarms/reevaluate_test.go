@@ -168,3 +168,27 @@ func TestATagNotHeardIsJudgedOnTheHistory(t *testing.T) {
 		t.Errorf("ended %s, raised %s, %d on tag 3", cleared, raised, other)
 	}
 }
+
+// A value a person forced is what is judged until it is lifted; one of before
+// the last, that came late, is judged once. The device was not heard in either.
+func TestAValueThatIsNotTheDevices(t *testing.T) {
+	m := NewTestManager()
+	got := watch(m)
+	m.SetDefinitions(7, []models.AlarmDefinition{
+		highRule(1, 7, 80, 0), {ID: 2, TagID: 7, AlarmType: AlarmCommLoss, DelaySeconds: 60, Enabled: true}})
+	m.EvaluateTagAt(7, "oil", 10.0, 192, at(10))
+	m.BackdateHealth(7, 2*time.Minute)
+	m.EvaluateThresholdsAt(7, "oil", 95.0, 192, at(5))
+	m.Reevaluate(context.Background())
+	if len(*got) != 2 || (*got)[1] != "CLEARED" {
+		t.Fatalf("%v: want an alarm for the late value, ended by the last one", *got)
+	}
+	m.EvaluateThresholdsAt(7, "oil", 90.0, 192, at(20))
+	m.Reevaluate(context.Background())
+	if len(*got) != 3 || m.ActiveCount(7) != 1 {
+		t.Errorf("%v: want the alarm of the forced value to stay", *got)
+	}
+	if m.TickDelays(); m.ActiveCount(7) != 2 {
+		t.Error("the silence of the device was not noticed")
+	}
+}

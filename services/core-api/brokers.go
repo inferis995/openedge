@@ -16,6 +16,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
 // connectBroker makes the first connection. The client keeps trying by itself
@@ -55,10 +56,17 @@ func alarmKey(payload []byte) string {
 // Any login of the organization can publish there, the edge installer's
 // included: only organizations the platform administrator enabled accept
 // writes this way (handlers.MQTTWriteOrgsSetting, System > MQTT).
-func handleMQTTWrite(topic string, payload []byte, db *sql.DB, mqttClient *mqtt.Client) {
+func handleMQTTWrite(topic string, payload []byte, retained bool, db *sql.DB, mqttClient *mqtt.Client) {
+	if len(payload) == 0 {
+		return // a retained request removed
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	org, ok := handlers.MQTTWriteAllowed(ctx, db, topic)
 	cancel()
+	if retained {
+		refuseRetained(db, mqttClient, topic, "mqtt", org)
+		return
+	}
 	if !ok {
 		log.Printf("[WRITE CMD] REJECTED write on %q: organization %d does not accept writes over MQTT (System > MQTT)", topic, org)
 		audit.LogSystem(db, fmt.Sprintf("mqtt:org-%d", org), audit.Entry{
@@ -68,6 +76,20 @@ func handleMQTTWrite(topic string, payload []byte, db *sql.DB, mqttClient *mqtt.
 		return
 	}
 	handleWriteCommand(topic, payload, db, mqttClient, "mqtt")
+}
+
+// refuseRetained refuses a write request that a broker kept, and removes it. The
+// broker gives it to core-api at every start: the setpoint of a week ago would
+// go to the machine again, whatever was set since.
+func refuseRetained(db *sql.DB, broker uns.Publisher, topic, via string, org int) {
+	log.Printf("[WRITE CMD] REJECTED retained write request on %q", topic)
+	if err := uns.Clear(broker, topic); err != nil {
+		log.Printf("[WRITE CMD] it is still on the broker: %v", err)
+	}
+	if org > 0 {
+		audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, org), audit.Entry{Action: "tag.write", Success: false,
+			Details: map[string]interface{}{"org_id": org, "topic": topic, "via": via, "error": "retained write request"}})
+	}
 }
 
 // newCloudClient is the connection to the cloud broker, for the write commands
@@ -86,7 +108,10 @@ func newCloudClient(cfg *CloudMQTTConfig, commands *realtimeShards, db *sql.DB, 
 		Password:      cfg.Password,
 		Secondary:     true, // /metrics speaks of the plant's broker
 	})
-	_ = c.Subscribe(cfg.Prefix+"/sys/write/#", func(topic string, payload []byte) {
+	_ = c.SubscribeRetained(cfg.Prefix+"/sys/write/#", func(topic string, payload []byte, retained bool) {
+		if len(payload) == 0 {
+			return // a retained request removed
+		}
 		commands.run("", func() {
 			// {prefix}/sys/write/{org_id}/... -> sys/write/{org_id}/...
 			cleanTopic := strings.TrimPrefix(topic, cfg.Prefix+"/")
@@ -99,6 +124,10 @@ func newCloudClient(cfg *CloudMQTTConfig, commands *realtimeShards, db *sql.DB, 
 			cancel()
 			if !ok {
 				log.Printf("[CLOUD MQTT] REJECTED write on %q: organization %d does not accept writes from the cloud broker (System > Cloud sync)", topic, org)
+				return
+			}
+			if retained {
+				refuseRetained(db, c, topic, "cloud", org)
 				return
 			}
 			handleWriteCommand(cleanTopic, payload, db, local, "cloud")

@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { AlertTriangle, CheckCircle2, ChevronRight, Loader2 } from '@/components/icons';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Field } from '@/components/ui/field';
+import { Field, FormError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PageHeader } from '@/components/ui/page-header';
@@ -15,8 +15,8 @@ import { OpcUaBrowseDialog } from '@/components/tags/page/OpcUaBrowseDialog';
 import { GatewayDiscoveryDialog, type DiscoveryTarget } from '@/components/gateways/GatewayDiscoveryDialog';
 import { DriverIntro } from '@/components/gateways/DriverIntro';
 import { DriverPicker } from '@/components/gateways/DriverPicker';
-import { FormSection } from '@/components/gateways/formParts';
-import { GatewayConnectionFields } from '@/components/plant-wizard/GatewayConnectionFields';
+import { ConnectionFields } from '@/components/gateways/ConnectionFields';
+import { useConnection } from '@/components/gateways/useConnection';
 import { WizardSteps } from '@/components/plant-wizard/WizardSteps';
 import { organizationsApi } from '@/api/organizations';
 import { sitesApi } from '@/api/sites';
@@ -29,12 +29,12 @@ import { PLANT_BACKGROUND } from '@/components/synoptics/plantColors';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useOrgModules } from '@/hooks/useOrgModules';
-import { showApiError } from '@/lib/api-error-handler';
+import { formatApiError, showApiError } from '@/lib/api-error-handler';
 import { discoveryFor, driverInfo, type DriverType } from '@/lib/gatewayDrivers';
-import { cleanConnection, connectionReady, defaultConnection, type ConnectionConfig } from '@/lib/wizardConnection';
-import { connectionTestText } from '@/lib/connectionTest';
+import { cleanConnection, newConnection } from '@/lib/gatewayConfig';
+import { connectionTestText, type ConnectionTest } from '@/lib/connectionTest';
 import { cn } from '@/lib/utils';
-import type { CreateGatewayDto, CreateTagDto } from '@/types';
+import { TAG_DATA_TYPES, type CreateTagDto } from '@/types';
 
 const WIZARD_STEPS = ['site', 'area', 'gateway', 'tags', 'synoptic', 'done'] as const;
 type Step = (typeof WIZARD_STEPS)[number];
@@ -105,19 +105,14 @@ export default function SetupWizardPage() {
 
     // Gateway
     const renewables = useOrgModules(orgId)?.has('renewables') ?? true;
-    const [driver, setDriver] = useState<DriverType>('S7');
+    const connection = useConnection();
+    const { driver } = connection;
     const [gwName, setGwName] = useState('');
-    const [conn, setConn] = useState<ConnectionConfig>(() => defaultConnection('S7'));
     const [gateway, setGateway] = useState<{ id: number; name: string; driver: DriverType } | null>(null);
     const [savedSig, setSavedSig] = useState('');
-    const [test, setTest] = useState<{ success: boolean; message: string } | null>(null);
+    const [test, setTest] = useState<ConnectionTest | null>(null);
     const info = driverInfo(driver);
-    const sig = JSON.stringify([driver, gwName.trim(), conn]);
-    const pickDriver = (d: DriverType) => {
-        setDriver(d);
-        setConn(defaultConnection(d));
-        setTest(null);
-    };
+    const sig = JSON.stringify([driver, gwName.trim(), connection.value]);
 
     // Tags
     const { data: tagCount = 0, refetch: refetchTags } = useQuery({
@@ -188,17 +183,15 @@ export default function SetupWizardPage() {
     const saveGateway = async (): Promise<number | null> => {
         if (!area) return null;
         if (gateway && savedSig === sig) return gateway.id;
-        const connection_config = cleanConnection(driver, conn);
         const dto = {
             area_id: area.id,
             name: gwName.trim(),
             driver_type: driver,
-            ip_address: typeof connection_config.ip_address === 'string' ? connection_config.ip_address : '',
             scan_rate_ms: 1000,
             enabled: true,
             org_id: orgId ?? undefined,
-            connection_config,
-        } as CreateGatewayDto & { connection_config: ConnectionConfig };
+            connection_config: cleanConnection(driver, connection.value),
+        };
         let id = gateway?.id ?? null;
         if (id && gateway?.driver === driver) {
             await gatewaysApi.update(id, dto);
@@ -214,19 +207,28 @@ export default function SetupWizardPage() {
         return id;
     };
 
-    const saveAndTest = () => run(async () => {
+    /** Saves the gateway and goes on; what is wrong with it is said on its fields. */
+    const withGateway = (then: (id: number) => Promise<void> | void) => {
+        connection.check();
         setTest(null);
-        const id = await saveGateway();
-        if (id) setTest(await gatewaysApi.testConnection(id));
-    });
-
-    const gatewayNext = () => run(async () => {
-        if (await saveGateway()) go('tags');
-    });
+        if (!connection.ready) return;
+        void run(async () => {
+            let id: number | null;
+            try {
+                id = await saveGateway();
+            } catch (e) {
+                connection.refuse(formatApiError(e).message);
+                return;
+            }
+            if (id) await then(id);
+        });
+    };
+    const saveAndTest = () => withGateway(async (id) => setTest(await gatewaysApi.testConnection(id)));
+    const gatewayNext = () => withGateway(() => go('tags'));
 
     const addManualTag = () => run(async () => {
         if (!gateway) return;
-        await tagsApi.create({ gateway_id: gateway.id, code: manual.code.trim(), alias: manual.alias.trim() || undefined, data_type: manual.data_type, historize: true });
+        await tagsApi.create({ gateway_id: gateway.id, code: manual.code.trim(), alias: manual.alias.trim() || manual.code.trim(), data_type: manual.data_type, historize: true });
         toast.success(t('plantWizard.tag_added', { name: manual.alias.trim() || manual.code.trim() }));
         setManual((m) => ({ ...m, code: '', alias: '' }));
         await qc.invalidateQueries({ queryKey: ['tags'] });
@@ -252,7 +254,7 @@ export default function SetupWizardPage() {
     const idx = WIZARD_STEPS.indexOf(step);
     const siteReady = (sitePick !== NEW || siteName.trim()) && (orgId || newOrgName.trim());
     const areaReady = areaPick !== NEW || areaName.trim();
-    const gatewayReady = !!gwName.trim() && connectionReady(driver, conn);
+    const gatewayReady = !!gwName.trim();
     const steps = WIZARD_STEPS.map((id) => ({
         id,
         label: t(`plantWizard.step_${id}`),
@@ -349,31 +351,33 @@ export default function SetupWizardPage() {
                             {backButton}
                             <div className="ml-auto flex flex-wrap justify-end gap-2">
                                 {info?.test && (
-                                    <Button variant="outline" onClick={() => void saveAndTest()} disabled={!gatewayReady || busy}>
+                                    <Button variant="outline" onClick={saveAndTest} disabled={!gatewayReady || busy}>
                                         {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
                                         {gateway && savedSig === sig ? t('setup.retest') : t('setup.connect')}
                                     </Button>
                                 )}
-                                {nextButton(info?.test && test && !test.success ? t('setup.continue_anyway') : t('plantWizard.save_next'), () => void gatewayNext(), gatewayReady)}
+                                {nextButton(info?.test && test && !test.success ? t('setup.continue_anyway') : t('plantWizard.save_next'), gatewayNext, gatewayReady)}
                             </div>
                         </>}>
                         <div className="grid gap-5 md:grid-cols-[11.5rem_minmax(0,1fr)] md:gap-0">
-                            <DriverPicker value={driver} onChange={pickDriver} className="md:border-r md:pr-4" />
+                            <DriverPicker value={driver} onChange={(d) => { connection.setDriver(d); setTest(null); }} className="md:border-r md:pr-4" />
                             <div className="min-w-0 max-w-2xl space-y-5 md:pl-6">
                                 <DriverIntro driver={driver} picked />
                                 <Field label={t('gatewaysPage.name')} htmlFor="wiz-gw-name" className="max-w-md">
                                     <Input id="wiz-gw-name" value={gwName} onChange={(e) => setGwName(e.target.value)} placeholder={t('setup.plc_name_ph')} />
                                 </Field>
-                                <FormSection title={t('gatewaysPage.section_connection')}>
-                                    <GatewayConnectionFields driver={driver} value={conn} onChange={(c) => { setConn(c); setTest(null); }} />
-                                </FormSection>
+                                <ConnectionFields driver={driver} value={connection.value} errors={connection.errors}
+                                    onChange={(c) => { connection.setValue(c); setTest(null); }} />
+                                {connection.refusal
+                                    ? <FormError>{connection.refusal}</FormError>
+                                    : Object.keys(connection.errors).length > 0 && <FormError>{t('gatewaysPage.form_incomplete')}</FormError>}
                                 {!info?.test && <p className="text-xs text-muted-foreground">{t('plantWizard.no_test')}</p>}
                                 {test && (
                                     <Alert variant={test.success ? 'success' : 'warning'} role="status">
                                         {test.success ? <CheckCircle2 aria-hidden /> : <AlertTriangle aria-hidden />}
                                         <AlertTitle>{test.success ? t('setup.test_ok') : t('setup.test_fail')}</AlertTitle>
                                         <AlertDescription>
-                                            {test.message && <p className="mt-0.5 break-words text-xs text-muted-foreground">{connectionTestText(test.message, t)}</p>}
+                                            {test.message && <p className="mt-0.5 break-words text-xs text-muted-foreground">{connectionTestText(test, t)}</p>}
                                             {!test.success && <p className="mt-1">{t('setup.test_fail_hint')}</p>}
                                         </AlertDescription>
                                     </Alert>
@@ -420,7 +424,7 @@ export default function SetupWizardPage() {
                                         <Select value={manual.data_type} onValueChange={(v) => setManual((m) => ({ ...m, data_type: v as CreateTagDto['data_type'] }))}>
                                             <SelectTrigger id="wiz-tag-type"><SelectValue /></SelectTrigger>
                                             <SelectContent>
-                                                {(['REAL', 'INT', 'DINT', 'BOOL', 'STRING'] as const).map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                                                {TAG_DATA_TYPES.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
                                             </SelectContent>
                                         </Select>
                                     </Field>
@@ -472,7 +476,8 @@ export default function SetupWizardPage() {
                         description={t('plantWizard.done_desc', { site: site?.name, area: area?.name, gateway: gateway?.name, count: tagCount })}
                         footer={
                             <Button variant="outline" onClick={() => {
-                                setStep('gateway'); setGateway(null); setGwName(''); setSavedSig(''); setTest(null); setConn(defaultConnection(driver));
+                                setStep('gateway'); setGateway(null); setGwName(''); setSavedSig(''); setTest(null);
+                                connection.setDriver(driver); connection.setValue(newConnection(driver)); // setDriver: no save of this one was tried
                             }}>
                                 {t('plantWizard.another_gateway', { area: area?.name })}
                             </Button>

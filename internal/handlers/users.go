@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
+	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
@@ -454,6 +456,59 @@ func (h *UsersHandler) Unlock(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "User unlocked"})
+}
+
+// ResetMFA turns two-step verification off for somebody who has lost the
+// phone and the recovery codes. Scoped like Unlock. For one's own account there
+// is the profile page, which asks for the password: a session left open must
+// not be enough to take the second factor away.
+// @Description  Turns two-step verification off for a user who lost the phone and the recovery codes, and ends their sessions. Where the organization requires it, the next login asks to set it up again. Not for your own account.
+// @Tags         Users
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path int true "User ID"
+// @Success      200 {object} map[string]string
+// @Failure      403 {object} map[string]string
+// @Failure      404 {object} map[string]string
+// @Router       /users/{id}/mfa [delete]
+// @Summary      Reset a user's two-step verification.
+func (h *UsersHandler) ResetMFA(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
+		return
+	}
+	if own, ok := middleware.GetUserID(c); ok && own == id {
+		c.JSON(http.StatusForbidden, gin.H{"error": "For your own account use the profile page, which asks for the password"})
+		return
+	}
+	scope, ok := resolveTargetOrg(c)
+	if !ok {
+		return
+	}
+	ctx := c.Request.Context()
+	var username string
+	var org sql.NullInt64
+	err = h.db.QueryRowContext(ctx, `
+		WITH u AS (
+			UPDATE users SET totp_enabled = false, totp_secret = NULL, last_totp_counter = NULL, token_version = token_version + 1
+			WHERE id = $1 AND ($2::int IS NULL OR org_id = $2) RETURNING id, username, org_id),
+		codes AS (DELETE FROM mfa_recovery_codes WHERE user_id IN (SELECT id FROM u))
+		SELECT username, org_id FROM u`, id, scope).Scan(&username, &org)
+	if errors.Is(err, sql.ErrNoRows) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to reset the two-step verification"})
+		return
+	}
+	details := map[string]interface{}{"user_id": id, "username": username}
+	if org.Valid {
+		details["org_id"] = org.Int64
+	}
+	audit.Log(c, h.db, audit.Entry{Action: "users.mfa_reset", Success: true, Details: details})
+	c.JSON(http.StatusOK, gin.H{"message": "Two-step verification reset"})
 }
 
 // --- helpers ---

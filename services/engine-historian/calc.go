@@ -133,7 +133,7 @@ func (cs *calcService) PublishValue(orgID, tagID int, smp calc.Sample) error {
 		return fmt.Errorf("tag %d has no namespace topic yet", tagID)
 	}
 	b, err := json.Marshal(models.TagPayload{TagID: tagID, OrgID: orgID, Value: smp.V, Timestamp: smp.Ts,
-		Quality: smp.Q, EUScaled: true})
+		Quality: smp.Q})
 	if err != nil {
 		return err
 	}
@@ -179,7 +179,7 @@ func (cs *calcService) publisher() {
 	for p := range cs.pub {
 		var err error
 		if sp := cs.edge(p.gatewayID); sp != nil && p.tagID > 0 && sp.Topic(p.tagID) != "" {
-			err = sp.Publish(p.tagID, p.smp.V, p.smp.Q, p.smp.Ts, true)
+			err = sp.Publish(p.tagID, p.smp.V, p.smp.Q, p.smp.Ts)
 		} else {
 			// No edge node (Sparkplug off, standby, or a tag newer than the
 			// node's last birth: the next sync re-births it).

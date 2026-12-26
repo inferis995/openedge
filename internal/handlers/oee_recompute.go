@@ -49,7 +49,7 @@ func (r *oeeRow) known() bool {
 // KeepHistory brings the history of every organization up to date: the last
 // two days, and what is missing since the last row there is.
 func (h *OEEHandler) KeepHistory(ctx context.Context, now time.Time) error {
-	profiles, err := h.enabledProfiles(ctx, nil)
+	profiles, err := h.enabledProfiles(ctx, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -158,7 +158,7 @@ func (h *OEEHandler) historyConfigs(ctx context.Context, org int) (cfgs []oeeCon
 	if org > 0 {
 		filter = &org
 	}
-	profiles, err := h.enabledProfiles(ctx, filter)
+	profiles, err := h.enabledProfiles(ctx, filter, nil)
 	if err != nil {
 		return nil, nil, err
 	}

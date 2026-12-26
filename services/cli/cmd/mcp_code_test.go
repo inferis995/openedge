@@ -201,7 +201,7 @@ func TestCodeModeSearch(t *testing.T) {
 	if res.IsError || !strings.Contains(res.Content[0].Text, `"list_active_alarms"`) {
 		t.Fatalf("keyword search: %q", res.Content[0].Text)
 	}
-	res = callTool(t, s, "search", map[string]interface{}{"code": "catalog => catalog.filter(t => t.name === 'delete_tag').map(t => t.readOnly)"})
+	res = callTool(t, s, "search", map[string]interface{}{"code": "catalog => catalog.filter(t => t.name === 'delete_tags').map(t => t.readOnly)"})
 	if res.IsError || res.Content[0].Text != "[false]" {
 		t.Fatalf("code search: %q", res.Content[0].Text)
 	}
@@ -241,7 +241,7 @@ func TestCodeModeExecuteIsReadOnlyByDefault(t *testing.T) {
 	core, seen := fakeAlarmsCore(t)
 	s := &mcpServer{client: api.New(core.URL, "token", 0), mode: mcpModeCode}
 
-	for _, name := range []string{"delete_tag", "write_tag_value", "create_gateway", "test_siem_destination"} {
+	for _, name := range []string{"delete_tags", "write_tag_value", "create_gateway", "test_siem_destination"} {
 		res := callTool(t, s, "execute", map[string]interface{}{"code": "openedge.call('" + name + "', {tag_id: 1, gateway_id: 1, id: 1})"})
 		if !res.IsError || !strings.Contains(res.Content[0].Text, "read-only") {
 			t.Fatalf("%s must be refused in read-only code mode: %q", name, res.Content[0].Text)
@@ -252,12 +252,12 @@ func TestCodeModeExecuteIsReadOnlyByDefault(t *testing.T) {
 	}
 
 	s.codeAllowWrites = true
-	res := callTool(t, s, "execute", map[string]interface{}{"code": "openedge.call('delete_tag', {tag_id: 7}); 'done'"})
+	res := callTool(t, s, "execute", map[string]interface{}{"code": "openedge.call('delete_tags', {tag_ids: [7]}); 'done'"})
 	if res.IsError {
 		t.Fatalf("with --code-allow-writes the write goes through: %q", res.Content[0].Text)
 	}
-	if len(*seen) != 1 || !strings.HasPrefix((*seen)[0], "DELETE") {
-		t.Fatalf("expected one DELETE, got %v", *seen)
+	if len(*seen) != 1 || (*seen)[0] != "POST /api/tags/bulk-delete" {
+		t.Fatalf("expected one deletion, got %v", *seen)
 	}
 }
 
@@ -279,7 +279,7 @@ func TestCodeModeExecuteLimits(t *testing.T) {
 func TestCodeModeHidesClassicToolsFromCalls(t *testing.T) {
 	core, _ := fakeAlarmsCore(t)
 	s := &mcpServer{client: api.New(core.URL, "token", 0), mode: mcpModeCode}
-	res := callTool(t, s, "delete_tag", map[string]interface{}{"tag_id": 1})
+	res := callTool(t, s, "delete_tags", map[string]interface{}{"tag_ids": []interface{}{1}})
 	if !res.IsError {
 		t.Fatal("in code mode a classic tool is reached through execute, not directly")
 	}

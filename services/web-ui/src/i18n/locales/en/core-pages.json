@@ -30,14 +30,17 @@
             "filter_status": "Filter by status",
             "all_drivers": "All protocols",
             "status_online": "Online",
-            "status_offline": "Not responding",
+            "status_offline": "Driver stopped",
             "status_unknown": "No data",
             "status_disabled": "Disabled",
             "open_tags": "Open tags",
             "toggle_enabled": "Enable or disable {{name}}",
             "empty_desc": "A gateway is the connection to a PLC or a field bus (Siemens S7, Modbus, OPC UA, BACnet, M-Bus…). Add it here, or follow the guided setup, which also creates the site, the area and the tags.",
             "add_first": "Add the first gateway",
-            "status_all": "All"
+            "status_all": "All",
+            "status_error": "In error",
+            "status_starting": "Starting",
+            "status_simulated": "Simulated"
         },
         "tags": {
             "load_error": "The tags could not be loaded",
@@ -90,7 +93,8 @@
             "WMBUS": "Wireless M-Bus radio meters (169/868 MHz) through a receiver.",
             "SNMP": "Network equipment, UPS and PDUs polled over SNMP, with traps.",
             "IEC_104": "IEC 60870-5-104 telecontrol for electrical substations.",
-            "DNP3": "DNP3 telecontrol over TCP: water networks, power grids, RTUs."
+            "DNP3": "DNP3 telecontrol over TCP: water networks, power grids, RTUs.",
+            "REDIS": "Values a program keeps in a Redis server, as keys or hash fields."
         }
     },
     "plantWizard": {
@@ -124,11 +128,6 @@
         "family_it": "Network and IT",
         "no_test": "For this protocol the server cannot test the connection before saving. Afterwards the gateway's status says whether it answers, and in the next step you can look for the devices.",
         "save_next": "Save and continue",
-        "modbus_more": "The Slave ID is the device's address on the bus, usually 1. RS-485 serial and addresses from 0 are set later on the Gateways page.",
-        "opcua_hint": "The connection is anonymous: access and security are set later on the Gateways page.",
-        "broker_host": "External broker",
-        "broker_hint": "Leave empty if the devices publish to OpenEdge's broker.",
-        "lora_more": "Credentials and TLS are set later on the Gateways page.",
         "tags_desc": "Tags are the variables to read from \"{{gateway}}\": temperatures, states, counters. You can use more than one way.",
         "tags_import": "Import from Excel or CSV",
         "tags_discover": "Find on the device",

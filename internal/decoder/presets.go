@@ -2,6 +2,7 @@ package decoder
 
 import (
 	"embed"
+	"fmt"
 	"sort"
 	"strings"
 )
@@ -53,8 +54,10 @@ func PresetScript(id string) (string, bool) {
 // "decoder_preset" names a shipped one, "decoder_script" is a custom script
 // (it wins when both are set). Neither set: no decoder, (nil, nil).
 func FromConfig(cfg map[string]interface{}) (*Decoder, error) {
-	if cfg == nil {
-		return nil, nil
+	for _, key := range []string{"decoder_script", "decoder_preset"} {
+		if _, text := cfg[key].(string); cfg[key] != nil && !text {
+			return nil, fmt.Errorf("%s must be text", key)
+		}
 	}
 	if src, ok := cfg["decoder_script"].(string); ok && strings.TrimSpace(src) != "" {
 		return Compile(src)

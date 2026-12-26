@@ -12,11 +12,11 @@
 //   - a Project Haystack grid (Zinc or Hayson, internal/engineering/haystack).
 //
 // Plan compares the desired state with what exists, by stable keys — a tag
-// is its gateway and address (internal/tagsheet.Key), a machine is its name
-// in the organization — and says, row by row, what would be created, what
-// would change and what is wrong. Nothing is written until the plan is
-// applied, in one transaction, and applying the same input twice changes
-// nothing the second time.
+// made by a template is its machine and role, any other its gateway and
+// address (internal/tagsheet.Key), a machine is its name in the organization —
+// and says, row by row, what would be created, what would change and what is
+// wrong. Nothing is written until the plan is applied, in one transaction, and
+// applying the same input twice changes nothing the second time.
 //
 // Templates reuse the equipment models' roles (internal/equipment): a point
 // of a template plays a role (supply_temp, heating_valve…), and the role
@@ -27,6 +27,7 @@
 package engineering
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -34,6 +35,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/equipment"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/tagsheet"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
 
 // Template is a kind of equipment as engineered: the points one instance has,
@@ -84,10 +86,14 @@ type Point struct {
 	MinIntervalMs *int   `json:"historize_min_interval_ms,omitempty"`
 	MaxIntervalS  *int   `json:"historize_max_interval_s,omitempty"`
 	TrendLine     string `json:"trend_line,omitempty"`
-	Writable      bool   `json:"writable,omitempty"`
+	// Writable is for commands and setpoints; any other point is read-only.
+	Writable bool `json:"writable,omitempty"`
 	// States name the values: {"0": "Off", "1": "On"}.
 	States map[string]string `json:"states,omitempty"`
 	Alarms []Alarm           `json:"alarms,omitempty"`
+	// Properties are the point's other tag fields, by their API name:
+	// {"scaling_mode": "sqrt", "scan_rate_ms": 500, "write_max": 80}.
+	Properties json.RawMessage `json:"properties,omitempty" swaggertype:"object"`
 	// Haystack markers added to the mapping's for this point.
 	Haystack []string `json:"haystack,omitempty"`
 	// Optional points are left out of an instance whose variables they need
@@ -141,6 +147,9 @@ type Problem struct {
 	Field string `json:"field,omitempty"`
 	Code  string `json:"code"`
 	Value string `json:"value,omitempty"`
+	// Min and Max are the limits the value broke.
+	Min *float64 `json:"min,omitempty"`
+	Max *float64 `json:"max,omitempty"`
 }
 
 func (p Problem) Error() string {
@@ -169,7 +178,9 @@ func (t *Template) Normalize() {
 	for i := range t.Points {
 		p := &t.Points[i]
 		p.Role = strings.ToLower(strings.TrimSpace(p.Role))
-		p.DataType = strings.ToUpper(strings.TrimSpace(p.DataType))
+		if dt, ok := models.ParseDataType(p.DataType); ok {
+			p.DataType = dt.Name
+		}
 		for j := range p.Alarms {
 			a := &p.Alarms[j]
 			a.Type = strings.ToLower(strings.TrimSpace(a.Type))
@@ -209,7 +220,11 @@ func (t *Template) Validate() []Problem {
 			add(f("role"), "duplicate_role", p.Role)
 		}
 		roles[p.Role] = true
-		p.validate(func(field, code, value string) { add(f(field), code, value) })
+		p.validate(func(field, code, value string) { add(f(field), code, value) }, func(err error) {
+			r := refusal(0, err)
+			r.Field = f(first(r.Field, "properties"))
+			out = append(out, r)
+		})
 	}
 	for _, m := range t.Haystack {
 		if !markerRe.MatchString(m) {
@@ -219,9 +234,23 @@ func (t *Template) Validate() []Problem {
 	return out
 }
 
+// refusal is the problem of a tag the platform does not take.
+func refusal(line int, err error) Problem {
+	r := tagsheet.Refusal(line, err)
+	return Problem{Line: line, Field: string(r.Field), Code: r.Code, Value: r.Value, Min: r.Min, Max: r.Max}
+}
+
+func first(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
 // validate checks one point (its role is checked by the template, which
-// knows the others).
-func (p *Point) validate(add func(field, code, value string)) {
+// knows the others). refuse takes what a tag made from it would be refused
+// for.
+func (p *Point) validate(add func(field, code, value string), refuse func(error)) {
 	if strings.TrimSpace(p.Name) == "" {
 		add("name", "required", "")
 	}
@@ -233,19 +262,11 @@ func (p *Point) validate(add func(field, code, value string)) {
 			add("pattern", "bad_placeholder", pat)
 		}
 	}
-	if !validType(p.DataType) {
+	if _, ok := models.ParseDataType(p.DataType); !ok {
 		add("data_type", "bad_type", p.DataType)
+	} else if err := p.check(); err != nil {
+		refuse(err)
 	}
-	if p.Decimals != nil && (*p.Decimals < 0 || *p.Decimals > 10) {
-		add("decimals", "decimals_range", fmt.Sprint(*p.Decimals))
-	}
-	if p.Scaling != nil && p.Scaling.RawMin == p.Scaling.RawMax {
-		add("scaling", "scaling_range", "")
-	}
-	if p.Deadband != nil && *p.Deadband < 0 {
-		add("deadband", "negative", "")
-	}
-	p.validateStoring(add)
 	for j := range p.Alarms {
 		p.Alarms[j].validate(add)
 	}
@@ -256,22 +277,86 @@ func (p *Point) validate(add func(field, code, value string)) {
 	}
 }
 
-func (p *Point) validateStoring(add func(field, code, value string)) {
-	if p.HistorizeMode != "" && !models.ValidHistorizeMode(p.HistorizeMode) {
-		add("historize_mode", "bad_choice", p.HistorizeMode)
+// check says what a tag made from the point would be refused for.
+func (p *Point) check() error {
+	r, err := p.row(0)
+	if err != nil {
+		return err
 	}
-	if p.TrendLine != "" && !models.ValidTrendLine(p.TrendLine) {
-		add("trend_line", "bad_choice", p.TrendLine)
+	t := models.NewTag(0, "", "", "")
+	if err = r.Apply(&t); err != nil {
+		return err
 	}
-	if n := p.MinIntervalMs; n != nil && (*n < 0 || *n > models.MaxHistorizeMinIntervalMs) {
-		add("min_interval", "interval_range", fmt.Sprint(*n))
+	t.Alias, t.Code = "x", "x"
+	return tagstore.Check(&t)
+}
+
+// row is what the point says of its tag, but for the name, the address and
+// the JSON path, which the instance completes. What the point leaves out is as
+// a new tag has it, and does not change a tag that exists.
+func (p *Point) row(line int) (tagsheet.Row, error) {
+	r := tagsheet.Row{Line: line}
+	t := &r.Tag
+	t.DataType, t.WriteAccess = p.DataType, access(p.Writable)
+	r.Give(tagsheet.FAlias, tagsheet.FAddress, tagsheet.FDataType, "write_access")
+	if p.Historize != nil {
+		t.Historize = *p.Historize
+		r.Give("historize")
 	}
-	if n := p.MaxIntervalS; n != nil && (*n < 0 || *n > models.MaxHistorizeMaxIntervalS) {
-		add("max_interval", "interval_range", fmt.Sprint(*n))
+	if p.Deadband != nil {
+		t.HistorizeDeadband = *p.Deadband
+		r.Give("historize_deadband")
 	}
-	if p.HistorizeMode == models.HistorizeInterval && (p.MinIntervalMs == nil || *p.MinIntervalMs == 0) {
-		add("min_interval", "required", "")
+	if p.Unit != "" {
+		t.EuUnit = p.Unit
+		r.Give("eu_unit")
 	}
+	if s := p.Scaling; s != nil {
+		t.ScalingEnabled = true
+		t.ScalingRawMin, t.ScalingRawMax, t.ScalingEuMin, t.ScalingEuMax = s.RawMin, s.RawMax, s.EuMin, s.EuMax
+		t.ScalingClamp = s.Clamp == nil || *s.Clamp
+		r.Give("scaling_enabled", "scaling_raw_min", "scaling_raw_max", "scaling_eu_min", "scaling_eu_max", "scaling_clamp")
+	}
+	if p.HistorizeMode != "" {
+		t.HistorizeMode = p.HistorizeMode
+		r.Give("historize_mode")
+	}
+	if p.MinIntervalMs != nil {
+		t.HistorizeMinIntervalMs = *p.MinIntervalMs
+		r.Give("historize_min_interval_ms")
+	}
+	if p.MaxIntervalS != nil {
+		t.HistorizeMaxIntervalS = p.MaxIntervalS
+		r.Give("historize_max_interval_s")
+	}
+	if p.TrendLine != "" {
+		t.TrendLine = p.TrendLine
+		r.Give("trend_line")
+	}
+	if p.Decimals != nil {
+		t.EuDecimals = *p.Decimals
+		r.Give("eu_decimals")
+	}
+	if p.States != nil {
+		t.ValueLabels = p.States
+		r.Give("value_labels")
+	}
+	if len(p.Properties) == 0 {
+		return r, nil
+	}
+	var given map[string]json.RawMessage
+	if err := json.Unmarshal(p.Properties, &given); err != nil {
+		return r, fmt.Errorf("properties: %w", err)
+	}
+	for k := range given {
+		switch tagsheet.Field(k) {
+		case tagsheet.FAlias, tagsheet.FAddress, tagsheet.FDataType, tagsheet.FJSONPath, "gateway_id":
+			return r, fmt.Errorf("%s has its own place in the point, not in its properties", k)
+		}
+		r.Give(tagsheet.Field(k))
+	}
+	_, err := tagstore.Merge(t, p.Properties)
+	return r, err
 }
 
 func (a *Alarm) validate(add func(field, code, value string)) {
@@ -295,15 +380,6 @@ func probeVars(pattern string) map[string]string {
 		vars[v] = "1"
 	}
 	return vars
-}
-
-func validType(t string) bool {
-	for _, d := range tagsheet.DataTypes {
-		if d == t {
-			return true
-		}
-	}
-	return false
 }
 
 // Variables lists the placeholders a template needs from each instance,

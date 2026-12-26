@@ -38,4 +38,25 @@ describe('FDD parameters', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Salva' }));
         expect(onSave).toHaveBeenCalledWith({ enabled: true, severity: 'warning', for_s: 1200, params: { dp_max: 320 } });
     });
+
+    it('does not save a threshold it cannot read', async () => {
+        await i18n.changeLanguage('it');
+        render(<FddRuleDialog rule={{ ...rule, params: { dp_max: 1.234 } }} def={def} canEdit onSave={() => {}} onClose={() => {}} />);
+        const field = screen.getByLabelText('Pressione differenziale massima') as HTMLInputElement;
+        expect(field.value).toBe('1,234');
+        fireEvent.change(field, { target: { value: '1.500' } });
+        expect(screen.getByRole('alert').textContent).toMatch(/senza separare le migliaia/);
+        expect((screen.getByRole('button', { name: 'Salva' }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('shows and keeps the unit\'s own threshold when the library of the rules comes after it opened', async () => {
+        await i18n.changeLanguage('it');
+        const onSave = vi.fn();
+        const props = { rule: { ...rule, params: { dp_max: 300 } }, canEdit: true, onSave, onClose: () => {} };
+        const { rerender } = render(<FddRuleDialog {...props} />);
+        rerender(<FddRuleDialog {...props} def={def} />);
+        expect((screen.getByLabelText('Pressione differenziale massima') as HTMLInputElement).value).toBe('300');
+        fireEvent.click(screen.getByRole('button', { name: 'Salva' }));
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ params: { dp_max: 300 } }));
+    });
 });

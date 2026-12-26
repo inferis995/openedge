@@ -1,6 +1,12 @@
 package i3x
 
-import "time"
+import (
+	"encoding/json"
+	"math"
+	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+)
 
 // Quality represents OPC-UA style quality codes used in i3X Access API
 type Quality int
@@ -17,6 +23,7 @@ type DataType string
 const (
 	DataTypeBoolean DataType = "Boolean"
 	DataTypeInt32   DataType = "Int32"
+	DataTypeInt64   DataType = "Int64" // what an Int32 does not hold
 	DataTypeFloat   DataType = "Float"
 	DataTypeString  DataType = "String"
 )
@@ -97,7 +104,7 @@ type Alarm struct {
 
 // WritePropertyRequest is the request body for writing a property value
 type WritePropertyRequest struct {
-	Value interface{} `json:"value" binding:"required"`
+	Value json.RawMessage `json:"value" binding:"required" swaggertype:"number"`
 }
 
 // ListResponse is a generic paginated response wrapper
@@ -130,18 +137,24 @@ type PropertyHistory struct {
 	Next      *time.Time            `json:"next,omitempty"`
 }
 
-// MapDataType converts internal data type strings to i3X DataType
+// MapDataType is the i3X type of a tag's values.
 func MapDataType(internal string) DataType {
-	switch internal {
-	case "BOOL":
-		return DataTypeBoolean
-	case "INT", "DINT":
-		return DataTypeInt32
-	case "REAL":
-		return DataTypeFloat
-	default:
+	t, ok := models.ParseDataType(internal)
+	if !ok {
 		return DataTypeString
 	}
+	switch t.Kind {
+	case models.KindBool:
+		return DataTypeBoolean
+	case models.KindSigned, models.KindUnsigned:
+		if t.Bits > 32 || t.Max > math.MaxInt32 {
+			return DataTypeInt64
+		}
+		return DataTypeInt32
+	case models.KindFloat:
+		return DataTypeFloat
+	}
+	return DataTypeString
 }
 
 // MapQuality converts an internal quality integer and value presence to an OPC-UA quality code.

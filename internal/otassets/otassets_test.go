@@ -465,10 +465,10 @@ func TestNormalize(t *testing.T) {
 	if c := ParseCPE("cpe:2.3:h:siemens:s7-1500:-:*:*:*:*:*:*:*"); c == nil || c.Vendor != "siemens" || c.Product != "s7-1500" {
 		t.Errorf("cpe %+v", c)
 	}
-	if h, p := GatewayEndpoint("OPC_UA", map[string]interface{}{"endpoint": "opc.tcp://user@10.1.2.3:4841/srv"}); h != "10.1.2.3" || p != 4841 {
+	if h, p := GatewayEndpoint("OPC_UA", map[string]interface{}{"endpoint": "opc.tcp://10.1.2.3:4841/srv"}); h != "10.1.2.3" || p != 4841 {
 		t.Errorf("opc ua endpoint %s %d", h, p)
 	}
-	if h, p := GatewayEndpoint("MODBUS_TCP", map[string]interface{}{"ip_address": "10.0.0.9", "port": float64(1502)}); h != "10.0.0.9" || p != 1502 {
+	if h, p := GatewayEndpoint("MODBUS_TCP", map[string]interface{}{"host": "10.0.0.9", "port": float64(1502)}); h != "10.0.0.9" || p != 1502 {
 		t.Errorf("modbus endpoint %s %d", h, p)
 	}
 	if h, _ := GatewayEndpoint("MODBUS_TCP", map[string]interface{}{"transport": "rtu", "device": "/dev/ttyUSB0"}); h != "" {

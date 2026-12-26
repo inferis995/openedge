@@ -1,583 +1,545 @@
-// driver-iec104 is the controlling station of one IEC 60870-5-104
-// controlled station (an RTU, a substation gateway): it keeps a started
-// connection to one of the station's two addresses, interrogates it at
-// connection and every gi_interval_s (counters every ci_interval_s), and
-// publishes every object it sends — spontaneous events with their own
-// CP56Time2a time, which the namespace, the history and the
-// store-and-forward spool keep. Commands (C_SC, C_DC, C_SE) go through
-// select-before-operate with activation confirmation and termination, only
-// when the gateway allows writes. The points the station reports are kept
-// for import.
+// driver-iec104 is the controlling station of an IEC 60870-5-104 controlled
+// station (docs/drivers/DRIVERS.md): one gateway, one station, on one or two
+// addresses. What it shares with the other drivers is internal/fielddriver; the
+// protocol is internal/iec104.
+//
+// The station speaks when something changes, and sends everything it has when
+// it is interrogated: at the connection, then every gi_interval_s.
 package main
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
+	"errors"
 	"fmt"
+	"iter"
 	"log"
-	"os"
-	"os/signal"
-	"strconv"
+	"slices"
 	"sync"
-	"syscall"
 	"time"
 
-	"github.com/ralph/industrial-edge-middleware/internal/alarms"
-	"github.com/ralph/industrial-edge-middleware/internal/configwatch"
-	"github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/fielddriver"
 	"github.com/ralph/industrial-edge-middleware/internal/iec104"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
-	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
-	"github.com/ralph/industrial-edge-middleware/internal/naming"
-	"github.com/ralph/industrial-edge-middleware/internal/scaling"
-	"github.com/ralph/industrial-edge-middleware/internal/settings"
-	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/telecontrol"
-	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
-const logPrefix = "[DRIVER-IEC104]"
+const (
+	// againAfter is the least time between two interrogations nobody but the
+	// driver asked for.
+	againAfter = 10 * time.Second
+	// retryAfter is how long an interrogation that failed waits.
+	retryAfter = time.Minute
+	// clockEvery is how often the station's clock is set, with clock_sync.
+	clockEvery = time.Hour
+)
 
-// maxSeen bounds the points remembered for discovery.
-const maxSeen = 20000
+func main() { fielddriver.Main("iec104", newProtocol) }
 
-// GatewayConfig is the gateway as loaded from the database.
-type GatewayConfig struct {
-	Gateway models.Gateway
-	Tags    []models.Tag
-	IEC     iec104.GatewayConfig
-	Site    string
-	Area    string
-	OrgID   int
+func newProtocol(r *fielddriver.Runtime) fielddriver.Protocol {
+	p := &protocol{r: r, monitor: newMonitor(r)}
+	p.configured = sync.NewCond(&p.mu)
+	r.Handle(fmt.Sprintf("sys/iec104/discover/%d", r.GatewayID), func(string, []byte) { p.discover() })
+	return p
 }
 
+type protocol struct {
+	r *fielddriver.Runtime
+
+	mu         sync.Mutex
+	configured *sync.Cond
+	conf       iec104.GatewayConfig
+	cfg        *fielddriver.Config
+	client     *iec104.Client
+	turn       int                // of the client: what one that was closed still says is not heard
+	stop       context.CancelFunc // of what runs beside the client
+	monitor    *telecontrol.Monitor
+	points     map[uint64][]*point // by common address and object address
+	session    *session            // the connection that transfers data, nil when there is none
+}
+
+// session is a connection on which data transfer is started.
+type session struct {
+	ctx  context.Context // ends with it
+	news chan struct{}   // there is something new in wants
+	wants
+}
+
+// wants is what is to be done before it is due.
+type wants struct {
+	image bool         // an interrogation, not at once after another
+	now   bool         // an interrogation at once
+	clock bool         // the station has restarted: its clock is to be set too
+	done  []chan error // get the outcome of the interrogation
+}
+
+// point is a tag and what the station said of it.
 type point struct {
 	tag *models.Tag
 	ref iec104.PointRef
+	dt  models.DataType
+
+	seen   bool // on this connection
+	wrong  bool // the station sends something that is not for this tag
+	stamps telecontrol.Stamps
+	sent   interface{} // the last value commanded, of a point that is only commanded
 }
 
-// Driver runs one IEC 104 gateway.
-type Driver struct {
-	gatewayID int
-	orgID     int
-	database  *sql.DB
-	mqtt      *mqtt.Client
-
-	configMu sync.RWMutex
-	config   *GatewayConfig
-	points   map[uint64][]point
-
-	clientMu  sync.Mutex
-	client    *iec104.Client
-	clientKey string
-	cancel    context.CancelFunc
-
-	stopChan   chan struct{}
-	reloadChan chan struct{}
-	discoverCh chan struct{}
-
-	prevMu   sync.Mutex
-	previous map[int]sample
-
-	linkMu sync.Mutex
-	link   telecontrol.Link
-	seen   map[string]telecontrol.Point
-
-	pub             *sparkplug.Publisher
-	settingsManager *settings.Manager
-	alarmManager    *alarms.Manager
-}
-
-type sample struct {
-	value   interface{}
-	quality int
-}
-
-func main() {
-	log.Println(logPrefix, "starting")
-	if err := run(); err != nil {
-		log.Fatalf("%s %v", logPrefix, err)
+// Configure takes the station and the tags. The connection stays when it is
+// the same, and the station is interrogated again for the tags that have no
+// value.
+func (p *protocol) Configure(_ context.Context, cfg *fielddriver.Config) error {
+	if cfg.ConnectionChanged {
+		p.Close()
 	}
-}
-
-func run() error {
-	gatewayID, err := strconv.Atoi(getEnv("GATEWAY_ID", ""))
-	if err != nil {
-		return fmt.Errorf("GATEWAY_ID is required")
-	}
-	orgID := getEnvInt("ORG_ID", 0)
-	dbCfg := db.Config{
-		Host:     getEnv("DB_HOST", "postgres"),
-		Port:     getEnvInt("DB_PORT", 5432),
-		User:     getEnv("DB_USER", "postgres"),
-		Password: getEnv("DB_PASSWORD", "postgres"),
-		Database: getEnv("DB_NAME", "industrial_edge"),
-	}
-	var database *sql.DB
-	for attempt := 1; ; attempt++ {
-		database, err = db.Connect(db.ForDriver(&dbCfg))
-		if err == nil {
-			break
-		}
-		if attempt == 30 {
-			return fmt.Errorf("database: %w", err)
-		}
-		time.Sleep(2 * time.Second)
-	}
-	defer func() { _ = database.Close() }()
-
-	mqttCfg := mqtt.Config{
-		Host:          getEnv("MQTT_HOST", "localhost"),
-		Port:          getEnvInt("MQTT_PORT", 1883),
-		ClientID:      fmt.Sprintf("driver-iec104-%d", gatewayID),
-		Username:      getEnv("MQTT_USERNAME", ""),
-		Password:      getEnv("MQTT_PASSWORD", ""),
-		CleanSession:  true,
-		AutoReconnect: true,
-		KeepAlive:     30 * time.Second,
-		LWTTopic:      topics.Health(orgID, gatewayID),
-		LWTPayload:    "offline",
-		LWTRetained:   true,
-		SpoolPath:     fmt.Sprintf("%s/driver-iec104-%d.jsonl", getEnv("SPOOL_DIR", "/var/lib/openedge/spool"), gatewayID),
-		SpoolMaxBytes: int64(getEnvInt("SPOOL_MAX_BYTES", 64<<20)),
-	}
-	mqttClient := mqtt.NewClient(mqttCfg)
-	if err = mqttClient.Connect(); err != nil {
-		return fmt.Errorf("MQTT: %w", err)
-	}
-	defer mqttClient.Disconnect(1000)
-
-	d := &Driver{
-		gatewayID:       gatewayID,
-		orgID:           orgID,
-		database:        database,
-		mqtt:            mqttClient,
-		stopChan:        make(chan struct{}),
-		reloadChan:      make(chan struct{}, 1),
-		discoverCh:      make(chan struct{}, 1),
-		previous:        map[int]sample{},
-		seen:            map[string]telecontrol.Point{},
-		link:            telecontrol.Link{GatewayID: gatewayID, Protocol: "IEC_104"},
-		settingsManager: settings.NewManager(database),
-	}
-	d.pub = sparkplug.NewPublisher(mqttClient, &sparkplug.Setup{MQTT: mqttCfg, Mode: d.publishMode})
-	if err = d.settingsManager.Load(); err != nil {
-		log.Printf("%s settings: %v", logPrefix, err)
-	}
-	watch := configwatch.New(database, gatewayID)
-	if err = d.loadConfig(); err != nil {
-		return fmt.Errorf("configuration: %w", err)
-	}
-	for topic, h := range map[string]mqtt.MessageHandler{
-		fmt.Sprintf("sys/command/reload/%d", gatewayID): watch.Start(d.handleReload, d.settingsManager.Load),
-		fmt.Sprintf("sys/iec104/discover/%d", gatewayID): d.handleDiscover,
-		fmt.Sprintf("cmd/write/%d", gatewayID):          d.handleWriteCommand,
-	} {
-		if err = mqttClient.Subscribe(topic, h); err != nil {
-			return fmt.Errorf("subscribe %s: %w", topic, err)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if cfg.ConnectionChanged {
+		var err error
+		if p.conf, err = iec104.ParseGatewayConfig(cfg.Connection()); err != nil {
+			return err
 		}
 	}
-	d.alarmManager = alarms.NewManager(database, mqttClient, gatewayID)
-	d.alarmManager.OnAlarmEvent = d.publishAlarmEvent
-	go d.alarmManager.StartTicker(context.Background())
-	go d.loop()
-
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
-	<-sig
-	log.Println(logPrefix, "shutting down")
-	d.pub.Close()
-	close(d.stopChan)
-	d.clientMu.Lock()
-	if d.cancel != nil {
-		d.cancel()
+	p.cfg = cfg
+	incomplete := p.place(cfg)
+	p.configured.Broadcast()
+	if p.client == nil {
+		p.start()
+	} else if p.session != nil && incomplete {
+		p.onlyCommanded()
+		p.want(func(w *wants) { w.now = true })
 	}
-	d.clientMu.Unlock()
 	return nil
 }
 
-func (d *Driver) loadConfig() error {
-	var gw models.Gateway
-	var raw []byte
-	var orgID int
-	var siteName, areaName string
-	err := d.database.QueryRowContext(context.Background(), `
-		SELECT g.id, g.area_id, g.name, g.driver_type, g.connection_config, g.scan_rate_ms, g.enabled,
-		       o.id, s.name, a.name
-		FROM gateways g
-		JOIN areas a ON g.area_id = a.id
-		JOIN sites s ON a.site_id = s.id
-		JOIN organizations o ON s.org_id = o.id
-		WHERE g.id = $1`, d.gatewayID).Scan(
-		&gw.ID, &gw.AreaID, &gw.Name, &gw.DriverType, &raw, &gw.ScanRateMs, &gw.Enabled,
-		&orgID, &siteName, &areaName)
-	if err != nil {
-		return fmt.Errorf("gateway %d: %w", d.gatewayID, err)
+// place finds the points of the tags. A tag that did not change keeps what is
+// known of its point; incomplete says that one has no value yet.
+func (p *protocol) place(cfg *fielddriver.Config) (incomplete bool) {
+	old := map[int]*point{}
+	for pt := range p.all() {
+		old[pt.tag.ID] = pt
 	}
-	if err = json.Unmarshal(raw, &gw.ConnectionConfig); err != nil {
-		return fmt.Errorf("connection_config: %w", err)
-	}
-	ic, err := iec104.ParseGatewayConfig(gw.ConnectionConfig)
-	if err != nil {
-		return fmt.Errorf("connection_config: %w", err)
-	}
-	rows, err := d.database.QueryContext(context.Background(),
-		`SELECT `+models.DriverTagColumns+` FROM tags WHERE gateway_id = $1 ORDER BY id`, d.gatewayID)
-	if err != nil {
-		return fmt.Errorf("tags: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var tags []models.Tag
-	for rows.Next() {
-		var t models.Tag
-		if err = models.ScanDriverTag(rows, &t); err != nil {
-			return fmt.Errorf("tag: %w", err)
-		}
-		tags = append(tags, t)
-	}
-	if err = rows.Err(); err != nil {
-		return err
-	}
-	if _, err = d.pub.Load(context.Background(), d.database, d.gatewayID); err != nil {
-		return fmt.Errorf("placing the tags in the namespace: %w", err)
-	}
-	cfg := &GatewayConfig{Gateway: gw, Tags: tags, IEC: ic, OrgID: orgID,
-		Site: naming.Slug(siteName), Area: naming.Slug(areaName)}
-	points := map[uint64][]point{}
+	p.points = map[uint64][]*point{}
 	for i := range cfg.Tags {
 		t := &cfg.Tags[i]
-		ref, perr := iec104.ParsePointRef(t.Code)
-		if perr != nil {
-			log.Printf("%s tag %q: %v", logPrefix, t.Alias, perr)
+		dt, _ := models.ParseDataType(t.DataType)
+		ref, err := iec104.ParsePointRef(t.Code)
+		if err == nil {
+			err = ref.Check(dt)
+		}
+		if err != nil {
+			cfg.Reject(t.ID, fielddriver.ConfigFault("%w", err))
 			continue
 		}
-		if ref.IsCommand() {
-			continue // a command-only point receives nothing
+		pt := &point{ref: ref, dt: dt}
+		if o := old[t.ID]; o != nil && o.ref == ref && o.dt.Name == dt.Name {
+			pt = o
 		}
-		points[ref.Key()] = append(points[ref.Key()], point{tag: t, ref: ref})
+		pt.tag, pt.seen, pt.wrong = t, pt.seen && !pt.wrong, false
+		incomplete = incomplete || !pt.seen
+		p.points[ref.Key()] = append(p.points[ref.Key()], pt)
 	}
-	d.configMu.Lock()
-	d.config, d.points = cfg, points
-	d.configMu.Unlock()
+	return incomplete
+}
 
-	key := fmt.Sprintf("%v|%+v", gw.Enabled, ic)
-	d.clientMu.Lock()
-	defer d.clientMu.Unlock()
-	if key == d.clientKey {
-		return nil
+// all are the points of the tags.
+func (p *protocol) all() iter.Seq[*point] {
+	return func(yield func(*point) bool) {
+		for _, list := range p.points {
+			for _, pt := range list {
+				if !yield(pt) {
+					return
+				}
+			}
+		}
 	}
-	if d.cancel != nil {
-		d.cancel()
-		d.client, d.cancel = nil, nil
-	}
-	d.clientKey = key
-	if !gw.Enabled {
-		return nil
-	}
-	c := iec104.NewClient(&ic)
-	c.OnUpdate = d.onUpdate
-	c.OnState = d.onState
-	c.Logf = func(f string, a ...interface{}) { log.Printf(logPrefix+" "+f, a...) }
+}
+
+// start connects to the station. The caller has the lock.
+func (p *protocol) start() {
+	p.turn++
+	turn := p.turn
+	p.monitor = newMonitor(p.r)
+	c := iec104.Start(&p.conf, iec104.Handler{
+		Started: func(ctx context.Context, addr string) { p.started(ctx, turn, addr) },
+		Stopped: func(err error) { p.stopped(turn, err) },
+		Take:    func(a *iec104.ASDU) bool { return p.take(turn, a) },
+		Keep:    p.r.Flush,
+	})
 	ctx, cancel := context.WithCancel(context.Background())
-	d.client, d.cancel = c, cancel
-	go c.Run(ctx)
-	go d.interrogations(ctx, c, &ic)
-	log.Printf("%s gateway %q: %d points, station %v, CA %d", logPrefix, gw.Name, len(tags), ic.Addresses(), ic.CommonAddress)
-	return nil
+	p.client, p.stop = c, cancel
+	go p.monitor.Keep(ctx, c.Spare)
 }
 
-func (d *Driver) cfg() *GatewayConfig {
-	d.configMu.RLock()
-	defer d.configMu.RUnlock()
-	return d.config
+func newMonitor(r *fielddriver.Runtime) *telecontrol.Monitor {
+	return telecontrol.NewMonitor(r.DB, r.GatewayID, "IEC_104", func() int64 { return r.Status().Backlog })
 }
 
-func (d *Driver) currentClient() *iec104.Client {
-	d.clientMu.Lock()
-	defer d.clientMu.Unlock()
-	return d.client
-}
-
-// interrogations runs the general interrogation at every (re)connection,
-// when the station reinitializes and every gi_interval_s, and the counter
-// interrogation every ci_interval_s.
-func (d *Driver) interrogations(ctx context.Context, c *iec104.Client, ic *iec104.GatewayConfig) {
-	var giTick, ciTick <-chan time.Time
-	if ic.GIInterval > 0 {
-		t := time.NewTicker(ic.GIInterval)
-		defer t.Stop()
-		giTick = t.C
-	}
-	if ic.CIInterval > 0 {
-		t := time.NewTicker(ic.CIInterval)
-		defer t.Stop()
-		ciTick = t.C
-	}
-	gi := func(withCounters bool) {
-		if ic.ClockSync {
-			if err := c.ClockSync(ctx, time.Now()); err != nil {
-				log.Printf("%s clock synchronization: %v", logPrefix, err)
-			}
-		}
-		if err := c.Interrogate(ctx); err != nil {
-			log.Printf("%s general interrogation: %v", logPrefix, err)
-			return
-		}
-		if withCounters && ic.CIInterval > 0 {
-			if err := c.CounterInterrogate(ctx); err != nil {
-				log.Printf("%s counter interrogation: %v", logPrefix, err)
-			}
-		}
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-c.GIRequested():
-			gi(true)
-		case <-giTick:
-			gi(false)
-		case <-ciTick:
-			if err := c.CounterInterrogate(ctx); err != nil {
-				log.Printf("%s counter interrogation: %v", logPrefix, err)
-			}
-		}
+// Close ends the connection.
+func (p *protocol) Close() {
+	p.mu.Lock()
+	c := p.client
+	p.client, p.session, p.points = nil, nil, nil
+	p.turn++
+	p.configured.Broadcast()
+	p.mu.Unlock()
+	if c != nil {
+		c.Close()
+		p.stop()
 	}
 }
 
-func (d *Driver) loop() {
-	status := time.NewTicker(10 * time.Second)
-	defer status.Stop()
-	health := time.NewTicker(30 * time.Second)
-	defer health.Stop()
-	for {
-		select {
-		case <-d.stopChan:
-			return
-		case <-d.reloadChan:
-			if err := d.loadConfig(); err != nil {
-				log.Printf("%s reload: %v", logPrefix, err)
-			}
-		case <-d.discoverCh:
-			d.discover()
-		case <-health.C:
-			st := "online"
-			if c := d.currentClient(); c == nil {
-				st = "offline"
-			} else if up, _ := c.Connected(); !up {
-				st = "error"
-			}
-			_ = d.mqtt.PublishWithQoS(topics.Health(d.orgID, d.gatewayID), st, 1, true)
-		case <-status.C:
-			d.saveLink()
+// started takes a connection on which data transfer has just started.
+func (p *protocol) started(ctx context.Context, turn int, addr string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.turn != turn {
+		return
+	}
+	for pt := range p.all() {
+		pt.seen, pt.wrong = false, false
+	}
+	p.monitor.Connected(true, addr, "")
+	p.r.SetConnected(true, nil)
+	p.onlyCommanded()
+	p.session = &session{ctx: ctx, news: make(chan struct{}, 1)}
+	conf := p.conf
+	go p.attend(p.session, p.client, &conf)
+}
+
+func (p *protocol) stopped(turn int, err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.turn != turn {
+		return
+	}
+	p.session = nil
+	p.monitor.Connected(false, "", err.Error())
+	p.r.SetConnected(false, err)
+}
+
+// onlyCommanded gives a value to the points the station never sends: the last
+// one commanded.
+func (p *protocol) onlyCommanded() {
+	for pt := range p.all() {
+		if !pt.ref.IsCommand() || pt.seen {
+			continue
 		}
+		pt.seen = true
+		v := fielddriver.Reading{Tag: pt.tag.ID, Value: pt.sent}
+		if pt.sent == nil {
+			v.Err = fielddriver.Fault{Reason: models.ReasonNoData, Err: errors.New("the station never sends a command: the tag has the last value commanded, and there is none yet")}
+		}
+		p.r.Report(v)
 	}
 }
 
-func (d *Driver) handleReload(_ string, _ []byte) {
-	if d.alarmManager != nil {
-		d.alarmManager.LoadDefinitions()
+// want asks for something, on the connection there is: without one there is
+// nobody to ask. The caller has the lock.
+func (p *protocol) want(add func(w *wants)) {
+	if p.session == nil {
+		return
 	}
+	add(&p.session.wants)
 	select {
-	case d.reloadChan <- struct{}{}:
+	case p.session.news <- struct{}{}:
 	default:
 	}
 }
 
-// onState follows the connection: the health topic, the edge node, and the
-// tags turn bad while no connection is started (their last value kept).
-func (d *Driver) onState(up bool, addr string, err error) {
-	st := "online"
-	if !up {
-		st = "error"
+// attend interrogates the station, and sets its clock, as long as a connection
+// lasts.
+//
+//nolint:gocyclo // one timer after the other
+func (p *protocol) attend(s *session, c *iec104.Client, conf *iec104.GatewayConfig) {
+	const never = 10000 * time.Hour
+	after := func(d time.Duration) time.Time {
+		if d == 0 {
+			d = never
+		}
+		return time.Now().Add(d)
 	}
-	_ = d.mqtt.PublishWithQoS(topics.Health(d.orgID, d.gatewayID), st, 1, true)
-	d.pub.SetOnline(up)
-	d.linkMu.Lock()
-	d.link.Connected, d.link.Address = up, addr
-	if err != nil {
-		d.link.Info = err.Error()
-	} else {
-		d.link.Info = ""
+	due := func(t time.Time) bool { return !time.Now().Before(t) && s.ctx.Err() == nil }
+	clock, image, totals := after(0), time.Now(), after(0)
+	if conf.ClockSync {
+		clock = time.Now()
 	}
-	d.linkMu.Unlock()
-	if !up {
-		log.Printf("%s connection to %s lost: %v", logPrefix, addr, err)
-		cfg := d.cfg()
-		now := time.Now()
-		for i := range cfg.Tags {
-			if ref, perr := iec104.ParsePointRef(cfg.Tags[i].Code); perr == nil && !ref.IsCommand() {
-				d.report(&cfg.Tags[i], nil, iec104.QualityBad, now, false, false)
+	if conf.CIInterval > 0 {
+		totals = time.Now()
+	}
+	var last time.Time
+	for s.ctx.Err() == nil {
+		p.mu.Lock()
+		w := s.wants
+		s.wants = wants{}
+		p.mu.Unlock()
+		if w.image || w.now {
+			at := time.Now()
+			if next := last.Add(againAfter); !w.now && at.Before(next) {
+				at = next
+			}
+			sooner := func(t *time.Time, wanted bool) {
+				if wanted && at.Before(*t) {
+					*t = at
+				}
+			}
+			sooner(&image, true)
+			sooner(&totals, conf.CIInterval > 0 || w.done != nil)
+			sooner(&clock, conf.ClockSync && w.clock)
+		}
+		if due(clock) {
+			p.setClock(s.ctx, c)
+			clock = after(clockEvery)
+		}
+		var err error
+		if due(image) {
+			last = time.Now()
+			err = p.interrogate(s.ctx, c, false, w.done != nil)
+			if image = after(conf.GIInterval); err != nil && image.After(after(retryAfter)) {
+				image = after(retryAfter)
+			}
+		}
+		if due(totals) {
+			_ = p.interrogate(s.ctx, c, true, w.done != nil)
+			totals = after(conf.CIInterval)
+		}
+		for _, done := range w.done {
+			done <- err
+		}
+		next := slices.MinFunc([]time.Time{clock, image, totals}, time.Time.Compare)
+		select {
+		case <-s.ctx.Done():
+		case <-time.After(time.Until(next)):
+		case <-s.news:
+		}
+	}
+}
+
+// stations are the common addresses the tags name; the gateway's own when they
+// name none, and always when everything is wanted.
+func (p *protocol) stations(everything bool) []uint16 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var out []uint16
+	for pt := range p.all() {
+		out = append(out, pt.ref.CA)
+	}
+	if everything || len(out) == 0 {
+		out = append(out, p.conf.CommonAddress)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func (p *protocol) setClock(ctx context.Context, c *iec104.Client) {
+	for _, ca := range p.stations(false) {
+		if err := c.SyncClock(ctx, ca); err != nil {
+			log.Printf("the clock of station %d was not set: %v", ca, err)
+		}
+	}
+}
+
+// interrogate has the stations send all their values, or their counters. The
+// error is that of the last one, if none answered.
+func (p *protocol) interrogate(ctx context.Context, c *iec104.Client, counters, everything bool) (failed error) {
+	what, answered := "the interrogation", false
+	if counters {
+		what = "the counter interrogation"
+	}
+	for _, ca := range p.stations(everything) {
+		complete, err := c.Interrogate(ctx, ca, counters)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		switch {
+		case err != nil:
+			failed = fmt.Errorf("%s of station %d: %w", what, ca, err)
+			log.Print(failed)
+		case !complete:
+			log.Printf("station %d did not say that %s ended", ca, what)
+		}
+		answered = answered || err == nil
+		p.missing(ctx, ca, counters, complete, err)
+	}
+	if answered {
+		return nil
+	}
+	return failed
+}
+
+// missing says why the points that an interrogation should have brought have
+// no value.
+func (p *protocol) missing(ctx context.Context, ca uint16, counters, complete bool, failure error) {
+	var refused iec104.RefusedError
+	no := errors.As(failure, &refused)
+	if !complete && !no {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.session == nil || p.session.ctx != ctx {
+		return
+	}
+	for pt := range p.all() {
+		// An address without a type may be anything: it is judged when
+		// everything was asked.
+		mine := pt.ref.Kind == "it" == counters
+		if pt.ref.Kind == "" {
+			mine = counters == (p.conf.CIInterval > 0)
+		}
+		if pt.seen || pt.ref.CA != ca || !mine {
+			continue
+		}
+		err := fielddriver.ConfigFault("the station answers an interrogation without %d/%d: it has no such object, or does not send it", ca, pt.ref.IOA)
+		switch {
+		case no && refused.Cause == iec104.CotUnkCA:
+			err = fielddriver.ConfigFault("the station has no common address %d", ca)
+		case no:
+			err = fielddriver.Fault{Reason: models.ReasonNoData, Err: fmt.Errorf("%w: the value comes when the station sends it by itself", failure)}
+		}
+		p.r.Report(fielddriver.Reading{Tag: pt.tag.ID, Err: err})
+	}
+}
+
+// take takes what the station sends. While the runtime is changing the
+// configuration it waits: an event must not be lost, nor go to a tag that had
+// another address when it was sent.
+func (p *protocol) take(turn int, a *iec104.ASDU) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for p.turn == turn && p.cfg != p.r.Config() {
+		p.configured.Wait()
+	}
+	if p.turn != turn {
+		return false
+	}
+	now := time.Now()
+	p.monitor.Heard(now)
+	switch {
+	case a.Test: // the station is being tried out: not a state of the plant
+		return true
+	case a.Type == iec104.MEiNa1:
+		log.Print("the station has restarted")
+		p.want(func(w *wants) { w.now, w.clock = true, true })
+		return true
+	}
+	// A change the station recorded, or that a command made. The rest is the
+	// value of now, whatever time it carries.
+	event := a.COT == iec104.CotSpont || a.COT == iec104.CotRetRem || a.COT == iec104.CotRetLoc
+	current := true
+	for i := range a.Objects {
+		o := &a.Objects[i]
+		var source time.Time
+		if !o.TimeInvalid {
+			source = o.Time
+		}
+		p.saw(a, o, source, now, event)
+		for _, pt := range p.points[iec104.ObjectKey(a.CA, o.IOA)] {
+			if !pt.ref.IsCommand() {
+				current = p.r.Report(pt.reading(a.Type, o, source, now, event)) && current
 			}
 		}
 	}
-	go d.saveLink()
+	if !current {
+		p.want(func(w *wants) { w.image = true })
+	}
+	return true
 }
 
-// onUpdate takes one object: every tag at its address gets it, with the
-// station's time when the type carries one.
-func (d *Driver) onUpdate(u *iec104.Update) {
-	ts := u.Received
-	if u.Object.HasTime() {
-		ts = u.Object.Time
+// reading is what an object says of a tag.
+func (pt *point) reading(t iec104.TypeID, o *iec104.InfoObject, source, now time.Time, event bool) fielddriver.Reading {
+	r := fielddriver.Reading{Tag: pt.tag.ID}
+	pt.seen = true
+	if err := pt.ref.Accepts(t, pt.dt); err != nil {
+		pt.wrong, r.Err = true, fielddriver.ConfigFault("%w", err)
+		return r
 	}
-	event := u.COT == iec104.CotSpont || u.Object.HasTime()
-	quality := iec104.QualityOf(u.Type, &u.Object)
-	addr := fmt.Sprintf("%d/%d", u.CA, u.Object.IOA)
-	d.linkMu.Lock()
-	rx := u.Received
-	d.link.LastRx = &rx
-	if u.COT == iec104.CotSpont {
-		d.link.Events++
-		d.link.LastEvent = &rx
-		if u.Object.HasTime() {
-			src := u.Object.Time
-			lag := rx.Sub(src).Milliseconds()
-			d.link.LastSource, d.link.LagMs = &src, &lag
-		}
+	pt.wrong = false
+	if event {
+		r.Event = true
+		r.At, r.SourceUs = pt.stamps.Of(source, now)
 	}
-	key := addr + ":" + iec104.KindOf(u.Type)
-	if _, ok := d.seen[key]; ok || len(d.seen) < maxSeen {
-		p := telecontrol.Point{Address: addr, Kind: iec104.KindOf(u.Type), TypeName: u.Type.String(),
-			DataType: iec104.DataTypeFor(u.Type), Value: u.Object.Value, Quality: quality,
-			Flags: iec104.QualityFlags(u.Type, &u.Object), Cause: u.COT.String(), SeenAt: rx}
-		if u.Object.HasTime() {
-			src := u.Object.Time
-			p.SourceTime = &src
-		}
-		d.seen[key] = p
+	if r.Quality, r.Reason, r.Message = iec104.Judge(t, o); r.Quality != models.QualityBad {
+		r.Value, r.Err = iec104.TagValue(t, o, pt.dt)
 	}
-	d.linkMu.Unlock()
-
-	d.configMu.RLock()
-	pts := d.points[iec104.ObjectKey(u.CA, u.Object.IOA)]
-	d.configMu.RUnlock()
-	for _, p := range pts {
-		if !p.ref.Accepts(u.Type) {
-			continue
-		}
-		d.report(p.tag, iec104.TagValue(u.Type, &u.Object, p.tag.DataType), quality, ts, event, u.Object.HasTime())
-	}
+	return r
 }
 
-// report publishes a tag's value: an event always (it happened, at its
-// time), a value read by interrogation when it changed (or its quality
-// did). The tag's alarms run on it. sourced: ts is the station's own time
-// stamp, which travels as the payload's sts (the sequence of events).
-func (d *Driver) report(tag *models.Tag, value interface{}, quality int, ts time.Time, event, sourced bool) {
-	d.prevMu.Lock()
-	prev, seen := d.previous[tag.ID]
-	if value == nil {
-		value = prev.value
+// saw keeps an object for the pages of the gateway.
+func (p *protocol) saw(a *iec104.ASDU, o *iec104.InfoObject, source, now time.Time, event bool) {
+	kind := iec104.KindOf(a.Type)
+	quality, _, _ := iec104.Judge(a.Type, o)
+	pt := telecontrol.Point{Address: fmt.Sprintf("%d/%d", a.CA, o.IOA), Kind: kind, TypeName: a.Type.String(), DataType: iec104.DataTypeFor(kind),
+		Value: o.Value, Quality: quality, Flags: iec104.Flags(a.Type, o), Cause: a.COT.String(), SeenAt: now}
+	if !source.IsZero() {
+		pt.SourceTime = &source
 	}
-	publish := event || !seen || prev.quality != quality
-	if !publish {
-		if d.settingsManager != nil {
-			publish = d.settingsManager.ShouldPublish(tag.ID, value, prev.value, quality, prev.quality)
-		} else {
-			publish = prev.value != value
-		}
-	}
-	if publish {
-		d.previous[tag.ID] = sample{value: value, quality: quality}
-	}
-	d.prevMu.Unlock()
-	if value == nil {
-		return
-	}
-	if d.alarmManager != nil {
-		opcQuality := 192
-		switch quality {
-		case iec104.QualityBad:
-			opcQuality = 0
-		case iec104.QualityUncertain:
-			opcQuality = 64
-		}
-		d.alarmManager.EvaluateTag(tag.ID, tag.Alias, scaling.Apply(value, scaling.FromTag(tag)), opcQuality)
-	}
-	if publish {
-		sc := scaling.FromTag(tag)
-		var sourceUs int64
-		if sourced {
-			sourceUs = ts.UnixMicro()
-		}
-		if err := d.pub.PublishSource(tag.ID, scaling.Apply(value, sc), quality, ts.UnixMilli(), sc.Enabled, sourceUs); err != nil {
-			log.Printf("%s publish %s: %v", logPrefix, tag.Alias, err)
-		}
-	}
+	p.monitor.Saw(&pt, event)
 }
 
-// saveLink writes the link's state, with the spool's backlog.
-func (d *Driver) saveLink() {
-	d.linkMu.Lock()
-	l := d.link
-	d.linkMu.Unlock()
-	// The values may travel on the Sparkplug edge node's own connection.
-	l.SpoolBytes = d.mqtt.SpoolPending() + d.pub.SpoolPending()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := telecontrol.SaveLink(ctx, d.database, &l); err != nil {
-		log.Printf("%s link status: %v", logPrefix, err)
+// Write sends a command and says what the station answered. The new state of a
+// point it also sends comes from the station, like any other change.
+func (p *protocol) Write(ctx context.Context, w *fielddriver.Write) (fielddriver.Written, error) {
+	var none fielddriver.Written
+	switch {
+	case !p.conf.WritesEnabled: // Configure never runs during a Write
+		return none, errors.New("commands are off for this gateway (writes_enabled)")
+	case w.Release:
+		return none, errors.New("IEC 60870-5-104 has no priorities to give back: write the value wanted")
 	}
-}
-
-// publishMode is the platform's publish mode (System → MQTT).
-func (d *Driver) publishMode() models.PublishMode {
-	if d.settingsManager == nil {
-		return models.PublishModeDual
+	var pt *point
+	p.mu.Lock()
+	for q := range p.all() {
+		if q.tag.ID == w.Tag.ID {
+			pt = q
+		}
 	}
-	return d.settingsManager.Get().PublishMode
-}
-
-// AlarmEventPayload is the sys/alarms message core-api turns into
-// notifications; the same shape every driver sends.
-type AlarmEventPayload struct {
-	EventID        int     `json:"event_id"`
-	TagID          int     `json:"tag_id"`
-	DefinitionID   int     `json:"definition_id"`
-	Status         string  `json:"status"`
-	AlarmType      string  `json:"alarm_type"`
-	Severity       string  `json:"severity"`
-	Message        string  `json:"message"`
-	ValueAtTrigger float64 `json:"value_at_trigger"`
-	Threshold      float64 `json:"threshold"`
-	TagAlias       string  `json:"tag_alias"`
-	Timestamp      int64   `json:"timestamp"`
-}
-
-//nolint:gocritic // hugeParam: the signature is alarms.Manager's OnAlarmEvent
-func (d *Driver) publishAlarmEvent(eventID, tagID int, alias string, def models.AlarmDefinition, val float64, status string) {
-	cfg := d.cfg()
-	if cfg == nil {
-		return
+	c := p.client
+	p.mu.Unlock()
+	if pt == nil || c == nil {
+		return none, iec104.ErrNotConnected
 	}
-	var threshold float64
-	if def.Threshold != nil {
-		threshold = *def.Threshold
+	command, ioa, err := pt.ref.Command(pt.dt)
+	var value float64
+	if err == nil {
+		value, err = iec104.CommandValue(command, w.Value)
 	}
-	topic := fmt.Sprintf("sys/alarms/%d/%s/%s/%s/%s", cfg.OrgID, cfg.Site, cfg.Area, naming.Slug(cfg.Gateway.Name), naming.Slug(alias))
-	payload, err := json.Marshal(AlarmEventPayload{EventID: eventID, TagID: tagID, DefinitionID: def.ID,
-		Status: status, AlarmType: def.AlarmType, Severity: def.Severity, Message: def.Message,
-		ValueAtTrigger: val, Threshold: threshold, TagAlias: alias, Timestamp: time.Now().UnixMilli()})
+	message := ""
+	if err == nil {
+		message, err = c.Send(ctx, command, pt.ref.CA, ioa, value)
+	}
+	p.monitor.Command("iec104", w.Tag, w.Value, message, err)
 	if err != nil {
-		return
+		return none, fmt.Errorf("%s to %d/%d: %w", command, pt.ref.CA, ioa, err)
 	}
-	if err := d.mqtt.PublishWithQoS(topic, string(payload), 1, false); err != nil {
-		log.Printf("%s alarm %s: %v", logPrefix, alias, err)
+	if !pt.ref.IsCommand() {
+		return fielddriver.Written{Message: message, Later: true}, nil
 	}
+	p.mu.Lock()
+	pt.sent = w.Value
+	p.mu.Unlock()
+	return fielddriver.Written{Message: message, Read: w.Value}, nil
 }
 
-func getEnv(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
-}
-
-func getEnvInt(key string, def int) int {
-	if v, err := strconv.Atoi(os.Getenv(key)); err == nil {
-		return v
-	}
-	return def
+// discover has the station send everything, for the import of its points.
+func (p *protocol) discover() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.monitor.Discover(func(ctx context.Context) error {
+		done := make(chan error, 1)
+		p.mu.Lock()
+		s := p.session
+		p.want(func(w *wants) { w.now, w.done = true, append(w.done, done) })
+		p.mu.Unlock()
+		if s == nil {
+			return iec104.ErrNotConnected
+		}
+		select {
+		case err := <-done:
+			return err
+		case <-s.ctx.Done():
+			return iec104.ErrNotConnected
+		case <-ctx.Done():
+			return errors.New("the station did not finish sending its points")
+		}
+	})
 }

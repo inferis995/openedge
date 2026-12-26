@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/ralph/industrial-edge-middleware/internal/calc"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 	"log"
 	"sort"
 	"strings"
@@ -95,10 +98,6 @@ func (st *Store) clearAlarm(ctx context.Context, p *Point, id int, why string, a
 	}
 }
 
-// calcDriverType is the driver of the gateway of calculated tags: no
-// driver polls it, so a tag there is an anchor for alarms.
-const calcDriverType = "CALCULATED"
-
 // alarmTag is the tag the alarms of a system's points without a tag are
 // filed under: a tag of the calculated gateway of the system's site, made
 // the first time.
@@ -118,27 +117,20 @@ func (st *Store) alarmTag(ctx context.Context, sys *System) (int, error) {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('calc-gateway'), $1)`, area); err != nil {
-		return 0, err
-	}
-	var gw int
-	err = tx.QueryRowContext(ctx, `SELECT id FROM gateways WHERE area_id = $1 AND driver_type = $2 ORDER BY id LIMIT 1`, area, calcDriverType).Scan(&gw)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = tx.QueryRowContext(ctx, `INSERT INTO gateways (area_id, name, driver_type, connection_config, scan_rate_ms, enabled)
-			VALUES ($1, 'calculated', $2, '{}', 1000, true) RETURNING id`, area, calcDriverType).Scan(&gw)
-	}
+	gw, err := calc.Gateway(ctx, tx, area)
 	if err != nil {
 		return 0, err
 	}
 	alias := sys.Name
-	if len(alias) > 80 {
-		alias = alias[:80]
+	if name := []rune(alias); len(name) > 80 {
+		alias = string(name[:80])
 	}
-	var id int
-	if err = tx.QueryRowContext(ctx, `INSERT INTO tags (gateway_id, code, alias, data_type, historize) VALUES ($1, $2, $3, 'BOOL', false) RETURNING id`,
-		gw, fmt.Sprintf("special-systems/%d", sys.ID), fmt.Sprintf("%s %s #%d", kindIt[sys.Kind], alias, sys.ID)).Scan(&id); err != nil {
+	tag := models.NewTag(gw, fmt.Sprintf("special-systems/%d", sys.ID), fmt.Sprintf("%s %s #%d", kindIt[sys.Kind], alias, sys.ID), "BOOL")
+	tag.Historize = false
+	if err = tagstore.Insert(ctx, tx, &tag); err != nil {
 		return 0, err
 	}
+	id := tag.ID
 	if _, err = tx.ExecContext(ctx, `UPDATE special_systems SET alarm_tag_id = $2 WHERE id = $1`, sys.ID, id); err != nil {
 		return 0, err
 	}

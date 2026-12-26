@@ -769,9 +769,10 @@ var extraColumn = map[string]string{
 	ProductionOrder: "item", Lot: "item", Machine: "''", Article: "name",
 }
 
-// Lookup lists the records of a linkable entity: by ids (labels of values
-// shown) or matching a text (the picker), at most 50.
-func (s *Service) LinkLookup(ctx context.Context, org int, entity, q string, ids []int64) ([]LinkItem, error) {
+// LinkLookup lists the records of a linkable entity: by ids (labels of values
+// shown) or matching a text (the picker), at most 50. within is a condition on
+// the entity's table that keeps some of them only; "TRUE" keeps all.
+func (s *Service) LinkLookup(ctx context.Context, org int, entity, q string, ids []int64, within string) ([]LinkItem, error) {
 	e := Lookup(entity)
 	if e == nil || !e.Linkable {
 		return nil, defErr("entity: %q cannot be linked", entity)
@@ -783,18 +784,18 @@ func (s *Service) LinkLookup(ctx context.Context, org int, entity, q string, ids
 	if extra == "" {
 		extra = "''"
 	}
-	cols := `id, ` + e.LabelColumn + `::text, COALESCE(` + extra + `::text, '')`
+	// Table and columns are the entity's (entity.go), within the caller's code's.
+	list := "SELECT id, " + e.LabelColumn + "::text, COALESCE(" + extra + "::text, '') FROM " + e.Table + " WHERE org_id = $1 AND " + within // #nosec G202 -- see above
 	var rows *sql.Rows
 	var err error
 	if len(ids) > 0 {
 		if len(ids) > 500 {
 			ids = ids[:500]
 		}
-		rows, err = s.DB.QueryContext(ctx, `SELECT `+cols+` FROM `+e.Table+` WHERE org_id = $1 AND id = ANY($2) ORDER BY 2`, org, pq.Array(ids))
+		rows, err = s.DB.QueryContext(ctx, list+" AND id = ANY($2) ORDER BY 2", org, pq.Array(ids))
 	} else {
-		rows, err = s.DB.QueryContext(ctx, `SELECT `+cols+` FROM `+e.Table+` WHERE org_id = $1
-			AND ($2 = '' OR `+e.LabelColumn+`::text ILIKE '%' || $2 || '%' OR `+extra+`::text ILIKE '%' || $2 || '%')
-			ORDER BY 2 LIMIT 50`, org, strings.TrimSpace(q))
+		match := " AND ($2 = '' OR " + e.LabelColumn + "::text ILIKE '%' || $2 || '%' OR " + extra + "::text ILIKE '%' || $2 || '%')"
+		rows, err = s.DB.QueryContext(ctx, list+match+" ORDER BY 2 LIMIT 50", org, strings.TrimSpace(q))
 	}
 	if err != nil {
 		return nil, err

@@ -155,7 +155,7 @@
       "clear_tag": "Togli il tag da {{label}}",
       "problem": {
         "code": "Manca il codice.",
-        "number": "Un numero non è valido.",
+        "number": "Un numero non è valido: usa la virgola per i decimali e non separare le migliaia.",
         "days": "Scegli almeno un giorno.",
         "service": "Scegli il servizio in ogni riga.",
         "service_tag": "Ogni servizio ha bisogno di almeno un tag."
@@ -181,7 +181,7 @@
       "in_use": "{{code}} è ancora offerto da {{resources}}: toglilo prima da lì.",
       "problem": {
         "code": "Manca il codice.",
-        "number": "Un numero non è valido."
+        "number": "Un numero non è valido: usa la virgola per i decimali e non separare le migliaia."
       }
     },
     "set": {

@@ -26,16 +26,18 @@
 // values (taken at arrival time). ts is epoch milliseconds, epoch seconds
 // (anything below 1e11), a Date or an ISO-8601 string; without it the sample
 // is stamped with the arrival time. Values may be nested; a tag picks its
-// value with a dotted path ("in7.valore", "stato.batteria_bassa").
+// value with a Path ("in7.valore", "stato.batteria_bassa").
 package decoder
 
 import (
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -52,13 +54,11 @@ const (
 	maxLogLines    = 50
 )
 
-// A sample stamped more than this far in the future is a device clock gone
-// wrong, not a reading: it would sit at the top of every trend for days.
-const maxFutureSkew = 24 * time.Hour
-
 // Sample is one set of values the device took at one moment.
 type Sample struct {
-	Time   time.Time
+	Time time.Time
+	// Timed is false when the device gave no time: Time is that of the arrival.
+	Timed  bool
 	Values map[string]interface{}
 }
 
@@ -69,7 +69,7 @@ type Decoder struct {
 	Timeout time.Duration
 }
 
-// Compile parses a decoder script and checks that it defines decode().
+// Compile parses a decoder script. It does not run any of it: see Check.
 func Compile(src string) (*Decoder, error) {
 	if strings.TrimSpace(src) == "" {
 		return nil, errors.New("the decoder script is empty")
@@ -81,15 +81,26 @@ func Compile(src string) (*Decoder, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the decoder script does not compile: %w", err)
 	}
-	d := &Decoder{prog: prog, Timeout: DefaultTimeout}
-	rt, err := d.runtime(nil)
+	return &Decoder{prog: prog, Timeout: DefaultTimeout}, nil
+}
+
+// Check loads the script, which runs what is outside its functions, and says
+// whether it defines decode().
+func (d *Decoder) Check() error {
+	_, _, err := d.load(nil)
+	return err
+}
+
+func (d *Decoder) load(logs *[]string) (*goja.Runtime, goja.Callable, error) {
+	rt, err := d.runtime(logs)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if _, ok := goja.AssertFunction(rt.Get("decode")); !ok {
-		return nil, errors.New("the decoder script must define a function decode(msg)")
+	decode, ok := goja.AssertFunction(rt.Get("decode"))
+	if !ok {
+		return nil, nil, errors.New("the decoder script must define a function decode(msg)")
 	}
-	return d, nil
+	return rt, decode, nil
 }
 
 // Result is what a run produced, logs included (for the test page).
@@ -98,19 +109,17 @@ type Result struct {
 	Logs    []string
 }
 
-// Decode runs the script on one message. now stamps samples without a time
-// and bounds the ones in the future.
+// Decode runs the script on one message. now stamps the samples without a time.
+// Whether a device's time can be believed is the driver runtime's to judge.
 func (d *Decoder) Decode(payload []byte, topic string, now time.Time) (Result, error) {
 	var res Result
 	if len(payload) > MaxPayload {
 		return res, fmt.Errorf("payload of %d bytes is larger than the %d-byte limit", len(payload), MaxPayload)
 	}
-	rt, err := d.runtime(&res.Logs)
+	rt, decode, err := d.load(&res.Logs)
 	if err != nil {
 		return res, err
 	}
-	decode, _ := goja.AssertFunction(rt.Get("decode"))
-
 	msg := rt.NewObject()
 	_ = msg.Set("text", string(payload))
 	_ = msg.Set("topic", topic)
@@ -126,8 +135,29 @@ func (d *Decoder) Decode(payload []byte, topic string, now time.Time) (Result, e
 	if err != nil {
 		return res, scriptError(err)
 	}
-	res.Samples, err = normalize(rt, out, now)
+	// Reading what it gave runs the script again, if an object of it has a
+	// getter.
+	if ex := attempt(rt, func() { res.Samples, err = normalize(out, now) }); ex != nil {
+		return res, scriptError(ex)
+	}
 	return res, err
+}
+
+// attempt runs f, and gives back what the script throws in it.
+func attempt(rt *goja.Runtime, f func()) (err error) {
+	defer func() {
+		switch x := recover().(type) {
+		case nil:
+		case *goja.InterruptedError:
+			err = x
+		default:
+			panic(x)
+		}
+	}()
+	if ex := rt.Try(f); ex != nil {
+		return ex
+	}
+	return nil
 }
 
 func (d *Decoder) timeout() time.Duration {
@@ -209,7 +239,7 @@ func scriptError(err error) error {
 }
 
 // normalize turns what decode() returned into samples, sorted by time.
-func normalize(rt *goja.Runtime, v goja.Value, now time.Time) ([]Sample, error) {
+func normalize(v goja.Value, now time.Time) ([]Sample, error) {
 	if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
 		return nil, nil // nothing in this message for us (e.g. an announce frame)
 	}
@@ -249,14 +279,11 @@ func normalize(rt *goja.Runtime, v goja.Value, now time.Time) ([]Sample, error) 
 			}
 		}
 		if ts, ok := m["ts"]; ok && ts != nil {
-			t, err := toTime(ts)
+			t, err := ParseTime(ts)
 			if err != nil {
-				return nil, fmt.Errorf("sample %d: %w", i, err)
+				return nil, fmt.Errorf("sample %d: ts: %w", i, err)
 			}
-			if t.After(now.Add(maxFutureSkew)) {
-				return nil, fmt.Errorf("sample %d is stamped %s, more than a day in the future: check the device clock", i, t.UTC().Format(time.RFC3339))
-			}
-			s.Time = t
+			s.Time, s.Timed = t, true
 		}
 		out = append(out, s)
 	}
@@ -266,7 +293,14 @@ func normalize(rt *goja.Runtime, v goja.Value, now time.Time) ([]Sample, error) 
 	return out, nil
 }
 
-func toTime(v interface{}) (time.Time, error) {
+// clocks are the ways ISO 8601 has to write the time of the day, with and
+// without the seconds and the zone. Go takes fractions of a second by itself.
+var clocks = []string{"15:04:05Z07:00", "15:04:05Z0700", "15:04:05Z07", "15:04:05", "15:04Z07:00", "15:04Z0700", "15:04Z07", "15:04"}
+
+// ParseTime reads a time as devices write it: ISO 8601 (UTC when it names no
+// zone), or the seconds, milliseconds, microseconds or nanoseconds since 1970,
+// as a number or as text. Zero is 1970: a clock nobody has set.
+func ParseTime(v interface{}) (time.Time, error) {
 	switch t := v.(type) {
 	case time.Time:
 		return t, nil
@@ -274,57 +308,37 @@ func toTime(v interface{}) (time.Time, error) {
 		return fromEpoch(float64(t))
 	case float64:
 		return fromEpoch(t)
+	case json.Number:
+		return ParseTime(string(t))
 	case string:
-		for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02 15:04:05"} {
-			if p, err := time.Parse(layout, t); err == nil {
+		if f, err := strconv.ParseFloat(t, 64); err == nil {
+			return fromEpoch(f)
+		}
+		// "2026-03-30 13:07:00 +0200" is the same as "2026-03-30T13:07:00+0200".
+		iso := strings.ReplaceAll(strings.Replace(strings.TrimSpace(t), " ", "T", 1), " ", "")
+		for _, layout := range clocks {
+			if p, err := time.Parse("2006-01-02T"+layout, iso); err == nil {
 				return p, nil
 			}
 		}
-		return time.Time{}, fmt.Errorf("ts %q is not an ISO-8601 time", t)
+		return time.Time{}, fmt.Errorf("%q is not a time, as 2026-03-30T13:07:00Z or the seconds or milliseconds since 1970", t)
 	}
-	return time.Time{}, fmt.Errorf("ts of type %T is not a time", v)
+	return time.Time{}, fmt.Errorf("a %T is not a time", v)
 }
 
-// fromEpoch reads seconds or milliseconds: no device time in seconds is above
-// 1e11 (the year 5138), and none in milliseconds is below it (1973).
+// fromEpoch tells the unit by the size: the milliseconds of 1973 are the
+// seconds of the year 5138, and so on up.
 func fromEpoch(f float64) (time.Time, error) {
-	if math.IsNaN(f) || math.IsInf(f, 0) || f <= 0 {
-		return time.Time{}, fmt.Errorf("ts %v is not a valid time", f)
+	unit := 1e6
+	switch {
+	case math.IsNaN(f) || f < 0 || f >= 1e19:
+		return time.Time{}, fmt.Errorf("%v is not a time", f)
+	case f >= 1e17:
+		unit = 1e-3
+	case f >= 1e14:
+		unit = 1
+	case f >= 1e11:
+		unit = 1e3
 	}
-	if f < 1e11 {
-		f *= 1000
-	}
-	return time.UnixMilli(int64(f)), nil
-}
-
-// Lookup reads a dotted path ("in7.valore", "allarmi.0") from a sample's
-// values. ok is false when the path is not there.
-func Lookup(values map[string]interface{}, path string) (interface{}, bool) {
-	path = strings.TrimPrefix(strings.TrimSpace(path), "$.")
-	if path == "" {
-		return nil, false
-	}
-	if v, ok := values[path]; ok {
-		return v, true // a key that itself contains dots
-	}
-	var cur interface{} = values
-	for _, seg := range strings.Split(path, ".") {
-		switch node := cur.(type) {
-		case map[string]interface{}:
-			next, ok := node[seg]
-			if !ok {
-				return nil, false
-			}
-			cur = next
-		case []interface{}:
-			var idx int
-			if _, err := fmt.Sscanf(seg, "%d", &idx); err != nil || idx < 0 || idx >= len(node) {
-				return nil, false
-			}
-			cur = node[idx]
-		default:
-			return nil, false
-		}
-	}
-	return cur, true
+	return time.UnixMicro(int64(f * unit)), nil
 }

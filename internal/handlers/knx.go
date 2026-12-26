@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -13,6 +14,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/knx"
+	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
 
 // KNXHandler serves a KNX gateway's group addresses:
@@ -65,7 +69,7 @@ type KNXImportResult struct {
 }
 
 type knxWanted struct {
-	code, alias, dataType, unit string
+	address, code, alias, dataType, unit string // the address is the one read
 }
 
 // Import makes tags of group addresses.
@@ -105,7 +109,7 @@ func (h *KNXHandler) Import(c *gin.Context) {
 				continue
 			}
 			res.Addresses = append(res.Addresses, *e)
-			wanted = append(wanted, knxWanted{code: e.GA + ":" + e.DPT, alias: e.Name, dataType: e.DataType, unit: e.Unit})
+			wanted = append(wanted, knxWanted{address: e.GA, code: e.GA + ":" + e.DPT, alias: e.Name, dataType: e.DataType, unit: e.Unit})
 		}
 	case len(req.Points) > 0:
 		for i, p := range req.Points {
@@ -130,21 +134,15 @@ func (h *KNXHandler) Import(c *gin.Context) {
 		c.JSON(http.StatusOK, res)
 		return
 	}
-	historize := true
-	if req.Historize != nil {
-		historize = *req.Historize
-	}
-	created, skipped, err := h.createTags(ctx, gw, wanted, historize)
-	res.Created, res.Skipped = created, skipped
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error(), "created": created})
+	if err := h.createTags(c, gw, wanted, req.Historize == nil || *req.Historize, &res); err != nil {
+		tagError(c, err)
 		return
 	}
 	res.Addresses = nil // the caller has them
-	// The driver reads its tags when told to: without this the new ones
-	// stay unread until it restarts.
-	if created > 0 && h.mqtt != nil {
-		_ = h.mqtt.Publish(fmt.Sprintf("sys/command/reload/%d", gw), "reload")
+	if res.Created > 0 && h.mqtt != nil {
+		if err := h.mqtt.Publish(fmt.Sprintf("sys/command/reload/%d", gw), "reload"); err != nil {
+			log.Printf("[KNX] tags saved, but gateway %d was not told to reload: %v", gw, err)
+		}
 	}
 	c.JSON(http.StatusOK, res)
 }
@@ -166,7 +164,7 @@ func wantedFromPoint(p *KNXImportPoint) (knxWanted, error) {
 	if alias == "" {
 		alias = ref.Status.String()
 	}
-	return knxWanted{code: ref.String(), alias: alias, dataType: ref.DPT.DataType(), unit: unit}, nil
+	return knxWanted{address: ref.Status.String(), code: ref.String(), alias: alias, dataType: ref.DPT.DataType(), unit: unit}, nil
 }
 
 // existingByAddress maps the gateway's tags by their status address.
@@ -179,8 +177,8 @@ func (h *KNXHandler) existingByAddress(ctx context.Context, gw int) (map[string]
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var code, alias string
-		if rows.Scan(&code, &alias) != nil {
-			continue
+		if err := rows.Scan(&code, &alias); err != nil {
+			return nil, err
 		}
 		if ref, err := knx.ParsePointRef(code); err == nil {
 			out[ref.Status.String()] = alias
@@ -189,43 +187,50 @@ func (h *KNXHandler) existingByAddress(ctx context.Context, gw int) (map[string]
 	return out, rows.Err()
 }
 
-// createTags inserts a tag per address that has none yet; an alias already
-// used on the gateway gets the address appended.
-func (h *KNXHandler) createTags(ctx context.Context, gw int, wanted []knxWanted, historize bool) (created, skipped int, err error) {
+// createTags makes a tag of each address that has none yet, and says in res
+// what became of them. An address that cannot be a tag does not stop the
+// others.
+func (h *KNXHandler) createTags(c *gin.Context, gw int, wanted []knxWanted, historize bool, res *KNXImportResult) error {
+	ctx := c.Request.Context()
 	existing, err := h.existingByAddress(ctx, gw)
-	if err != nil { // not knowing what is there, the import would add it twice
-		return 0, 0, err
+	if err != nil {
+		return err
 	}
-	aliases := map[string]bool{}
-	for _, a := range existing {
-		aliases[strings.ToLower(a)] = true
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
 	}
-	var order float64
-	_ = h.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(sort_order), 0) FROM tags WHERE gateway_id = $1`, gw).Scan(&order)
+	defer func() { _ = tx.Rollback() }()
+	user, _ := middleware.GetUsername(c)
+	if err = tagstore.As(ctx, tx, user, changeSource(c)); err != nil {
+		return err
+	}
 	for _, w := range wanted {
-		ref, _ := knx.ParsePointRef(w.code)
-		ga := ref.Status.String()
-		if _, ok := existing[ga]; ok {
-			skipped++
+		if _, ok := existing[w.address]; ok {
+			res.Skipped++
 			continue
 		}
-		alias := w.alias
-		if aliases[strings.ToLower(alias)] {
-			alias = alias + " " + ga
+		t := models.NewTag(gw, w.code, truncateAlias(w.alias), w.dataType)
+		t.Historize, t.EuUnit = historize, w.unit
+		var invalid tagstore.InvalidError
+		if err = tagstore.Insert(ctx, tx, &t); errors.As(err, &invalid) {
+			// In an ETS project the name of an address is often that of another:
+			// it is the group they are in that tells them apart.
+			name := []rune(w.alias)
+			t.Alias = strings.TrimSpace(string(name[:min(len(name), 90)])) + " " + w.address
+			err = tagstore.Insert(ctx, tx, &t)
 		}
-		order++
-		if _, err = h.db.ExecContext(ctx, `
-			INSERT INTO tags (gateway_id, code, alias, data_type, historize, sort_order, eu_unit)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			gw, w.code, truncateAlias(alias), w.dataType, historize, order, w.unit); err != nil {
-			log.Printf("[KNX] import %s: %v", w.code, err)
-			return created, skipped, fmt.Errorf("failed to create tag %s", w.code)
+		if errors.As(err, &invalid) {
+			res.Errors = append(res.Errors, fmt.Sprintf("%s: %v", w.code, invalid))
+			continue
 		}
-		existing[ga] = alias
-		aliases[strings.ToLower(alias)] = true
-		created++
+		if err != nil {
+			return err
+		}
+		existing[w.address] = t.Alias
+		res.Created++
 	}
-	return created, skipped, nil
+	return tx.Commit()
 }
 
 // KNXSeen is a group address the bus monitor saw.

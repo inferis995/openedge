@@ -24,6 +24,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/retention"
 	_ "github.com/ralph/industrial-edge-middleware/internal/compliance/validation" // the validation pack as a signable record
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
@@ -339,12 +340,8 @@ func haccpCurrent(rc *redis.Client) func(int) (float64, time.Time, bool) {
 		if rc == nil {
 			return 0, time.Time{}, false
 		}
-		raw, err := rc.Get(fmt.Sprintf("realtime:%d", id))
-		if err != nil || raw == "" {
-			return 0, time.Time{}, false
-		}
-		var p models.TagPayload
-		if json.Unmarshal([]byte(raw), &p) != nil || p.Quality != 0 {
+		p, ok := livevalue.One(rc, id)
+		if !ok || p.Quality != 0 {
 			return 0, time.Time{}, false
 		}
 		switch v := p.Value.(type) {

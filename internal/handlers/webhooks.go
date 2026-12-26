@@ -18,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
 	"github.com/ralph/industrial-edge-middleware/internal/bg"
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 )
 
@@ -78,12 +79,17 @@ func (h *WebhooksHandler) Create(c *gin.Context) {
 		return
 	}
 
+	sealed, err := crypto.Seal(secret)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to store the secret"})
+		return
+	}
 	var wh Webhook
 	err = h.db.QueryRowContext(c.Request.Context(), `
 		INSERT INTO webhooks (org_id, url, secret, events)
 		VALUES ($1, $2, $3, $4)
 		RETURNING id, org_id, url, events, enabled, created_at`,
-		orgID, req.URL, secret, pq.Array(req.Events),
+		orgID, req.URL, sealed, pq.Array(req.Events),
 	).Scan(&wh.ID, &wh.OrgID, &wh.URL, pq.Array(&wh.Events), &wh.Enabled, &wh.CreatedAt)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create webhook"})
@@ -230,7 +236,15 @@ func DeliverWebhookTo(db *sql.DB, orgID, webhookID int, event string, payload in
 	return true
 }
 
-func deliverWithRetry(db *sql.DB, webhookID int, url, secret string, body []byte) {
+func deliverWithRetry(db *sql.DB, webhookID int, url, stored string, body []byte) {
+	secret, err := crypto.Open(stored)
+	if err != nil {
+		// Signed with anything else, the receiver would refuse it.
+		slog.Error("webhook not called: its secret cannot be read. Make it again", "webhook", webhookID, "err", err)
+		_, _ = db.ExecContext(context.Background(), `UPDATE webhooks SET last_triggered_at = NOW(), last_status_code = NULL,
+			last_error = 'its secret cannot be read (ENCRYPTION_KEY changed): make the webhook again' WHERE id = $1`, webhookID)
+		return
+	}
 	sig := computeSignature(secret, body)
 	// Every delivery (and every redirect) dials under the outbound policy:
 	// a name that resolves to a refused address now is refused now.

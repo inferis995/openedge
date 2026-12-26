@@ -1,3 +1,5 @@
+import axios from 'axios';
+import type { TagFields } from '@/types';
 import api from './client';
 
 // Bulk engineering (module engineering, docs/modules/ENGINEERING.md): point
@@ -12,6 +14,9 @@ export interface Problem {
     field?: string;
     code: string;
     value?: string;
+    /** The limits the value broke. */
+    min?: number;
+    max?: number;
 }
 
 export interface MachinePlan {
@@ -70,13 +75,39 @@ export interface Plan {
     skipped?: number;
 }
 
+export interface TemplateAlarm {
+    type: 'bool_true' | 'bool_false' | 'high' | 'low' | 'high_high' | 'low_low';
+    threshold?: number;
+    severity?: 'info' | 'warning' | 'critical';
+    delay_s?: number;
+    deadband?: number;
+    message?: string;
+}
+
+/** A point of a template: a tag to be, whose name, address and JSON path are patterns. */
 export interface TemplatePoint {
     role: string;
     name: string;
     address: string;
+    json_path?: string;
     data_type: string;
     unit?: string;
+    decimals?: number;
+    scaling?: { raw_min: number; raw_max: number; eu_min: number; eu_max: number; clamp?: boolean };
+    /** Yes, unless it says no. */
+    historize?: boolean;
+    deadband?: number;
+    historize_mode?: TagFields['historize_mode'];
+    historize_min_interval_ms?: number;
+    historize_max_interval_s?: number;
+    trend_line?: TagFields['trend_line'];
     writable?: boolean;
+    states?: Record<string, string>;
+    alarms?: TemplateAlarm[];
+    /** The tag's other fields, by their API name. */
+    properties?: Partial<TagFields>;
+    haystack?: string[];
+    /** Left out of the instances that give no value to its variables. */
     optional?: boolean;
 }
 
@@ -88,7 +119,9 @@ export interface Template {
     equipment: string;
     protocol?: string;
     machine_name?: string;
+    line?: string;
     points: TemplatePoint[];
+    haystack?: string[];
 }
 
 export interface InstantiateRequest {
@@ -187,6 +220,11 @@ export function allProblems(p: Plan): Problem[] {
     for (const m of p.machines) out.push(...(m.problems ?? []));
     for (const pt of p.points) out.push(...(pt.problems ?? []));
     return out;
+}
+
+/** What a refused template has wrong, when the server says it. */
+export function refusedFor(e: unknown): Problem[] {
+    return axios.isAxiosError<{ problems?: Problem[] }>(e) ? e.response?.data?.problems ?? [] : [];
 }
 
 const post = async <T>(path: string, body: unknown): Promise<T> => (await api.post(path, body)).data;

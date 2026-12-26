@@ -42,6 +42,56 @@ Authorization: Bearer <token>
 X-Organization-ID: <org_id>    # da omettere per l'amministratore globale (vede tutto)
 ```
 
+Un account limitato ad alcuni siti o aree
+([che cosa vede](../getting-started/ROLES_AND_ONBOARDING.md#account-limitati-ad-alcuni-siti-o-aree))
+riceve risposte già ridotte alla sua parte. Ciò che non gli appartiene non
+esiste (`404`); ciò che riguarda tutta l'organizzazione, o tocca anche altre
+aree, è rifiutato:
+
+```json
+{"code": "plant_scope", "whole_organization": true, "error": "Forbidden: ..."}
+```
+
+```bash
+# Limitare un utente (amministratore). Le due liste sostituiscono quelle di prima;
+# vuote tolgono il limite. full_name e org_id vanno sempre ripetuti.
+PUT /api/users/:id
+{"full_name": "Mario Rossi", "org_id": 2, "site_ids": [1], "area_ids": [3]}
+```
+
+## Chiavi API
+
+Le macchine (un calendario, una centrale antincendio, una scatola edge) chiamano
+OpenEdge con l'intestazione `X-API-Key` invece che con il login di una persona.
+Una chiave è di un'organizzazione, apre solo ciò per cui è fatta e può avere una
+scadenza:
+
+| Permesso | Che cosa apre |
+|---|---|
+| `occupancy` | l'invio delle prenotazioni ([OCCUPANCY.md](../modules/OCCUPANCY.md)) |
+| `resources` | l'invio delle prenotazioni delle risorse ([RESOURCES.md](../modules/RESOURCES.md)) |
+| `special-systems` | l'invio degli eventi di una centrale ([SPECIAL_SYSTEMS.md](../modules/SPECIAL_SYSTEMS.md)) |
+| `edge` | ciò che serve a una scatola edge: la configurazione dei gateway, password comprese, lo stato e gli aggiornamenti. Il pacchetto di installazione ne crea già una, senza scadenza |
+
+```bash
+# Elenco, senza il testo delle chiavi (amministratore dell'organizzazione)
+GET /api/organizations/:id/api-keys
+
+# Nuova chiave: il testo è nel campo "key", solo in questa risposta
+POST /api/organizations/:id/api-keys
+{"name": "Calendario sale", "scopes": ["occupancy"], "expires_at": "2027-06-30T00:00:00Z"}
+
+# Revoca, immediata e definitiva
+DELETE /api/organizations/:id/api-keys/:key_id
+```
+
+La pagina è *Impostazioni › Sicurezza › Chiavi API*; dalla riga di comando
+`openedge api-keys list|create|revoke`. Gli amministratori dell'organizzazione
+ricevono un avviso (e-mail e telefono) 14 e 2 giorni prima della scadenza di una
+chiave. Per cambiarla senza fermare l'invio: crearne una nuova, metterla nel
+sistema che la usa, controllare che *Ultimo uso* si aggiorni e revocare la
+vecchia. Una chiave scaduta o revocata riceve 401, una senza il permesso 403, e
+la risposta dice perché. Creazioni e revoche sono nel registro delle attività.
 
 ## Organizzazioni e inviti
 
@@ -380,16 +430,25 @@ GET  /health                              # Il processo è vivo (200 anche duran
 GET  /ready                              # 503 con il motivo senza database o Redis, o finché lo schema del database non è aggiornato; 200 con "degraded" e il motivo senza broker
 GET  /metrics                            # Metriche Prometheus
 
-# Tags
-GET  /api/tags                           # Elenco dei tag
-GET  /api/tags/:id/current               # Valore in tempo reale: {"v": 52.4, "ts": 1798108075970, "q": 0}
-GET  /api/tags/:id/shadow                # Ultimo valore noto, anche se vecchio: value, quality, ts, source (live, historic, o unknown: mai letto)
-POST /api/tags/:id/write                 # Scrittura di un valore: {"value": 42.5} (permesso di scrittura)
-POST /api/tags/import                    # Importazione in blocco (formato indirizzi PLC)
-GET  /api/tags/export?gateway_id=3       # Esportazione dei tag
+# Tag (docs/modules/TAGS.md)
+GET  /api/tags?gateway_id=3              # Elenco dei tag; POST crea, PUT e DELETE su /:id
+PUT  /api/tags/bulk                      # Gli stessi campi su più tag, tutti o nessuno (404 con missing se qualcuno non c'è più)
+POST /api/tags/bulk-delete               # Cancella più tag: lascia quelli in uso (in_use, senza force) e sotto blocco legale (held)
+GET  /api/tags/:id/current               # Valore in tempo reale, con qualità e motivo
+GET  /api/tags/shadows?ids=1,2           # Ultimo valore noto di molti tag, anche se vecchio: value, quality, reason, ts, source (live, historic, unknown)
+POST /api/tags/:id/write                 # Scrittura confermata dal dispositivo; /release restituisce un punto BACnet
+PUT  /api/tags/:id/force                 # Valore messo a mano, con motivo e scadenza; DELETE lo toglie
+GET  /api/tags/:id/usage                 # Chi usa il tag
+GET  /api/tags/:id/revisions             # Le modifiche; POST /:rev/restore torna a una di esse
+GET  /api/tags/export?gateway_id=3       # Foglio Excel (o format=csv); /import/template ne dà uno vuoto
+POST /api/tags/import/file               # Foglio Excel o CSV: anteprima riga per riga, poi applicazione
+POST /api/tags/import                    # Elenco di indirizzi come testo (formato qui sotto)
 
-# Gateways
-GET  /api/gateways                       # Gateway con connection_status
+# Gateway (docs/drivers/README.md)
+GET  /api/gateways                       # Gateway con connection_status; POST crea, PUT e DELETE su /:id
+POST /api/gateways/:id/test              # Prova la connessione: success, code (answers, no_answer, opcua_failed, blocked…), message
+POST /api/gateways/:id/copy              # Un altro gateway uguale, con i tag e gli allarmi
+GET  /api/gateways/:id/diagnostics       # Stato del driver, tempi di lettura, scritture, tag con problemi
 
 # Allarmi
 GET  /api/alarms/active                  # Allarmi attivi
@@ -434,7 +493,7 @@ POST /api/tags/import
 ```
 Portata_Ingresso : REAL AT 40001;
 Livello_Vasca    : REAL AT 40003;
-Pompa_On         : BOOL AT 00001.0;
+Pompa_On         : BOOL AT 00001;
 ```
 
 **Siemens S7:**
@@ -444,12 +503,28 @@ DB1_INT0  : INT  AT DB1.DBW0;
 M0_0      : BOOL AT M0.0;
 ```
 
-Tipi supportati: `BOOL`, `INT`, `UINT`, `DINT`, `UDINT`, `REAL`, `STRING`, `WORD`
+Tipi: `BOOL`, `INT`, `UINT`, `DINT`, `UDINT`, `LINT`, `ULINT`, `REAL`, `LREAL`,
+`STRING`, e i nomi equivalenti di altri prodotti (`WORD`, `FLOAT`, `INT32`…).
 
 ## WebSocket
 
 ```
-wss://app.yourdomain.com/ws/realtime
+wss://app.yourdomain.com/api/ws/realtime
 ```
 
-Valori dei tag in tempo reale, notifiche di allarme, eventi di sistema. Un messaggio per ogni aggiornamento di tag, filtrato per organizzazione.
+Il token si passa come sottoprotocollo: `["bearer", "<token>"]`. Arriva quello
+che succede nell'organizzazione di chi si collega:
+
+```json
+{"kind": "values", "values": [{"tag_id": 812, "v": 21.5, "ts": 1797069600123, "q": 0}]}
+{"kind": "alarm", "event_id": 77, "status": "active", …}
+```
+
+`q` è la qualità (0 buono, 1 incerto, 2 cattivo), `qr` il motivo quando non è
+buono ([Driver](../drivers/README.md#quello-che-ogni-driver-fa-allo-stesso-modo)).
+I valori arrivano raggruppati, l'ultimo di ogni tag. Chi mostra pochi tag dice
+quali, e riceve subito il loro valore attuale e poi solo i loro cambiamenti:
+
+```json
+{"tags": [812, 813]}
+```

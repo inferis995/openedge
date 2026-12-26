@@ -44,9 +44,10 @@ func registerSequences(router *gin.Engine, database *sql.DB, mqttClient *mqtt.Cl
 		Active:     func(ctx context.Context) bool { return active(ctx, node) },
 	}
 	if rc != nil {
-		hooks.Values = sequences.Values(handlers.RedisCurrentValues(rc.Get))
+		hooks.Values = sequences.Values(handlers.RedisCurrentValues(rc))
 	}
 	engine := sequences.New(database, hooks)
+	engine.Go = bg.Go
 	seqEngine.Store(engine)
 	handlers.InterlockGuard = engine.Check
 

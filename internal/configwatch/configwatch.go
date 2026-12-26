@@ -16,7 +16,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/ralph/industrial-edge-middleware/internal/bg"
+	"github.com/ralph/industrial-edge-middleware/internal/settings"
 )
 
 const queryTimeout = 10 * time.Second
@@ -40,9 +43,9 @@ const gatewayQuery = `SELECT md5(concat_ws('#',
 		FROM asset_tags at JOIN tags t ON t.id = at.tag_id JOIN assets x ON x.id = at.asset_id
 		LEFT JOIN areas ar ON ar.id = x.area_id LEFT JOIN sites si ON si.id = ar.site_id WHERE t.gateway_id = $1)))`
 
-// The keys internal/settings reads.
+// The settings a driver reads: settings.DriverKeys.
 const settingsQuery = `SELECT md5(COALESCE(string_agg(key || '=' || COALESCE(value, ''), '|' ORDER BY key), '')) FROM global_settings
-	WHERE key IN ('publish_mode', 'retain_last_values', 'rbe_heartbeat_seconds', 'rbe_deadband_percent', 'write_command_max_age_seconds')`
+	WHERE key = ANY($1)`
 
 // Watcher watches the configuration of one gateway.
 type Watcher struct {
@@ -50,10 +53,10 @@ type Watcher struct {
 	gateway int
 	every   time.Duration
 
-	mu       sync.Mutex
-	config   string // of the configuration the driver has; "" when unknown
-	settings string
-	down     bool
+	mu     sync.Mutex
+	config string // of the configuration the driver has; "" when unknown
+	set    string // of the settings
+	down   bool
 
 	reload       func(topic string, payload []byte)
 	loadSettings func() error
@@ -64,7 +67,7 @@ type Watcher struct {
 func New(db *sql.DB, gateway int) *Watcher {
 	w := &Watcher{db: db, gateway: gateway, every: Every}
 	w.config, _ = w.read(gatewayQuery, gateway)
-	w.settings, _ = w.read(settingsQuery)
+	w.set, _ = w.read(settingsQuery, pq.Array(settings.DriverKeys))
 	return w
 }
 
@@ -111,12 +114,12 @@ func (w *Watcher) check() {
 	if w.loadSettings == nil {
 		return
 	}
-	if s, err := w.read(settingsQuery); err == nil && s != w.settings {
+	if s, err := w.read(settingsQuery, pq.Array(settings.DriverKeys)); err == nil && s != w.set {
 		if err := w.loadSettings(); err != nil {
 			log.Printf("[CONFIG] settings: %v", err)
 			return
 		}
-		w.settings = s
+		w.set = s
 	}
 }
 

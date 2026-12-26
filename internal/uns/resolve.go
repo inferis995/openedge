@@ -43,6 +43,11 @@ type Tag struct {
 	Historize bool
 	// Historizing is how its readings are stored, when they are.
 	Historizing models.Historizing
+	// ScanMs is how often its driver reads it, 0 as the gateway; and
+	// PublishDeadband how far it must go, in its unit, for its driver to send
+	// it, 0 for the platform's percent.
+	ScanMs          int64
+	PublishDeadband float64
 	// TrendLine and Labeled say how its value goes from one reading to the
 	// next (history.LineOf).
 	TrendLine string
@@ -80,6 +85,7 @@ const resolveQuery = `
 	       t.alias, t.code, t.data_type, COALESCE(t.eu_unit, ''), COALESCE(t.historize, false),
 	       COALESCE(t.historize_mode, 'change'), COALESCE(t.historize_deadband, 0),
 	       COALESCE(t.historize_min_interval_ms, 0), COALESCE(t.historize_max_interval_s, -1),
+	       COALESCE(t.scan_rate_ms, 0), COALESCE(t.publish_deadband, 0),
 	       COALESCE(t.trend_line, 'auto'), COALESCE(t.value_labels, '{}'::jsonb) NOT IN ('{}'::jsonb, 'null'::jsonb),
 	       COALESCE(t.scaling_enabled, false),
 	       COALESCE(t.scaling_eu_min, 0), COALESCE(t.scaling_eu_max, 0), COALESCE(t.eu_decimals, 0),
@@ -118,6 +124,7 @@ func ResolveOrg(ctx context.Context, db *sql.DB, orgID int) ([]Tag, error) {
 			&t.GatewayName, &t.Protocol,
 			&t.Alias, &t.Code, &t.DataType, &t.Unit, &t.Historize,
 			&t.Historizing.Mode, &t.Historizing.Deadband, &t.Historizing.MinIntervalMs, &t.Historizing.MaxIntervalS,
+			&t.ScanMs, &t.PublishDeadband,
 			&t.TrendLine, &t.Labeled, &t.ScalingEnabled,
 			&t.EuMin, &t.EuMax, &t.Decimals,
 			&t.AssetID, &eqName, &eqLine, &t.machineType, &t.machineDescription, &eqSite, &eqArea, &pin); err != nil {

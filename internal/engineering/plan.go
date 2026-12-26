@@ -2,12 +2,15 @@ package engineering
 
 import (
 	"fmt"
-	"math"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/tagaddr"
 	"github.com/ralph/industrial-edge-middleware/internal/tagsheet"
 )
 
@@ -40,21 +43,21 @@ type DPoint struct {
 	Line int `json:"line"`
 	// Machine is the index of the point's machine in Desired.Machines, -1
 	// for a point of no machine.
-	Machine     int               `json:"machine"`
-	Role        string            `json:"role,omitempty"`
-	GatewayID   int               `json:"gateway_id"`
-	Row         tagsheet.Row      `json:"-"`
-	Kind        valueKind         `json:"-"`
-	Writable    bool              `json:"writable,omitempty"`
-	States      map[string]string `json:"states,omitempty"`
-	Alarms      []Alarm           `json:"alarms,omitempty"`
-	Haystack    []string          `json:"haystack,omitempty"`
-	Description string            `json:"description,omitempty"`
-	Problems    []Problem         `json:"problems,omitempty"`
+	Machine   int    `json:"machine"`
+	Role      string `json:"role,omitempty"`
+	GatewayID int    `json:"gateway_id"`
+	// Row is the tag: what the source says of it.
+	Row  tagsheet.Row `json:"-"`
+	Kind valueKind    `json:"-"`
+	// Writable says the point is a command or a setpoint.
+	Writable bool      `json:"writable,omitempty"`
+	Alarms   []Alarm   `json:"alarms,omitempty"`
+	Haystack []string  `json:"haystack,omitempty"`
+	Problems []Problem `json:"problems,omitempty"`
 }
 
 // valueKind is what a source without data types says of a point's values.
-// Row.DataType is then a guess, for a new tag only: one that exists keeps its
+// Row.Tag.DataType is then a guess, for a new tag only: one that exists keeps its
 // own, when it is of that kind. Zero: the source names the data type.
 type valueKind int
 
@@ -78,6 +81,8 @@ type Gateway struct {
 	Driver   string `json:"driver_type"`
 	// DefaultDevice is a BACnet gateway's default device, NoDevice if none.
 	DefaultDevice uint32 `json:"-"`
+	// ZeroBased is how a Modbus gateway counts its addresses.
+	ZeroBased bool `json:"-"`
 }
 
 // Area is an area of the organization.
@@ -90,16 +95,14 @@ type Area struct {
 
 // ExistingTag is a tag as it is.
 type ExistingTag struct {
-	ID        int
-	GatewayID int
-	Tag       tagsheet.Tag
-	Labels    map[string]string
-	Role      string
-	Writable  bool
-	Haystack  []string
-	HasMeta   bool
-	Alarms    []ExistingAlarm
-	Machines  []int // asset ids
+	Tag      models.Tag
+	Role     string
+	Template string
+	Writable bool
+	Haystack []string
+	HasMeta  bool
+	Alarms   []ExistingAlarm
+	Machines []int // asset ids
 }
 
 // ExistingAlarm is an alarm definition as it is.
@@ -158,15 +161,15 @@ func (g *Gateway) Canonical(address string) string {
 	return ref.Code()
 }
 
-// checkAddress reports what is wrong with an address for this gateway's
-// driver.
-func (g *Gateway) checkAddress(address string) *Problem {
-	if strings.EqualFold(g.Driver, "BACNET_IP") {
-		if _, err := bacnet.ParsePointRef(address); err != nil {
-			return &Problem{Field: "address", Code: "bad_address", Value: err.Error()}
-		}
+func (g *Gateway) key(t *models.Tag) string {
+	if t.JsonPath == nil {
+		return g.Key(t.Code, "")
 	}
-	return nil
+	return g.Key(t.Code, *t.JsonPath)
+}
+
+func (g *Gateway) addresses() tagaddr.Gateway {
+	return tagaddr.Gateway{Driver: g.Driver, ZeroBased: g.ZeroBased}
 }
 
 // Actions.
@@ -225,6 +228,8 @@ type PointPlan struct {
 	TagID     int       `json:"tag_id,omitempty"`
 	// Alarms the apply would create or change on the tag.
 	Alarms int `json:"alarms,omitempty"`
+
+	old, tag *models.Tag // as it is (nil: a new one) and as the plan leaves it
 }
 
 // Summary counts a plan.
@@ -261,28 +266,28 @@ func MakePlan(d *Desired, snap *Snapshot) *Plan {
 		p.Problems = append(p.Problems, Problem{Code: "too_many_points", Value: fmt.Sprint(MaxTags)})
 	}
 	p.planMachines(d, snap)
-	pointsOf := make([]int, len(d.Machines))
+	found := p.match(d, snap)
 	seen := map[string]int{}
+	for i := range d.Points {
+		p.Points[i] = planPoint(&d.Points[i], snap, found[i], seen)
+	}
+	p.checkTogether(snap, found)
+	pointsOf := make([]int, len(d.Machines))
 	gws := map[int]bool{}
 	for i := range d.Points {
-		dp := &d.Points[i]
-		pp := planPoint(dp, snap, seen)
+		dp, pp := &d.Points[i], &p.Points[i]
 		if dp.Machine >= 0 && dp.Machine < len(d.Machines) {
 			mp := &p.Machines[dp.Machine]
 			pp.Machine = mp.Name
 			pointsOf[dp.Machine]++
-			if mp.Action == ActInvalid && pp.Action != ActInvalid {
-				pp.Action = ActInvalid
-				pp.Problems = append(pp.Problems, Problem{Line: dp.Line, Field: "machine", Code: "machine_invalid", Value: mp.Name})
+			if mp.Action == ActInvalid && len(pp.Problems) == 0 {
+				pp.problem("machine", "machine_invalid", mp.Name)
 			}
-			if pp.Action == ActUnchanged || pp.Action == ActUpdate {
-				if et := existingTag(dp, snap); et != nil && (mp.id == 0 || !containsInt(et.Machines, mp.id)) {
-					pp.Changes = append(pp.Changes, "machine")
-					pp.Action = ActUpdate
-				}
+			if et := found[i]; et != nil && pp.Action != ActInvalid && (mp.id == 0 || !slices.Contains(et.Machines, mp.id)) {
+				pp.Changes = append(pp.Changes, "machine")
+				pp.Action = ActUpdate
 			}
 		}
-		p.Points[i] = pp
 		switch pp.Action {
 		case ActCreate:
 			p.Summary.Create++
@@ -373,95 +378,179 @@ func machineChanges(m *Machine, em *ExistingMachine) []string {
 	return out
 }
 
-func existingTag(dp *DPoint, snap *Snapshot) *ExistingTag {
-	gw := snap.Gateways[dp.GatewayID]
-	if gw == nil {
-		return nil
+// match finds the tag each point is, nil for a new one. A point that a
+// template made is found by its machine and its role, so that an address
+// corrected in the template moves the tag, with its history, instead of making
+// a second one; any other point is found by its address.
+func (p *Plan) match(d *Desired, snap *Snapshot) []*ExistingTag {
+	type place struct {
+		gateway, machine int
+		role             string
 	}
-	return snap.Tags[dp.GatewayID][gw.Key(dp.Row.Address, jsonPathOf(&dp.Row))]
+	made := map[place]*ExistingTag{}
+	if d.Template != "" {
+		for gw, tags := range snap.Tags {
+			for _, et := range tags {
+				if et.Template != d.Template || et.Role == "" {
+					continue
+				}
+				for _, m := range et.Machines {
+					made[place{gw, m, et.Role}] = et
+				}
+			}
+		}
+	}
+	found := make([]*ExistingTag, len(d.Points))
+	taken := map[*ExistingTag]bool{}
+	for i := range d.Points {
+		dp := &d.Points[i]
+		if dp.Machine >= 0 && dp.Machine < len(p.Machines) && p.Machines[dp.Machine].id != 0 && dp.Role != "" {
+			if et := made[place{dp.GatewayID, p.Machines[dp.Machine].id, dp.Role}]; et != nil && !taken[et] {
+				found[i], taken[et] = et, true
+			}
+		}
+	}
+	for i := range d.Points {
+		dp := &d.Points[i]
+		gw := snap.Gateways[dp.GatewayID]
+		if found[i] != nil || gw == nil {
+			continue
+		}
+		if et := snap.Tags[dp.GatewayID][gw.key(&dp.Row.Tag)]; et != nil && !taken[et] {
+			found[i], taken[et] = et, true
+		}
+	}
+	return found
 }
 
-func jsonPathOf(r *tagsheet.Row) string {
-	if r.JSONPath == nil {
-		return ""
-	}
-	return *r.JSONPath
+func (pp *PointPlan) problem(field, code, value string) {
+	pp.Problems = append(pp.Problems, Problem{Line: pp.Line, Field: field, Code: code, Value: value})
+	pp.Action, pp.Changes, pp.Alarms = ActInvalid, nil, 0
 }
 
-func planPoint(dp *DPoint, snap *Snapshot, seen map[string]int) PointPlan {
-	row := dp.Row
-	r := &row
-	pp := PointPlan{Line: dp.Line, Role: dp.Role, GatewayID: dp.GatewayID, Address: r.Address, Alias: r.Alias,
-		DataType: r.DataType, Problems: append([]Problem(nil), dp.Problems...)}
-	if r.Unit != nil {
-		pp.Unit = *r.Unit
-	}
-	add := func(field, code, value string) {
-		pp.Problems = append(pp.Problems, Problem{Line: dp.Line, Field: field, Code: code, Value: value})
+// refused is the problem of a tag the platform does not take.
+func (pp *PointPlan) refused(err error) {
+	r := refusal(pp.Line, err)
+	pp.problem(r.Field, r.Code, r.Value)
+	pp.Problems[len(pp.Problems)-1] = r
+}
+
+func planPoint(dp *DPoint, snap *Snapshot, et *ExistingTag, seen map[string]int) PointPlan {
+	want := &dp.Row.Tag
+	pp := PointPlan{Line: dp.Line, Role: dp.Role, GatewayID: dp.GatewayID, Address: want.Code, Alias: want.Alias,
+		DataType: want.DataType, Unit: want.EuUnit, Problems: append([]Problem(nil), dp.Problems...)}
+	if len(pp.Problems) > 0 {
+		pp.Action = ActInvalid
 	}
 	gw := snap.Gateways[dp.GatewayID]
 	if gw == nil {
 		if len(pp.Problems) == 0 {
-			add("gateway", "unknown_gateway", fmt.Sprint(dp.GatewayID))
+			pp.problem("gateway", "unknown_gateway", fmt.Sprint(dp.GatewayID))
 		}
+		return pp
+	}
+	pp.Gateway = gw.Name
+	pp.Address = gw.Canonical(want.Code)
+	for field, v := range map[string]string{"alias": want.Alias, "code": want.Code} {
+		if strings.TrimSpace(v) == "" {
+			pp.problem(field, "required", "")
+		}
+	}
+	gk := fmt.Sprintf("%d\x00%s", dp.GatewayID, gw.key(want))
+	if first, dup := seen[gk]; dup {
+		pp.problem("code", "duplicate_address", fmt.Sprint(first))
 	} else {
-		pp.Gateway = gw.Name
-		pp.Address = gw.Canonical(r.Address)
-		if p := gw.checkAddress(r.Address); p != nil {
-			p.Line = dp.Line
-			pp.Problems = append(pp.Problems, *p)
-		}
-	}
-	checkRow(r, add)
-	var et *ExistingTag
-	if gw != nil {
-		key := gw.Key(r.Address, jsonPathOf(r))
-		gk := fmt.Sprintf("%d\x00%s", dp.GatewayID, key)
-		if first, dup := seen[gk]; dup {
-			add("address", "duplicate_address", fmt.Sprint(first))
-		} else {
-			seen[gk] = dp.Line
-		}
-		et = snap.Tags[dp.GatewayID][key]
-	}
-	if et != nil && r.LacksInterval(&et.Tag) || et == nil && r.LacksInterval(nil) {
-		add(string(tagsheet.FLeast), "required", "")
+		seen[gk] = dp.Line
 	}
 	if len(pp.Problems) > 0 {
-		pp.Action = ActInvalid
 		return pp
 	}
+	row := dp.Row
+	row.Tag.Code = pp.Address
 	if et == nil {
-		pp.Action = ActCreate
-		pp.Alarms = len(dp.Alarms)
+		if !row.Set["historize"] {
+			// A point engineered for a building is worth keeping.
+			row.Tag.Historize = true
+			row.Set = maps.Clone(row.Set)
+			row.Give("historize")
+		}
+		t, err := tagsheet.New(gw.addresses(), dp.GatewayID, &row)
+		if err != nil {
+			pp.refused(err)
+			return pp
+		}
+		pp.tag, pp.Action, pp.Alarms = &t, ActCreate, len(dp.Alarms)
 		return pp
 	}
-	pp.TagID = et.ID
+	pp.TagID = et.Tag.ID
+	if gw.Canonical(et.Tag.Code) == row.Tag.Code {
+		row.Tag.Code = et.Tag.Code // the same address, written in another way
+	}
 	if dp.Kind.has(et.Tag.DataType) {
-		r.DataType, pp.DataType = et.Tag.DataType, et.Tag.DataType
+		row.Tag.DataType, pp.DataType = et.Tag.DataType, et.Tag.DataType
 	}
-	if r.Unit == nil {
-		pp.Unit = et.Tag.Unit
+	if dp.Writable == et.Writable || dp.Writable && et.Tag.WriteAccess != models.WriteAccessNone {
+		// The source said the same before, or says it is a command and it is:
+		// who may write it was decided on the tag.
+		row.Set = maps.Clone(row.Set)
+		delete(row.Set, "write_access")
 	}
-	pp.Changes, pp.Alarms = pointChanges(dp, r, et)
-	if containsStr(pp.Changes, string(tagsheet.FAlias)) {
+	t, changes, err := tagsheet.Changed(gw.addresses(), &et.Tag, &row)
+	if err != nil {
+		pp.refused(err)
+		return pp
+	}
+	pp.old, pp.tag, pp.Unit = &et.Tag, &t, t.EuUnit
+	pp.Changes, pp.Alarms = pointChanges(dp, et, changes)
+	if t.Alias != et.Tag.Alias {
 		pp.OldAlias = et.Tag.Alias
 	}
-	if len(pp.Changes) == 0 {
-		pp.Action = ActUnchanged
-	} else {
+	pp.Action = ActUnchanged
+	if len(pp.Changes) > 0 {
 		pp.Action = ActUpdate
 	}
 	return pp
 }
 
-// pointChanges lists what a desired point changes on its tag, and how many
-// alarms it would create or change.
-func pointChanges(dp *DPoint, r *tagsheet.Row, et *ExistingTag) ([]string, int) {
-	out := tagsheet.Diff(&et.Tag, r)
-	if dp.States != nil && !reflect.DeepEqual(dp.States, et.Labels) && (len(dp.States) > 0 || len(et.Labels) > 0) {
-		out = append(out, "states")
+// checkTogether refuses the points that are right one by one and not with the
+// tags the gateway keeps: two with one name, or a tag moved on the address of
+// another.
+func (p *Plan) checkTogether(snap *Snapshot, found []*ExistingTag) {
+	var before []*models.Tag
+	at := map[string]*models.Tag{}
+	planned := map[*ExistingTag]bool{}
+	for _, et := range found {
+		planned[et] = true
 	}
+	for gw, tags := range snap.Tags {
+		for key, et := range tags {
+			before = append(before, &et.Tag)
+			if !planned[et] {
+				at[fmt.Sprintf("%d\x00%s", gw, key)] = &et.Tag
+			}
+		}
+	}
+	after := make([]*models.Tag, len(p.Points))
+	for i := range p.Points {
+		pp := &p.Points[i]
+		if pp.Action == ActInvalid {
+			continue
+		}
+		after[i] = pp.tag
+		if pp.old != nil && pp.tag.Code != pp.old.Code {
+			if other := at[fmt.Sprintf("%d\x00%s", pp.GatewayID, snap.Gateways[pp.GatewayID].key(pp.tag))]; other != nil {
+				pp.problem("code", "address_taken", other.Alias)
+			}
+		}
+	}
+	for i, other := range tagsheet.SameName(before, after) {
+		p.Points[i].problem("alias", tagsheet.CodeDuplicateName, other)
+	}
+}
+
+// pointChanges lists what a desired point changes on its tag, beyond the
+// columns of the tag, and how many alarms it would create or change.
+func pointChanges(dp *DPoint, et *ExistingTag, out []string) ([]string, int) {
 	if dp.Role != "" && dp.Role != et.Role {
 		out = append(out, "role")
 	}
@@ -476,32 +565,6 @@ func pointChanges(dp *DPoint, r *tagsheet.Row, et *ExistingTag) ([]string, int) 
 		out = append(out, "alarms")
 	}
 	return out, alarms
-}
-
-func checkRow(r *tagsheet.Row, add func(field, code, value string)) {
-	switch {
-	case strings.TrimSpace(r.Alias) == "":
-		add("alias", "required", "")
-	case len([]rune(r.Alias)) > tagsheet.MaxAlias:
-		add("alias", "too_long", fmt.Sprint(tagsheet.MaxAlias))
-	}
-	switch {
-	case strings.TrimSpace(r.Address) == "":
-		add("address", "required", "")
-	case len([]rune(r.Address)) > tagsheet.MaxAddress:
-		add("address", "too_long", fmt.Sprint(tagsheet.MaxAddress))
-	}
-	if !validType(r.DataType) {
-		add("data_type", "bad_type", r.DataType)
-	}
-	if r.Scaling != nil && *r.Scaling && r.RawMin != nil && r.RawMax != nil && *r.RawMin == *r.RawMax {
-		add("scaling", "scaling_range", "")
-	}
-	for _, f := range []*float64{r.Deadband, r.RawMin, r.RawMax, r.EuMin, r.EuMax} {
-		if f != nil && (math.IsNaN(*f) || math.IsInf(*f, 0)) {
-			add("number", "bad_number", "")
-		}
-	}
 }
 
 // alarmChanges counts the alarms that would be created or changed: one
@@ -530,15 +593,6 @@ func sameAlarm(a *Alarm, e *ExistingAlarm) bool {
 	}
 	return a.Severity == e.Severity && a.DelayS == e.DelayS && a.Deadband == e.Deadband &&
 		(a.Message == "" || a.Message == e.Message)
-}
-
-func containsInt(list []int, v int) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 func containsStr(list []string, v string) bool {

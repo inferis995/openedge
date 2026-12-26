@@ -2,12 +2,12 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Download, Key, Plus, RefreshCw, Webhook as WebhookIcon } from '@/components/icons';
-import { apiKeysApi, type ApiKey } from '@/api/apiKeys';
+import { Download, Plus, RefreshCw, Webhook as WebhookIcon } from '@/components/icons';
 import { invitesApi } from '@/api/invites';
 import { organizationsApi } from '@/api/organizations';
 import { webhooksApi, WEBHOOK_EVENTS, type Webhook, type WebhookEvent } from '@/api/webhooks';
 import EdgeBoxesPanel from '@/components/EdgeBoxesPanel';
+import { ApiKeysSection } from '@/components/settings/ApiKeysSection';
 import { CopyField } from '@/components/settings/CopyField';
 import { SettingsCard } from '@/components/settings/SettingsCard';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
@@ -36,7 +36,7 @@ type Org = { id: number; name: string };
 export default function OrgSettingsSections({ org, section }: { org: Org; section: OrgIntegrationSection }) {
     switch (section) {
         case 'edge': return <EdgeSection org={org} />;
-        case 'apikeys': return <ApiKeysSection org={org} />;
+        case 'apikeys': return <ApiKeysSection orgId={org.id} />;
         case 'invites': return <InvitesSection org={org} />;
         case 'webhooks': return <WebhooksSection org={org} />;
     }
@@ -103,112 +103,6 @@ function EdgeSection({ org }: { org: Org }) {
                 </form>
             </SettingsCard>
         </>
-    );
-}
-
-// ── API keys ────────────────────────────────────────────────────────────────
-
-function ApiKeysSection({ org }: { org: Org }) {
-    const { t, i18n } = useTranslation();
-    const qc = useQueryClient();
-    const key = ['api-keys', org.id];
-    const list = useQuery({ queryKey: key, queryFn: () => apiKeysApi.list(org.id) });
-    const active = (list.data ?? []).filter((k: ApiKey) => !k.revoked_at);
-    const [creating, setCreating] = useState(false);
-
-    const revoke = useMutation({
-        mutationFn: (keyId: number) => apiKeysApi.revoke(org.id, keyId),
-        onSuccess: () => {
-            void qc.invalidateQueries({ queryKey: key });
-            showApiSuccess(t('orgInfra.key_revoked'));
-        },
-        onError: (e) => showApiError(e, t('orgInfra.key_revoke_failed')),
-    });
-    const askRevoke = async (k: ApiKey) => {
-        if (await confirmAction({ title: t('ask.revoke_key'), description: `${k.name}. ${t('ask.revoke_key_desc')}`, confirmLabel: t('ask.revoke'), destructive: true })) {
-            revoke.mutate(k.id);
-        }
-    };
-    const create = <Button onClick={() => setCreating(true)}><Plus size={16} aria-hidden /> {t('orgInfra.key_create_title')}</Button>;
-
-    return (
-        <>
-            <SettingsPageHeader actions={active.length > 0 ? create : undefined} />
-            <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
-                <Panel>
-                    {active.length === 0 ? (
-                        <EmptyState icon={Key} title={t('settingsUx.empty.keys_title')} description={t('settingsUx.empty.keys_desc')} action={create} />
-                    ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>{t('common.name')}</TableHead>
-                                    <TableHead>{t('orgInfra.col_prefix')}</TableHead>
-                                    <TableHead>{t('organizationsPage.col_created')}</TableHead>
-                                    <TableHead className="whitespace-nowrap">{t('orgInfra.col_last_used')}</TableHead>
-                                    <TableHead className="w-0"><span className="sr-only">{t('common.actions')}</span></TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {active.map((k) => (
-                                    <TableRow key={k.id}>
-                                        <TableCell className="font-medium">{k.name}</TableCell>
-                                        <TableCell><code className="font-mono text-xs">{k.key_prefix}…</code></TableCell>
-                                        <TableCell>{new Date(k.created_at).toLocaleDateString(i18n.language)}</TableCell>
-                                        <TableCell className={k.last_used_at ? undefined : 'text-muted-foreground'}>
-                                            {k.last_used_at ? ago(k.last_used_at, i18n.language) : t('orgInfra.never')}
-                                        </TableCell>
-                                        <TableCell>
-                                            <RowActions label={k.name} actions={[{ id: 'revoke', label: t('ask.revoke'), destructive: true, onSelect: () => void askRevoke(k) }]} />
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    )}
-                </Panel>
-            </QueryState>
-            {creating && <NewKeyDialog org={org} onClose={() => setCreating(false)} />}
-        </>
-    );
-}
-
-/** Asks the name, then shows the key once: only its buttons close it, a click outside or Escape would lose it. */
-function NewKeyDialog({ org, onClose }: { org: Org; onClose: () => void }) {
-    const { t } = useTranslation();
-    const qc = useQueryClient();
-    const [name, setName] = useState('');
-    const create = useMutation({
-        mutationFn: () => apiKeysApi.create(org.id, name || 'default'),
-        onSuccess: () => { void qc.invalidateQueries({ queryKey: ['api-keys', org.id] }); },
-        onError: (e) => showApiError(e, t('orgInfra.key_create_failed')),
-    });
-    const made = create.data?.key;
-    return (
-        <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
-            <DialogContent onInteractOutside={(e) => { if (made) e.preventDefault(); }} onEscapeKeyDown={(e) => { if (made) e.preventDefault(); }}>
-                <DialogHeader>
-                    <DialogTitle>{made ? t('orgInfra.key_ready') : t('orgInfra.key_create_title')}</DialogTitle>
-                    <DialogDescription>{made ? t('orgInfra.key_save_now') : t('orgInfra.key_create_desc')}</DialogDescription>
-                </DialogHeader>
-                {made ? (
-                    <>
-                        <CopyField value={made} label={t('orgInfra.key_create_title')} secret />
-                        <DialogFooter><Button onClick={onClose}>{t('orgInfra.saved_it')}</Button></DialogFooter>
-                    </>
-                ) : (
-                    <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-                        <Field label={t('common.name')} htmlFor="api-key-name" hint={t('orgInfra.key_name_hint')}>
-                            <Input id="api-key-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('orgInfra.key_name_placeholder')} autoFocus />
-                        </Field>
-                        <DialogFooter>
-                            <Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-                            <Button type="submit" disabled={create.isPending}>{create.isPending ? t('orgInfra.creating') : t('orgInfra.key_create')}</Button>
-                        </DialogFooter>
-                    </form>
-                )}
-            </DialogContent>
-        </Dialog>
     );
 }
 

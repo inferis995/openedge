@@ -447,7 +447,7 @@ func (h *ForecastHandler) AssetsFromGateways(c *gin.Context) {
 				INSERT INTO asset_tags (asset_id, tag_id)
 				SELECT $1, t.id FROM tags t
 				WHERE t.gateway_id = $2 AND t.historize = TRUE
-				  AND t.data_type IN ('INT', 'DINT', 'REAL', 'BOOL')
+				  AND t.data_type <> 'STRING'
 				ON CONFLICT DO NOTHING`, id, g.id)
 		}
 		if err != nil {

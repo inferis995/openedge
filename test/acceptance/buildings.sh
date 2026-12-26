@@ -34,7 +34,7 @@ bsim() { curl -s "http://127.0.0.1:18085/$1" > /dev/null; }
 bstate2() { curl -s http://127.0.0.1:18085/state | python3 -c "import sys,json; s=json.load(sys.stdin); print($1)"; }
 api POST /gateways '{"name":"BMS2","area_id":1,"driver_type":"BACNET_IP","scan_rate_ms":1000,"enabled":true,"connection_config":{"local_ip":"127.0.0.1","local_port":47812,"discovery_targets":["127.0.0.1:47811"],"cov_enabled":false,"network_mode":"bridge","writes_enabled":true,"write_priority":10}}' > /dev/null
 BMS2=$(json '["id"]')
-env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+env "${COMMON[@]}" $(driver_env "$BMS2") MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
 	GATEWAY_ID="$BMS2" ORG_ID=2 SPOOL_DIR="$WORK/spool-bms2" "$WORK/driver-bacnet" > "$WORK/driver-bacnet2.log" 2>&1 &
 PIDS+=($!)
 sleep 4
@@ -398,7 +398,7 @@ ingest() { # ingest KEY PATH BODY (or @FILE)
 	curl -s -o "$WORK/last.json" -w '%{http_code}' -X POST "$API/resources/ingest/$2" ${1:+-H "X-API-Key: $1"} --data-binary "$3"
 }
 check "an API key for the bookings' system, one of the rival's" "201 201" \
-	"$(api POST /organizations/2/api-keys '{"name":"Piazzale"}'; json '["key"]' > "$WORK/res-key") $(rapi POST "/organizations/$RIVAL/api-keys" '{"name":"Rival"}')"
+	"$(api POST /organizations/2/api-keys '{"name":"Piazzale","scopes":["resources"]}'; json '["key"]' > "$WORK/res-key") $(rapi POST "/organizations/$RIVAL/api-keys" '{"name":"Rival","scopes":["resources"]}')"
 RES_KEY=$(cat "$WORK/res-key"); RIVAL_KEY=$(json '["key"]')
 PUSHED="[{\"external_id\":\"YMS-1\",\"resource\":\"BAIA2\",\"customer\":\"Verdi Logistica\",\"start\":\"$(iso $((T0 + 10800)))\",\"end\":\"$(iso $((T0 + 12600)))\"},{\"external_id\":\"YMS-2\",\"resource\":\"BAIA2\",\"start\":\"$(iso $((T0 + 14400)))\"}]"
 check "two bookings pushed with the key, then the same ones" "200 2 200 2" \

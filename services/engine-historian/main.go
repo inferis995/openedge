@@ -22,6 +22,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/forward"
 	"github.com/ralph/industrial-edge-middleware/internal/history"
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
 	"github.com/ralph/industrial-edge-middleware/internal/memlimit"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
@@ -58,6 +59,10 @@ type HistorianService struct {
 	mqttClient  *mqtt.Client
 	cloudClient *mqtt.Client // Secondary client for MQTT Sync (Forwarding)
 	redisClient *redis.Client
+	// live has the current values of the tags whose values only this service
+	// receives; stopLive waits for the last of them to be written.
+	live     *livevalue.Store
+	stopLive func()
 
 	// cache is redisClient in production. Tests substitute it; nothing else
 	// does.
@@ -183,7 +188,7 @@ func (s *HistorianService) readSettings(ctx context.Context) {
 
 // defaultBand is what the drivers take for a change when the platform says
 // nothing (internal/settings).
-const defaultBand = 0.5
+const defaultBand = 0.0
 
 // source is how a gateway's values are read.
 type source struct {
@@ -227,6 +232,9 @@ func (s *HistorianService) sourced(t *TagInfo, from string) {
 	g := s.sources[t.GatewayID]
 	// Sparkplug sends only changes, by its specification.
 	t.ByException, t.ScanMs, t.SourceBand = g.polled || from == "sparkplug_b", g.scanMs, s.band
+	if t.OwnScanMs > 0 {
+		t.ScanMs = t.OwnScanMs
+	}
 }
 
 // storing is the installation's longest interval between two rows and how
@@ -268,24 +276,17 @@ func (s *HistorianService) setCloudClient(c *mqtt.Client) {
 	s.cloudClient = c
 }
 
-// DataPoint represents a single data point received from MQTT
-type DataPoint struct {
-	Measurement string
-	Tags        map[string]string
-	Fields      map[string]interface{}
-	Timestamp   int64
-	Org         string
-	Site        string
-	Area        string
-	Gateway     string
-	Alias       string
-}
-
 // MQTTPayload represents the JSON payload from MQTT
 type MQTTPayload struct {
 	V  interface{} `json:"v"`  // Value (bool, float64, int)
 	Ts int64       `json:"ts"` // Timestamp in milliseconds
 	Q  int         `json:"q"`  // Quality (0 = GOOD, 1 = UNCERTAIN, 2 = BAD)
+	// Past: a change the device recorded by itself and sent late. It goes into
+	// the history at its own time and is no sign of life, nor the value of now.
+	Past bool `json:"past,omitempty"`
+	// Reason is why the quality is not good, or that a person gave the value
+	// (models.Reason…).
+	Reason string `json:"qr,omitempty"`
 }
 
 // TagInfo holds tag configuration loaded from PostgreSQL
@@ -300,10 +301,12 @@ type TagInfo struct {
 	MaxIntervalS      int  // below 0: the installation's
 	Linear            bool // its trend goes straight from a reading to the next
 	// ByException: its source sends a value when it changes, by more than
-	// SourceBand percent, out of one it reads every ScanMs.
-	ByException bool
-	ScanMs      int64
-	SourceBand  float64
+	// SourceBand percent or, when the tag has its own, by PublishDeadband in
+	// its unit, out of one it reads every ScanMs (OwnScanMs is the tag's own
+	// rate, 0 for its gateway's).
+	ByException                 bool
+	ScanMs, OwnScanMs           int64
+	SourceBand, PublishDeadband float64
 	// Where the tag is, for the organization's forwards (internal/forward).
 	SiteID, AreaID, GatewayID int
 	Path                      string // site/area/gateway/alias, slugged
@@ -322,15 +325,7 @@ type GatewayInfo struct {
 	OrgName  string
 }
 
-// RealtimeValue represents the current value stored in Redis for real-time queries
-type RealtimeValue struct {
-	V  interface{} `json:"v"`  // Value
-	Ts int64       `json:"ts"` // Timestamp in milliseconds
-	Q  int         `json:"q"`  // Quality (0 = GOOD, 1 = UNCERTAIN, 2 = BAD)
-}
-
 const (
-	realtimeCacheTTL = 5184000 // 60 days in seconds
 	// Retry configuration for connection attempts
 	maxRetries   = 30               // Maximum number of retry attempts
 	initialDelay = 2 * time.Second  // Initial delay before first retry
@@ -520,6 +515,7 @@ func newService(c *mqtt.Client, r *redis.Client, database *sql.DB, disk *spool.S
 		forwards:    forward.NewManager(database),
 		longest:     models.DefaultHistorizeMaxIntervalS * time.Second,
 		band:        defaultBand,
+		live:        livevalue.New(r),
 	}
 	s.uns.Changed = s.changed.add
 	s.send = func(topic string, payload []byte) error { return c.PublishQuiet(topic, payload, 0, false) }
@@ -531,6 +527,11 @@ func newService(c *mqtt.Client, r *redis.Client, database *sql.DB, disk *spool.S
 func (s *HistorianService) start(ctx context.Context) {
 	s.followRole(ctx)
 	s.takeOverBaselines()
+
+	liveCtx, stopLive := context.WithCancel(context.WithoutCancel(ctx))
+	written := make(chan struct{})
+	s.stopLive = func() { stopLive(); <-written }
+	go func() { defer close(written); s.live.Run(liveCtx) }()
 
 	s.history.start()
 	s.wg.Add(1)
@@ -714,7 +715,8 @@ type unsPayload struct {
 // tagInfoOf is what the historian keeps of a placed tag.
 func tagInfoOf(t *uns.Tag) *TagInfo {
 	info := &TagInfo{ID: t.ID, OrganizationID: t.OrgID, Historize: t.Historize,
-		SiteID: t.SiteID, AreaID: t.AreaID, GatewayID: t.GatewayID, Path: t.Path(), Alias: t.Alias, Unit: t.Unit}
+		SiteID: t.SiteID, AreaID: t.AreaID, GatewayID: t.GatewayID, Path: t.Path(), Alias: t.Alias, Unit: t.Unit,
+		OwnScanMs: t.ScanMs, PublishDeadband: t.PublishDeadband}
 	info.stored(t.Historizing, t.DataType, t.TrendLine, t.Labeled)
 	return info
 }
@@ -743,7 +745,9 @@ func (s *HistorianService) handleDataMessage(m message, p unsPayload, tk *ticket
 	if !s.date(tagInfo, &m, &p.MQTTPayload) {
 		return
 	}
-	s.calc.observe(t.ID, p.V, p.Ts, p.Q)
+	if !p.Past {
+		s.calc.observe(t.ID, p.V, p.Ts, p.Q)
+	}
 
 	// The organization's forwards (a MES, an energy platform) get it, if
 	// they take this tag.
@@ -824,7 +828,7 @@ func (s *HistorianService) keep(tagInfo *TagInfo, p MQTTPayload, source string, 
 
 // offer is the rows a value of a tag makes in the history (storepolicy.go).
 func (s *HistorianService) offer(t *TagInfo, p MQTTPayload, source string, m *message) []historyRow {
-	if !m.Retained {
+	if !m.Retained && !p.Past {
 		s.base.hear(t.ID, m.At, p.Ts)
 	}
 	if !t.Historize {
@@ -832,6 +836,9 @@ func (s *HistorianService) offer(t *TagInfo, p MQTTPayload, source string, m *me
 	}
 	s.sourced(t, source)
 	r := reading{at: p.Ts, source: source}
+	if p.Reason == models.ReasonManual {
+		r.source = sourceManual
+	}
 	r.value, r.quality = usable(p.V, p.Q, t.DataType)
 	if r.quality == bad && p.Q < bad && p.V != nil {
 		s.valueLog.printf("[HISTORIAN] tag %d (%s): %.80v is not a value it can have: stored as a bad reading", t.ID, t.DataType, p.V)
@@ -930,23 +937,6 @@ func (s *HistorianService) setupCloudClient() {
 	s.setCloudClient(cloud)
 
 	log.Println("[CLOUD SYNC] Successfully connected to External Cloud Broker")
-
-	// Subscribe to incoming commands from the cloud broker (Cloud -> Edge)
-	// We listen on the base topic + cmd/# and forward it directly to the local broker
-	var baseTopic string
-	s.db.QueryRow("SELECT value FROM global_settings WHERE key = 'cloud_mqtt_topic'").Scan(&baseTopic)
-	if baseTopic != "" && !strings.HasSuffix(baseTopic, "/") {
-		baseTopic += "/"
-	}
-
-	cmdTopic := fmt.Sprintf("%scmd/#", baseTopic)
-	log.Printf("[CLOUD SYNC] Subscribing to Cloud Command Topic: %s", cmdTopic)
-
-	_ = cloud.Subscribe(cmdTopic, func(topic string, payload []byte) {
-		// {baseTopic}cmd/... -> cmd/..., only for an organization that
-		// accepts writes from the cloud (cloud_commands.go).
-		s.forwardCloudCommand(baseTopic, topic, payload)
-	})
 }
 
 // maintainCloudConnection continuously attempts to reconnect to the cloud MQTT broker
@@ -998,18 +988,6 @@ func (s *HistorianService) maintainCloudConnection(host string, port int, userna
 
 			log.Println("[CLOUD SYNC] Successfully reconnected to Cloud Broker")
 
-			// Re-subscribe to command topic
-			var baseTopic string
-			s.db.QueryRow("SELECT value FROM global_settings WHERE key = 'cloud_mqtt_topic'").Scan(&baseTopic)
-			if baseTopic != "" && !strings.HasSuffix(baseTopic, "/") {
-				baseTopic += "/"
-			}
-
-			cmdTopic := fmt.Sprintf("%scmd/#", baseTopic)
-			_ = cloud.Subscribe(cmdTopic, func(topic string, payload []byte) {
-				s.forwardCloudCommand(baseTopic, topic, payload)
-			})
-
 			return // Connected successfully, exit reconnection loop
 		}
 	}
@@ -1053,7 +1031,7 @@ func (s *HistorianService) handleSparkplugMessage(d mqtt.Delivery) {
 	if topicInfo.MessageType == sparkplug.MessageTypeNBIRTH {
 		s.devices.born(nodeKey(topicInfo), sparkplugPayload.Metrics)
 	}
-	m.Names = s.nameMetrics(topicInfo, deviceKey(topicInfo), sparkplugPayload.Metrics)
+	m.Names, m.Types = s.nameMetrics(topicInfo, deviceKey(topicInfo), sparkplugPayload.Metrics)
 
 	// Process each metric - look up tags by alias directly
 	for i := range sparkplugPayload.Metrics {
@@ -1131,12 +1109,16 @@ func (s *HistorianService) handleMetric(resolve func() (*TagInfo, error), topicI
 	if !ok {
 		return
 	}
-	s.calc.observe(tagInfo.ID, mqttPayload.V, mqttPayload.Ts, mqttPayload.Q)
+	if !mqttPayload.Past {
+		s.calc.observe(tagInfo.ID, mqttPayload.V, mqttPayload.Ts, mqttPayload.Q)
+	}
 	s.forward(tagInfo, mqttPayload.V, mqttPayload.Ts, mqttPayload.Q)
 
-	// Store in Redis for real-time queries
-	if s.storeRealtimeValue(tagInfo.ID, mqttPayload) {
-		s.broadcastRealtimeUpdate(tagInfo.OrganizationID, tagInfo.ID, mqttPayload)
+	// The live value: core-api takes it from the namespace, where this one
+	// does not come.
+	if s.live != nil {
+		s.live.Put(models.TagPayload{TagID: tagInfo.ID, OrgID: tagInfo.OrganizationID, Value: mqttPayload.V, Timestamp: mqttPayload.Ts,
+			Quality: mqttPayload.Q, Past: mqttPayload.Past})
 	}
 
 	// After the forwards, which get every value: what is not worth a row here
@@ -1163,6 +1145,7 @@ func (s *HistorianService) sparkplugRows(m message) ([]historyRow, error) {
 		if metric.Name == "" {
 			metric.Name = m.Names[metric.Alias]
 		}
+		metric.Typed(m.Types[metric.Name])
 		_, resolve := s.metricTag(topicInfo, metric)
 		if resolve == nil {
 			continue
@@ -1256,39 +1239,6 @@ func (s *HistorianService) cacheOrRedis() valueCache {
 	return s.redisClient
 }
 
-// storeRealtimeValue stores the current value in Redis for real-time queries.
-//
-// It reports false, and leaves the stored value alone, when the sample is
-// older than the one already there: a batch of past readings, or a late one,
-// must not replace the current value with a reading from hours ago.
-func (s *HistorianService) storeRealtimeValue(tagID int, payload MQTTPayload) bool {
-	if s.redisAway() {
-		return false
-	}
-	realtimeKey := liveKey(tagID)
-	if payload.Ts > 0 {
-		cur, err := s.cacheOrRedis().Get(realtimeKey)
-		if s.noteRedis(err) {
-			return false
-		}
-		if err == nil && cur != "" {
-			var prev RealtimeValue
-			if json.Unmarshal([]byte(cur), &prev) == nil && prev.Ts > payload.Ts && !fromTheFuture(prev.Ts, time.Now()) {
-				return false
-			}
-		}
-	}
-	realtimeValue := RealtimeValue{
-		V:  payload.V,
-		Ts: payload.Ts,
-		Q:  payload.Q,
-	}
-	realtimeJSON, _ := json.Marshal(realtimeValue)
-	// Store with 60 day TTL
-	s.redisClient.Set(realtimeKey, string(realtimeJSON), time.Duration(realtimeCacheTTL)*time.Second)
-	return true
-}
-
 // redisAway says Redis did not answer in the last seconds. Each call to it
 // then takes seconds to fail, and the history must not go at that pace.
 func (s *HistorianService) redisAway() bool {
@@ -1303,21 +1253,6 @@ func (s *HistorianService) noteRedis(err error) bool {
 	}
 	s.redisDownAt.Store(time.Now().UnixMilli())
 	return true
-}
-
-// broadcastRealtimeUpdate publishes the update to Redis Pub/Sub
-func (s *HistorianService) broadcastRealtimeUpdate(orgID int, tagID int, payload MQTTPayload) {
-	channel := fmt.Sprintf("realtime_updates:%d", orgID)
-	message := map[string]interface{}{
-		"tag_id": tagID,
-		"v":      payload.V,
-		"ts":     payload.Ts,
-		"q":      payload.Q,
-	}
-	messageJSON, _ := json.Marshal(message)
-	if err := s.redisClient.Publish(channel, string(messageJSON)); err != nil {
-		log.Printf("Failed to publish real-time update to Redis: %v", err)
-	}
 }
 
 func getEnv(key, defaultValue string) string {

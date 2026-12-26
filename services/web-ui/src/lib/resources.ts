@@ -8,6 +8,7 @@ import type {
     ResourceSettings, RunWindow, Service, ServiceInput,
 } from '@/api/resources';
 import { fromLocalInput, toLocalInput } from '@/lib/incidents';
+import { numberOrNull, numberText, readNumber } from '@/lib/numbers';
 
 // ── now ─────────────────────────────────────────────────────────────────
 
@@ -169,20 +170,10 @@ export function byDay(bookings: Booking[], from: Date): { day: Date; bookings: B
 /** A code as the server keeps it. */
 export const asCode = (s: string) => s.trim().toUpperCase();
 
-/**
- * The number typed, null for an empty field (never NaN, never 0 by accident).
- * The comma of a decimal is read here: a number field of a browser in
- * English drops it, and 0,25 becomes 25.
- */
-export function typedNumber(s: string): number | null {
-    const v = s.trim() === '' ? NaN : Number(s.trim().replace(',', '.'));
-    return Number.isFinite(v) ? v : null;
-}
-
 /** Whether one of the fields holds something that is no number. */
-const notNumbers = (...fields: string[]) => fields.some((s) => s.trim() !== '' && typedNumber(s) === null);
+const notNumbers = (...fields: string[]) => fields.some((s) => Number.isNaN(readNumber(s)));
 
-const typed = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
+const typed = (v: number | null | undefined) => (v === null || v === undefined ? '' : numberText(v));
 
 export interface ResourceForm {
     code: string; name: string; kind: string; site_id: number | null;
@@ -213,8 +204,8 @@ export function resourceForm(r?: Resource): ResourceForm {
 export function resourceInput(f: ResourceForm): ResourceInput {
     return {
         ...f, code: asCode(f.code), name: f.name.trim(), kind: f.kind.trim(),
-        on_value: typedNumber(f.on_value) ?? 1, off_value: typedNumber(f.off_value) ?? 0,
-        lead_min: typedNumber(f.lead_min), lag_min: typedNumber(f.lag_min), power_kw: typedNumber(f.power_kw) ?? 0,
+        on_value: numberOrNull(f.on_value) ?? 1, off_value: numberOrNull(f.off_value) ?? 0,
+        lead_min: numberOrNull(f.lead_min), lag_min: numberOrNull(f.lag_min), power_kw: numberOrNull(f.power_kw) ?? 0,
         fixed_days: f.fixed_days.length === WEEK.length ? [] : f.fixed_days,
     };
 }
@@ -241,8 +232,8 @@ export const serviceForm = (s?: Service): ServiceForm => ({
 
 /** An empty price is the organization's (null), 0 is a price. */
 export const serviceInput = (f: ServiceForm): ServiceInput => ({
-    code: asCode(f.code), name: f.name.trim(), rate_per_hour: typedNumber(f.rate_per_hour) ?? 0, price_kwh: typedNumber(f.price_kwh),
-    run_threshold_kw: typedNumber(f.run_threshold_kw) ?? RUN_THRESHOLD_KW,
+    code: asCode(f.code), name: f.name.trim(), rate_per_hour: numberOrNull(f.rate_per_hour) ?? 0, price_kwh: numberOrNull(f.price_kwh),
+    run_threshold_kw: numberOrNull(f.run_threshold_kw) ?? RUN_THRESHOLD_KW,
 });
 
 /** What stops a service from being saved, as the end of an i18n key. */
@@ -265,7 +256,7 @@ export const DEFAULT_TIMEZONE = 'Europe/Rome';
 /** The settings to save, null while a value is missing: an empty field is not a 0. */
 export function settingsInput(f: SettingsForm): ResourceSettings | null {
     const [lead_min, lag_min, default_min, merge_gap_min, price_kwh] =
-        [f.lead_min, f.lag_min, f.default_min, f.merge_gap_min, f.price_kwh].map(typedNumber);
+        [f.lead_min, f.lag_min, f.default_min, f.merge_gap_min, f.price_kwh].map(numberOrNull);
     if (lead_min === null || lag_min === null || !default_min || merge_gap_min === null || price_kwh === null || !f.currency.trim()) return null;
     return { timezone: f.timezone.trim() || DEFAULT_TIMEZONE, currency: f.currency.trim(), energy_tag_id: f.energy_tag_id, lead_min, lag_min, default_min, merge_gap_min, price_kwh };
 }
@@ -287,7 +278,7 @@ export function bookingInput(f: BookingForm, b?: Booking): BookingInput {
     const was = bookingForm(b);
     const sent: BookingInput = {
         resource: asCode(f.resource) || null, start: fromLocalInput(f.start) ?? null, end: fromLocalInput(f.end) ?? null,
-        title: f.title.trim() || null, customer: f.customer.trim() || null, people: typedNumber(f.people),
+        title: f.title.trim() || null, customer: f.customer.trim() || null, people: numberOrNull(f.people),
     };
     const keep = (Object.keys(was) as (keyof BookingForm)[]).filter((k) => (b ? f[k] !== was[k] : sent[k] !== null));
     return Object.fromEntries(keep.map((k) => [k, sent[k]]));
@@ -343,7 +334,7 @@ export function connectorInput(f: ConnectorForm): ConnectorInput {
         name: f.name.trim(), kind: f.kind, enabled: f.enabled, mapping,
         config: {
             ...(f.kind === 'csv' ? { delimiter: f.delimiter } : {
-                url: f.url.trim(), items_path: f.items_path.trim(), interval_min: typedNumber(f.interval_min) ?? 0,
+                url: f.url.trim(), items_path: f.items_path.trim(), interval_min: numberOrNull(f.interval_min) ?? 0,
                 auth_header: f.auth_header.trim(), auth_prefix: f.auth_prefix.trim(),
             }),
             format: {

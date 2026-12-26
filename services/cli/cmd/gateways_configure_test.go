@@ -8,24 +8,24 @@ import (
 func TestMergeGatewayConfig(t *testing.T) {
 	var cur map[string]interface{}
 	// As the server returns it: numbers decode as float64.
-	_ = json.Unmarshal([]byte(`{"broker_host":"b","stale_after_minutes":420,"x":1}`), &cur)
+	_ = json.Unmarshal([]byte(`{"host":"b","stale_after_s":25200,"port":1883,"x":1}`), &cur)
 
-	next, diff := mergeGatewayConfig(cur, map[string]interface{}{"stale_after_minutes": 1440, "alarms_on_history": true}, []string{"x", "absent"})
-	if len(diff) != 3 {
+	next, diff := mergeGatewayConfig(cur, map[string]interface{}{"stale_after_s": 86400, "alarms_on_history": true, "port": nil}, []string{"x", "absent"})
+	if len(diff) != 4 {
 		t.Fatalf("diff = %v", diff)
 	}
-	if next["broker_host"] != "b" || next["stale_after_minutes"] != 1440 || next["alarms_on_history"] != true {
+	if next["host"] != "b" || next["stale_after_s"] != 86400 || next["alarms_on_history"] != true {
 		t.Fatalf("next = %v", next)
 	}
-	if _, ok := next["x"]; ok {
-		t.Fatal("x should be removed")
+	if len(next) != 3 {
+		t.Fatalf("x and port should be removed: %v", next)
 	}
-	if cur["stale_after_minutes"] != float64(420) {
+	if cur["stale_after_s"] != float64(25200) || cur["port"] != float64(1883) {
 		t.Fatal("the current config must not be modified")
 	}
 
 	// Already as asked: nothing to write.
-	if _, diff := mergeGatewayConfig(cur, map[string]interface{}{"stale_after_minutes": 420}, nil); len(diff) != 0 {
+	if _, diff := mergeGatewayConfig(cur, map[string]interface{}{"stale_after_s": 25200}, nil); len(diff) != 0 {
 		t.Fatalf("diff = %v", diff)
 	}
 }

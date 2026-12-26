@@ -262,7 +262,11 @@ func TestMQTTLoginsFollowTheDatabase(t *testing.T) {
 	}
 	cred := func(org int) (user, pass string) {
 		t.Helper()
-		if err := db.QueryRowContext(ctx, `SELECT username, password FROM org_mqtt_credentials WHERE org_id = $1`, org).Scan(&user, &pass); err != nil {
+		err := db.QueryRowContext(ctx, `SELECT username, password FROM org_mqtt_credentials WHERE org_id = $1`, org).Scan(&user, &pass)
+		if err == nil && !crypto.Sealed(pass) {
+			t.Errorf("the password of organization %d is stored in the clear", org)
+		}
+		if pass, err = crypto.Open(pass); err != nil {
 			t.Fatal(err)
 		}
 		return user, pass
@@ -338,4 +342,71 @@ func TestMQTTLoginsFollowTheDatabase(t *testing.T) {
 		"org-1-ext-scada-0a0b0c": "missing", "org-3": "missing", "org-3-ui": "missing",
 		"org-1": "edge1 org-1-role", "scada-by-hand": "x ", "core-api": " admin",
 	})
+}
+
+// The database is restored on a server with another ENCRYPTION_KEY. What the
+// broker knows goes on working, so that the edge boxes in the field are not left
+// outside; what it does not know is made again, and the web UI's always is.
+func TestMQTTLoginsStoredWithAnotherKey(t *testing.T) {
+	seal := func(s string) string {
+		t.Helper()
+		v, err := crypto.Seal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	t.Setenv("ENCRYPTION_KEY", testKey)
+	db := schemaDB(t,
+		`CREATE TABLE organizations (id INT PRIMARY KEY, name TEXT)`,
+		`CREATE TABLE sites (id INT PRIMARY KEY, org_id INT, name TEXT)`,
+		`CREATE TABLE areas (id INT PRIMARY KEY, site_id INT)`,
+		`CREATE TABLE gateways (id INT PRIMARY KEY, area_id INT)`,
+		`CREATE TABLE org_mqtt_credentials (org_id INT UNIQUE, username TEXT UNIQUE, password TEXT, ui_username TEXT, ui_password TEXT)`,
+		`CREATE TABLE mqtt_external_clients (id SERIAL, org_id INT, username TEXT, password_enc TEXT, enabled BOOL, can_write BOOL)`,
+		`INSERT INTO organizations VALUES (1, 'Acme'), (2, 'Beta')`,
+		`INSERT INTO org_mqtt_credentials VALUES (1, 'org-1', '`+seal("edge1")+`', 'org-1-ui', '`+seal("ui1")+`')`)
+	b := mqtttest.New(t)
+	b.Start()
+	broker := startFakeDynsec(t, b)
+	core := testMQTT(t, b, "core-api")
+	NewMQTTRoleReconciler(db, mqtt.NewDynsecClient(core)).Once(t.Context())
+	if got := broker.login("org-1"); got != "edge1 org-1-role" {
+		t.Fatalf("org-1 is %q", got)
+	}
+	stored := func() (pass, ui string) {
+		t.Helper()
+		if err := db.QueryRowContext(t.Context(), `SELECT password, ui_password FROM org_mqtt_credentials WHERE org_id = 1`).Scan(&pass, &ui); err != nil {
+			t.Fatal(err)
+		}
+		return pass, ui
+	}
+	was, _ := stored()
+
+	t.Setenv("ENCRYPTION_KEY", anotherKey)
+	r := NewMQTTRoleReconciler(db, mqtt.NewDynsecClient(core))
+	r.Once(t.Context())
+	if got := broker.login("org-1"); got != "edge1 org-1-role" {
+		t.Errorf("the boxes' login was changed under them: %q", got)
+	}
+	pass, ui := stored()
+	if pass != was {
+		t.Error("their password was replaced: with the first key back it could be read again")
+	}
+	plain, err := crypto.Open(ui)
+	if err != nil || broker.login("org-1-ui") != plain+" org-1-ui-role" {
+		t.Errorf("the web UI's login: %q on the broker, %q stored (%v)", broker.login("org-1-ui"), plain, err)
+	}
+	if r.lastErr["organization 1"] == "" {
+		t.Error("nobody is told")
+	}
+
+	// The broker's file is lost too: nothing is left that knows the password.
+	broker.wipe()
+	r.Once(t.Context())
+	pass, _ = stored()
+	plain, err = crypto.Open(pass)
+	if err != nil || plain == "edge1" || broker.login("org-1") != plain+" org-1-role" {
+		t.Errorf("a new broker: %q on it, %q stored (%v)", broker.login("org-1"), plain, err)
+	}
 }

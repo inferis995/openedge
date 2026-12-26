@@ -76,7 +76,7 @@ func CORS(allowed []string) gin.HandlerFunc {
 		AllowHeaders:               []string{"Origin", "Content-Type", "Authorization", "X-Organization-ID"},
 		// What a page of another address may read: the name of a file, how many
 		// rows it or an answer has, and when to try again.
-		ExposeHeaders:    []string{"Content-Length", "Content-Disposition", "Retry-After", "X-Rows", "X-Truncated", pagecursor.Header},
+		ExposeHeaders:    []string{"Content-Length", "Content-Disposition", "Retry-After", "X-Rows", "X-Truncated", pagecursor.Header, pagecursor.TotalHeader},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
 	})

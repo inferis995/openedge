@@ -206,7 +206,7 @@ func (h *CustomKPIsHandler) definitions(ctx context.Context, sc dashScope, activ
 		JOIN gateways g ON g.id = t.gateway_id
 		JOIN areas a ON a.id = g.area_id
 		JOIN sites s ON s.id = a.site_id
-		WHERE (k.active OR NOT $1) AND `+sc.orgCol("s.org_id")+`
+		WHERE (k.active OR NOT $1) AND `+sc.tags("k.tag_id")+`
 		ORDER BY k.name, k.id`, active)
 	if err != nil {
 		return nil, err
@@ -377,6 +377,7 @@ func (h *CustomKPIsHandler) evaluate(asked context.Context, sc dashScope) (map[i
 		// It is for everyone who asks meanwhile, whoever came first.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(asked), 30*time.Second)
 		defer cancel()
+		sc.plant = nil // for every account of the organization, whatever it sees of it
 		defs, err := h.definitions(ctx, sc, true)
 		if err != nil || len(defs) == 0 {
 			return map[int]*KPIFigure{}, err

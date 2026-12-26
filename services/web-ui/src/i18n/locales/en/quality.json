@@ -1,0 +1,38 @@
+{
+  "quality": {
+    "good": "Good",
+    "good_hint": "The device gave this value.",
+    "uncertain": "Uncertain",
+    "uncertain_hint": "There is a value, but the device marks it as doubtful.",
+    "bad": "Bad",
+    "bad_hint": "There is no value to use: the last one known is shown.",
+    "unknown": "Unknown",
+    "unknown_hint": "No value has arrived yet.",
+    "reason": {
+      "comm_failure": "Not answering",
+      "device_error": "Refused by the device",
+      "sensor_failure": "Sensor fault",
+      "out_of_range": "Out of range",
+      "config_error": "Wrong configuration",
+      "stale": "Old",
+      "no_data": "Never received",
+      "disabled": "Off",
+      "manual": "Forced by hand",
+      "simulated": "Simulated",
+      "input_not_good": "Inputs not good"
+    },
+    "reason_hint": {
+      "comm_failure": "The device does not answer: check that it is on, its cable and the gateway's address.",
+      "device_error": "The device answers, but refuses this point or says its value is not valid.",
+      "sensor_failure": "The reading is outside what a working sensor can give: check the sensor and its cable.",
+      "out_of_range": "The reading is beyond the configured range: the value is held at the limit.",
+      "config_error": "The tag's address or data type does not fit the device: correct the tag.",
+      "stale": "The source has sent no value for longer than allowed.",
+      "no_data": "No value has arrived since the driver started: check the tag's address.",
+      "disabled": "The tag or its gateway is switched off.",
+      "manual": "A person set this value, it does not come from the device.",
+      "simulated": "The value is generated, there is no device behind it.",
+      "input_not_good": "A calculated value whose input tags are not good."
+    }
+  }
+}

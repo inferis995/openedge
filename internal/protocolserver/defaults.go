@@ -34,7 +34,7 @@ func LoadCandidates(ctx context.Context, db *sql.DB, orgID int) ([]Candidate, er
 	}
 	ex := map[int]extra{}
 	rows, err := db.QueryContext(ctx, `
-		SELECT t.id, COALESCE(e.writable, false), COALESCE(e.description, ''), COALESCE(t.value_labels::text, '')
+		SELECT t.id, COALESCE(e.writable, false), t.description, COALESCE(t.value_labels::text, '')
 		FROM tags t
 		JOIN gateways g ON g.id = t.gateway_id JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
 		LEFT JOIN eng_points e ON e.tag_id = t.id AND e.org_id = s.org_id

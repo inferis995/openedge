@@ -177,7 +177,7 @@ if [ -z "$(get BACKUP_AGE_RECIPIENT)" ]; then
 fi
 
 if [ -z "$(get REDIS_PASSWORD)" ]; then
-    note "REDIS_PASSWORD is empty — Redis accepts any client on the Docker network."
+    note "REDIS_PASSWORD is empty — Redis accepts any client on the Docker network, the drivers' containers included. 'make setup-env' makes one."
 fi
 
 # ── Report ───────────────────────────────────────────────────────────────────

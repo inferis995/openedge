@@ -13,14 +13,14 @@ import type { StatusTone } from '@/lib/status';
 import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import { RangeBar } from '@/components/ui/range-bar';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { BIG } from '@/components/mes/WorkPanel';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { cn } from '@/lib/utils';
-import { batchFormula, conditionText, endText, outOf, rangeText, recordOf, typed, type Formula } from './text';
+import { batchFormula, conditionText, endText, outOf, rangeText, recordOf, unreadable, type Formula } from './text';
+import { ValueText } from './NumInput';
 
 // Finished well is a lamp and plain words, not something that asks for anybody.
 const toneOf = (s: BatchState): StatusTone => (s === 'complete' ? 'good' : STATE_TONE[s]);
@@ -245,7 +245,7 @@ export function ConfirmDialog({ batch, phase, onClose }: { batch: Batch; phase: 
     });
     if (!phase) return null;
     const fields = phase.definition.record ?? [];
-    const missing = fields.some((f) => f.required && !(values[f.key] ?? '').trim());
+    const missing = unreadable(values) || fields.some((f) => f.required && !(values[f.key] ?? '').trim());
     return (
         <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
             <DialogContent className="sm:max-w-lg">
@@ -263,9 +263,10 @@ export function ConfirmDialog({ batch, phase, onClose }: { batch: Batch; phase: 
                                 return (
                                     <Field key={f.key} htmlFor={`rec-${f.key}`} optional={!f.required}
                                         label={<>{f.name}{f.unit && <span className="font-normal text-muted-foreground"> ({f.unit})</span>}</>}
+                                        error={unreadable(v) && t('tags.problem.bad_number')}
                                         hint={out ? <span className="font-medium text-status-warning">{range}, {t('batch.out_of_limits')}</span> : range}>
-                                        <Input id={`rec-${f.key}`} className="h-12 text-lg max-sm:h-12 max-sm:text-lg" inputMode={range ? 'decimal' : 'text'} value={v}
-                                            onChange={(e) => setValues((s) => ({ ...s, [f.key]: typed(e.target.value) }))} />
+                                        <ValueText id={`rec-${f.key}`} className="h-12 text-lg max-sm:h-12 max-sm:text-lg" inputMode={range ? 'decimal' : 'text'} value={v}
+                                            onChange={(x) => setValues((s) => ({ ...s, [f.key]: x }))} />
                                     </Field>
                                 );
                             })}

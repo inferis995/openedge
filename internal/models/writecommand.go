@@ -11,6 +11,8 @@ import "time"
 // expire, and a driver that does not read it executes them however old they
 // are. See internal/commands for why that matters.
 type WriteCommand struct {
+	// ID ties the command to its result (WriteResult.ID).
+	ID       string      `json:"id,omitempty"`
 	TagID    int         `json:"tag_id"`
 	Code     string      `json:"code"`
 	Value    interface{} `json:"value"`
@@ -40,4 +42,18 @@ func NewWriteCommand(tagID int, code string, value interface{}, dataType string)
 		DataType: dataType,
 		IssuedAt: time.Now().UnixMilli(),
 	}
+}
+
+// WriteResult is the body of cmd/write/result/{gateway}: what the device made
+// of a command.
+type WriteResult struct {
+	ID      string `json:"id,omitempty"`
+	TagID   int    `json:"tag_id"`
+	Success bool   `json:"success"`
+	Message string `json:"message"`
+	// ReadBack is what the device holds after the write, in its own units,
+	// when it could be read.
+	ReadBack    interface{} `json:"read_back,omitempty"`
+	Timestamp   int64       `json:"ts"`
+	RecipeRunID int64       `json:"recipe_run_id,omitempty"`
 }

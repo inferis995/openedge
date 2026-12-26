@@ -10,22 +10,22 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	_ "github.com/ralph/industrial-edge-middleware/docs/reference/api"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms/workflow"
+	"github.com/ralph/industrial-edge-middleware/internal/apikeys"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
 	"github.com/ralph/industrial-edge-middleware/internal/bg"
+	"github.com/ralph/industrial-edge-middleware/internal/brokerstats"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/connectors"
@@ -36,6 +36,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/forecast"
 	"github.com/ralph/industrial-edge-middleware/internal/gatewayhealth"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
 	"github.com/ralph/industrial-edge-middleware/internal/memlimit"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
@@ -43,11 +44,10 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 	"github.com/ralph/industrial-edge-middleware/internal/push"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
-	"github.com/ralph/industrial-edge-middleware/internal/scaling"
-	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/telemetry"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
@@ -66,58 +66,6 @@ var influxWriter *connectors.InfluxDBConnector
 
 // haHandler answers which server of an active/standby pair is active.
 var haHandler *handlers.HAHandler
-
-// owners checks that a live value is for the tag of its topic (its place in
-// the Unified Namespace); rejectedLive counts those that were not.
-var owners *uns.Directory
-var rejectedLive atomic.Int64
-
-// scalingCache maps tag_id → scaling.Config for tags that have EU scaling
-// enabled. Loaded at startup and refreshed every 30 s so config changes
-// from the UI take effect without a restart.
-var scalingCache sync.Map // map[int]scaling.Config
-
-func loadScalingCache(database *sql.DB) {
-	rows, err := database.Query(
-		`SELECT id, scaling_raw_min, scaling_raw_max, scaling_eu_min, scaling_eu_max, scaling_clamp, invert
-		 FROM tags WHERE scaling_enabled = true`,
-	)
-	if err != nil {
-		log.Printf("[scaling] cache load error: %v", err)
-		return
-	}
-	defer rows.Close()
-
-	// Build a temporary map, then swap into the sync.Map atomically.
-	newEntries := map[int]scaling.Config{}
-	for rows.Next() {
-		var id int
-		var cfg scaling.Config
-		cfg.Enabled = true
-		if err := rows.Scan(&id, &cfg.RawMin, &cfg.RawMax, &cfg.EuMin, &cfg.EuMax, &cfg.Clamp, &cfg.Invert); err != nil {
-			log.Printf("[scaling] scan error: %v", err)
-			continue
-		}
-		newEntries[id] = cfg
-	}
-	if err := rows.Err(); err != nil {
-		log.Printf("[scaling] cache load error (keeping the current one): %v", err)
-		return
-	}
-
-	// Delete stale entries.
-	scalingCache.Range(func(k, _ interface{}) bool {
-		if _, keep := newEntries[k.(int)]; !keep {
-			scalingCache.Delete(k)
-		}
-		return true
-	})
-	// Store new/updated entries.
-	for id, cfg := range newEntries {
-		scalingCache.Store(id, cfg)
-	}
-	log.Printf("[scaling] cache refreshed: %d scaled tag(s)", len(newEntries))
-}
 
 func main() {
 	// `core-api --version`: the release this binary was built from
@@ -184,16 +132,6 @@ func main() {
 	// matter what the operator configured.
 	db.WhenSchemaReady(func() { db.BootstrapAdmin(database) })
 
-	// Load EU scaling config once at startup, then refresh every 30 s.
-	bg.Loop(context.Background(), "scaling cache", func(context.Context) {
-		loadScalingCache(database)
-		t := time.NewTicker(30 * time.Second)
-		defer t.Stop()
-		for range t.C {
-			loadScalingCache(database)
-		}
-	})
-
 	// Load Redis configuration (needed before MQTT for health tracking)
 	redisHost := getEnv("REDIS_HOST", "localhost")
 	redisPort := getEnvInt("REDIS_PORT", 6379)
@@ -248,6 +186,8 @@ func main() {
 	// What arrives is worked on by queues of its own kind, never where it is
 	// received: see realtimeShards.
 	liveValues := newRealtimeShards("live values", 8, 10000)
+	live = livevalue.New(redisClient)
+	bg.Loop(context.Background(), "live values writer", live.Run)
 	alarmEvents := newRealtimeShards("alarms", 4, 5000)
 	commands := newRealtimeShards("commands", 1, 1000)
 	health := newRealtimeShards("gateway health", 2, 5000)
@@ -263,8 +203,9 @@ func main() {
 	// parallel, each checked to be the topic's own tag), and the write
 	// requests of the logins an administrator allowed to write.
 	owners = uns.NewDirectory(database)
+	prepareUNSSync(database, mqttClient, redisClient)
 	_ = mqttClient.SubscribeRetained(topics.UNSFilter, func(topic string, payload []byte, retained bool) {
-		handleUNSMessage(topic, payload, retained, liveValues, commands, redisClient, database, mqttClient)
+		handleUNSMessage(topic, payload, retained, liveValues, commands, database, mqttClient)
 	})
 	// The broker keeps every measure's last value: reading them again is how
 	// the live values recover from a Redis that lost them, or from a time when
@@ -284,13 +225,16 @@ func main() {
 		})
 	})
 
+	// Every write goes through it: made before anything that may write.
+	writer = handlers.NewWriter(database, mqttClient)
+
 	// Comm_loss across driver restarts: silences opened and closed every 5
 	// minutes.
 	startCommLossSweep(database, redisClient)
 
 	// The retained part of the namespace (metadata, cleared topics)
 	// follows the configuration.
-	startUNSSync(database, mqttClient, redisClient)
+	startUNSSync(mqttClient)
 	// The rules' actions (engine-historian judges, core-api acts).
 	startRuleActions(database, mqttClient)
 	handlersHook(database)
@@ -308,14 +252,19 @@ func main() {
 	})
 
 	// Write commands from external sources (cloud, mobile apps, etc.)
-	_ = mqttClient.Subscribe("sys/write/#", func(topic string, payload []byte) {
-		commands.run("", func() { handleMQTTWrite(topic, payload, database, mqttClient) })
+	_ = mqttClient.SubscribeRetained("sys/write/#", func(topic string, payload []byte, retained bool) {
+		commands.run("", func() { handleMQTTWrite(topic, payload, retained, database, mqttClient) })
+	})
+
+	// The drivers' diagnostics.
+	_ = mqttClient.Subscribe(topics.GatewayStatusFilter, func(topic string, payload []byte) {
+		health.run(topic, func() { keepGatewayStatus(topic, payload, redisClient, database) })
 	})
 
 	// Edge manager heartbeats: sys/edge/{org_id}/ping
 	// Edge manager publishes every 30 s; we store the timestamp in Redis
 	// with a 90 s TTL so the edge-status endpoint can detect offline edges.
-	_ = mqttClient.Subscribe("sys/edge/#", func(topic string, payload []byte) {
+	_ = mqttClient.Subscribe("sys/edge/+/ping", func(topic string, _ []byte) {
 		// topic format: sys/edge/{org_id}/ping
 		parts := strings.Split(topic, "/")
 		if len(parts) == 4 && parts[3] == "ping" {
@@ -409,18 +358,15 @@ func main() {
 	areasHandler := handlers.NewAreasHandler(database, mqttClient)
 	gatewaysHandler := handlers.NewGatewaysHandler(database, mqttClient, redisClient)
 	gatewaysHandler.SetDynsec(dynsecClient)
-	tagsHandler := handlers.NewTagsHandler(database, mqttClient, redisClient)
+	tagsHandler := handlers.NewTagsHandler(database, mqttClient, redisClient, writer)
 	alarmsHandler := handlers.NewAlarmHandler(database, mqttClient)
 	realtimeHandler := handlers.NewRealtimeHandler(redisClient, allowedOrigins)
-
-	// Create settings manager for publish mode configuration
-	settingsMgr := settings.NewManager(database)
 
 	// Create history handler with PostgreSQL (no InfluxDB)
 	historyHandler := handlers.NewHistoryHandler(database)
 	storageHandler := handlers.NewStorageHandler(database)
 
-	systemHandler := handlers.NewSystemHandler(database, mqttClient, settingsMgr)
+	systemHandler := handlers.NewSystemHandler(database, mqttClient)
 	mqttClientsHandler := handlers.NewMQTTExternalClientsHandler(database, dynsecClient)
 	systemHandler.SetRedisClient(redisClient)
 	diagnosticsHandler := handlers.NewDiagnosticsHandler(database, redisClient)
@@ -436,6 +382,9 @@ func main() {
 		}
 		return v, err
 	}
+	// An account limited to some sites or areas stays inside them, whatever
+	// the route: what it names is checked, what is elsewhere is left out.
+	middleware.PlantGuard = plantscope.Guard(database, middleware.GetUserID)
 	authService := auth.NewService(database)
 	// Report download links are signed with a key derived from the JWT
 	// secret (internal/reports/link.go).
@@ -609,8 +558,10 @@ func main() {
 			gateways.POST("", middleware.RequireRole(models.RoleAdmin), gatewaysHandler.Create)
 			gateways.GET("", gatewaysHandler.List)
 			gateways.GET("/:id", gatewaysHandler.Get)
+			gateways.GET("/:id/diagnostics", gatewaysHandler.Diagnostics)
 			gateways.DELETE("/:id", middleware.RequireRole(models.RoleAdmin), gatewaysHandler.Delete)
 			gateways.PUT("/:id", middleware.RequireRole(models.RoleAdmin), gatewaysHandler.Update)
+			gateways.POST("/:id/copy", middleware.RequireRole(models.RoleAdmin), gatewaysHandler.Copy)
 			gateways.POST("/:id/test", middleware.RequireRole(models.RoleAdmin), gatewaysHandler.TestConnection)
 			gateways.POST("/:id/browse", middleware.RequireRole(models.RoleAdmin), gatewaysHandler.BrowseNodes)
 			gateways.GET("/:id/opcua-certificate", middleware.RequireRole(models.RoleAdmin), gatewaysHandler.OPCUACertificate)
@@ -737,8 +688,6 @@ func main() {
 		tags := api.Group("/tags")
 		tags.Use(middleware.RequireAuth, middleware.OrganizationContext())
 		{
-			log.Println("[API] Registering Tags routes including Import/Export")
-			// Import/Export endpoints for bulk tag management - params must be registered before wildcards if possible (though Gin handles priority)
 			tags.POST("/import", middleware.RequireRole(models.RoleAdmin), tagsHandler.ImportTags)
 			// A CSV or Excel sheet: previewed row by row, then applied.
 			tags.POST("/import/file", middleware.RequireRole(models.RoleAdmin), tagsHandler.ImportTagSheet)
@@ -771,25 +720,20 @@ func main() {
 			tags.GET("/:id", tagsHandler.Get)
 			tags.DELETE("/:id", middleware.RequireRole(models.RoleAdmin), tagsHandler.Delete)
 			tags.PUT("/:id", middleware.RequireRole(models.RoleAdmin), tagsHandler.Update)
+			tags.PUT("/bulk", middleware.RequireRole(models.RoleAdmin), tagsHandler.BulkUpdate)
+			tags.POST("/bulk-delete", middleware.RequireRole(models.RoleAdmin), tagsHandler.BulkDelete)
+			// Who uses a tag, what it was before, and a value in place of the
+			// device's while a sensor is out of order (docs/modules/TAGS.md).
+			tags.GET("/:id/usage", tagsHandler.Usage)
+			tags.GET("/:id/revisions", tagsHandler.Revisions)
+			tags.POST("/:id/revisions/:rev/restore", middleware.RequireRole(models.RoleAdmin), tagsHandler.Restore)
+			tags.PUT("/:id/force", middleware.RequireRole(models.RoleAdmin), tagsHandler.Force)
+			tags.DELETE("/:id/force", middleware.RequireRole(models.RoleAdmin), tagsHandler.Unforce)
 			tags.GET("/:id/current", tagsHandler.GetCurrentValue)
 			tags.GET("/:id/shadow", tagsHandler.GetShadow)
 			tags.GET("/shadows", tagsHandler.GetShadowBatch)
-			// Commanding a physical output is the most consequential thing this
-			// API does, and it was the one mutating tag route with no check at
-			// all: Create, Update and Delete each require admin, while /write
-			// accepted any authenticated user in the organization.
-			//
-			// The granular permission existed the whole time — can_write_tags,
-			// stored per user, editable from the Users page, with this very
-			// middleware written to enforce it — and RequirePermission was
-			// mounted on no route in the codebase. Unchecking the box saved,
-			// displayed as unchecked, and changed nothing.
-			//
-			// Admins pass unconditionally (see RequirePermission); everyone else
-			// needs the flag. Users with no row default to denied, so after this
-			// upgrade an operator who was writing setpoints yesterday must be
-			// granted the permission explicitly — deliberately, because the
-			// alternative is inferring consent to command a plant.
+			// Commanding a device takes its own permission, whoever asks: an
+			// administrator has it, everybody else only if it was given.
 			tags.POST("/:id/write",
 				middleware.RequirePermission(database, middleware.PermWriteTags),
 				tagsHandler.Write)
@@ -805,7 +749,7 @@ func main() {
 		// the plant).
 		var currentValues handlers.CurrentValues
 		if redisClient != nil {
-			currentValues = handlers.RedisCurrentValues(redisClient.Get)
+			currentValues = handlers.RedisCurrentValues(redisClient)
 		}
 		calcHandler := handlers.NewCalcHandler(database, mqttClient, currentValues)
 		calcTags := api.Group("/calculated-tags")
@@ -921,7 +865,6 @@ func main() {
 			system.GET("/mqtt/external-clients", middleware.RequireGlobalAdmin(), mqttClientsHandler.ListAll)
 			system.GET("/mqtt/external-clients/:id/password", middleware.RequireGlobalAdmin(), mqttClientsHandler.RevealGlobal)
 			system.GET("/mqtt/broker-clients", middleware.RequireGlobalAdmin(), mqttClientsHandler.BrokerList)
-			system.GET("/metrics", systemHandler.GetMetrics)
 			// The release this server runs (docs/development/RELEASES.md); any logged-in user.
 			system.GET("/version", handlers.SystemVersion)
 			// Fire a synthetic alarm to every configured notification channel.
@@ -982,6 +925,7 @@ func main() {
 			users.PUT("/:id", usersHandler.Update)
 			users.DELETE("/:id", usersHandler.Delete)
 			users.POST("/:id/unlock", usersHandler.Unlock)
+			users.DELETE("/:id/mfa", usersHandler.ResetMFA)
 		}
 
 		// CSV reports — operator-facing exports for history, alarms and the
@@ -1060,7 +1004,7 @@ func main() {
 
 		// Recipe management — operator loads a named set of (tag, value) pairs
 		// in one shot to the PLCs. Scoped to the caller's organization.
-		recipesHandler := handlers.NewRecipesHandler(database, mqttClient)
+		recipesHandler := handlers.NewRecipesHandler(database, writer)
 		recipes := api.Group("/recipes")
 		recipes.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Recipes))
 		{
@@ -1385,6 +1329,9 @@ func main() {
 		// Tenant billing, occupancy, special systems (docs/modules/TENANT_BILLING.md,
 		// OCCUPANCY.md, SPECIAL_SYSTEMS.md).
 		registerTenantsOccupancySpecial(router, database, haNode)
+		go runJob(database, haNode, "api-keys", envDuration("OPENEDGE_API_KEYS_TICK", time.Hour), func(ctx context.Context) {
+			warnOfExpiringKeys(ctx, database)
+		})
 		// Bulk engineering: templates, EDE, Project Haystack (docs/modules/ENGINEERING.md).
 		registerEngineering(router, database, mqttClient)
 		// Shift logbook and sequence of events (docs/modules/SHIFT_LOG.md, docs/modules/SOE.md).
@@ -1592,7 +1539,7 @@ func main() {
 		// Edge managers call this on startup to get their gateway config + MQTT creds.
 		edgeConfigHandler := handlers.NewEdgeConfigHandler(database)
 		edge := api.Group("/edge")
-		edge.Use(middleware.RequireAPIKey(database))
+		edge.Use(middleware.RequireAPIKey(database, apikeys.Edge))
 		{
 			edge.GET("/config", edgeConfigHandler.Get)
 		}
@@ -1602,7 +1549,7 @@ func main() {
 
 		// i3X Access API (CESMII standard) – read/write industrial data via
 		// a vendor-neutral REST interface compatible with CESMII i3X v1 spec.
-		i3xHandler := handlers.NewI3XHandler(database, mqttClient, redisClient)
+		i3xHandler := handlers.NewI3XHandler(database, mqttClient, redisClient, writer)
 		i3x := api.Group("/i3x/v1")
 		i3x.Use(middleware.RequireAuth, middleware.OrganizationContext())
 		{
@@ -1666,7 +1613,7 @@ func main() {
 		// to every box that ever ran, which is why no installation has ever
 		// shown a heartbeat or picked up an OTA update.
 		edgeUpdate := api.Group("/edge")
-		edgeUpdate.Use(middleware.RequireAPIKey(database))
+		edgeUpdate.Use(middleware.RequireAPIKey(database, apikeys.Edge))
 		{
 			edgeUpdate.GET("/update-check", updatesH.EdgeUpdateCheck)
 			edgeUpdate.POST("/update-status", updatesH.EdgeUpdateStatus)
@@ -1725,6 +1672,9 @@ func main() {
 	// Last, now that whoever handles the messages is ready for them. In the
 	// background: the API does not wait for a broker.
 	bg.Go("mqtt connect", func() { connectBroker("MQTT", mqttClient) })
+	broker := brokerstats.Watch(&mqttCfg)
+	defer broker.Close()
+	prometheus.MustRegister(broker)
 	if cloudMqttClient != nil {
 		bg.Go("cloud mqtt connect", func() { connectBroker("cloud MQTT", cloudMqttClient) })
 	}
@@ -1769,12 +1719,6 @@ func getEnvInt(key string, defaultValue int) int {
 	return defaultValue
 }
 
-// GatewayHealthStatus represents the health status cached in Redis
-type GatewayHealthStatus struct {
-	Status   string `json:"status"`    // "online" or "offline"
-	LastSeen int64  `json:"last_seen"` // Unix timestamp in milliseconds
-}
-
 // handleGatewayHealthUpdate processes gateway health status updates from MQTT
 // Topics: sys/health/{gateway_id}
 // Payload: "online" or "offline"
@@ -1785,8 +1729,6 @@ func parseHealthPayload(payload []byte) (string, bool) {
 }
 
 func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.Client, db *sql.DB) {
-	log.Printf("[HEALTH] Received health update - topic: %s, payload: %s", topic, string(payload))
-
 	// Both shapes, for as long as a rollout takes. Drivers are updated one
 	// container at a time, so the same broker carries sys/health/{gateway} and
 	// sys/health/{org}/{gateway} at once; understanding only the newer one
@@ -1813,15 +1755,6 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 		}
 	}
 
-	if status == gatewayhealth.StatusOnline && db != nil {
-		silent, err := silentGateway(context.Background(), db, redisClient, gatewayID, plant)
-		if err != nil {
-			log.Printf("[HEALTH] %v", err)
-		} else if silent {
-			status = gatewayhealth.StatusOffline
-		}
-	}
-
 	// The database first: Redis is a cache the UI paints a dot from, and it is
 	// optional. What decides whether anyone is TOLD the gateway is down has to
 	// survive a Redis that is not running.
@@ -1834,12 +1767,11 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 	}
 
 	if redisClient == nil {
-		log.Printf("[HEALTH] Redis client is nil, cannot cache health status")
 		return
 	}
 
 	// Create health status structure
-	healthStatus := GatewayHealthStatus{
+	healthStatus := handlers.GatewayHealthStatus{
 		Status:   status,
 		LastSeen: time.Now().UnixMilli(),
 	}
@@ -1855,136 +1787,23 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 	key := fmt.Sprintf("gateway_health:%d", gatewayID)
 	if err := redisClient.Set(key, string(statusJSON), 0); err != nil {
 		log.Printf("Error storing health status for gateway %d: %v", gatewayID, err)
-		return
 	}
-
-	log.Printf("Gateway %d health status updated: %s", gatewayID, status)
 }
 
-// handleDataUpdate processes tag data updates from MQTT
-// Payload: TagPayload JSON; retained says the broker kept the message from
-// before: it is not news.
-func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *redis.Client) {
-	if redisClient == nil {
+// keepGatewayStatus stores the diagnostics of a gateway's driver, if the
+// gateway is of the organization in the topic, which is the part the broker
+// checks.
+func keepGatewayStatus(topic string, payload []byte, redisClient *redis.Client, db *sql.DB) {
+	orgID, gatewayID, ok := topics.ParseGatewayStatus(topic)
+	if !ok || redisClient == nil {
 		return
 	}
-
-	var update models.TagPayload
-
-	if err := json.Unmarshal(payload, &update); err != nil {
-		// Only log verbose error if needed, avoiding spam
-		return
+	err := gatewayOfOrg(context.Background(), db, gatewayID, orgID)
+	if err == nil {
+		err = handlers.KeepGatewayStatus(redisClient, gatewayID, payload)
 	}
-
-	if update.TagID == 0 {
-		return
-	}
-	key := fmt.Sprintf("realtime:%d", update.TagID)
-	// A time that cannot be true (a clock ahead, or in another unit) would
-	// hold the live value: nothing that follows is newer than next year.
-	now := time.Now()
-	ts, own := uns.ReadingTime(now, 0, update.Timestamp)
-	timed := own && update.Timestamp != 0
-	fixed := ts != update.Timestamp
-	update.Timestamp = ts
-	// The tag must be the topic's, and the organization is the tag's, not
-	// what the payload says.
-	if owners != nil {
-		t, ok := owners.Check(update.TagID, topic)
-		if !ok {
-			rejectedLive.Add(1)
-			return
-		}
-		update.OrgID, fixed = t.OrgID, true
-	}
-	stored := readLive(redisClient, key)
-	if timed && !retained && clocks.wentBack(update.TagID, now.UnixMilli(), ts, stored.Timestamp) {
-		update.Timestamp, fixed = now.UnixMilli(), true
-	}
-	if scaleLive(&update) || fixed {
-		if p, err := json.Marshal(update); err == nil {
-			payload = p
-		}
-	}
-
-	known := retained && stored.knows(&update, timed)
-	if timed || !known {
-		noteArrival(&update, retained)
-	}
-	if known {
-		return
-	}
-
-	// InfluxDB v2 push (if enabled in global_settings). Every sample is
-	// history, whatever its age, so this comes before the ordering check.
-	if influxWriter != nil {
-		influxWriter.Write(update.TagID, update.OrgID, "", update.Value, update.Quality, update.Timestamp)
-	}
-
-	// A sample older than the current value (a batch of past readings, a late
-	// message) is history only: it must not replace what the screens show.
-	if stored.Timestamp > update.Timestamp && !stored.ofTheFuture(now) {
-		return
-	}
-	storeLive(redisClient, key, &update, payload)
-}
-
-// scaleLive converts a value to engineering units, and says whether it did.
-//
-// Engineering-unit conversion now happens in the driver, once, so that the
-// historian and the alarm engine see the same units as this cache does.
-// (They did not: the historian subscribes to the values itself and stored the
-// raw value, so a scaled tag's trend and its gauge disagreed, and alarm
-// thresholds typed in engineering units were compared against raw counts.)
-//
-// This remains for drivers that have not been updated yet. The containers come
-// down through OTA independently of this service, so for the length of a
-// rollout both kinds of publisher are on the broker at once, and the flag is
-// the only thing telling them apart — a value in bar and the same number in
-// raw counts are both plausible readings.
-//
-// It can be deleted once no unflagged publisher remains in the field.
-func scaleLive(update *models.TagPayload) bool {
-	cfg, ok := scalingCache.Load(update.TagID)
-	if !ok || update.EUScaled {
-		return false
-	}
-	update.Value, update.EUScaled = scaling.Apply(update.Value, cfg.(scaling.Config)), true
-	return true
-}
-
-// storeLive makes a value the tag's current one, and tells the screens.
-func storeLive(redisClient *redis.Client, key string, update *models.TagPayload, payload []byte) {
-	// 1. Store in Redis for "Current Value" endpoints
-	// Cache for 24h or indefinite? 0 = no expire
-	if err := redisClient.Set(key, string(payload), 0); err != nil {
-		log.Printf("Error storing realtime value for tag %d: %v", update.TagID, err)
-	}
-
-	// 2. Publish to Redis Channel for WebSockets
-	// Channel: realtime_updates:{org_id}
-	// If OrgID is 0 (missing), we can't route efficiently.
-	// But driver-modbus NOW includes OrgID.
-	if update.OrgID > 0 {
-		channel := fmt.Sprintf("realtime_updates:%d", update.OrgID)
-		if err := redisClient.Publish(channel, string(payload)); err != nil {
-			log.Printf("Error publishing realtime update for org %d: %v", update.OrgID, err)
-		}
-	}
-
-	// 3. Digital Twin shadow — persistent last-known-value with no TTL.
-	// Written on every live MQTT update; survives edge going offline.
-	// GET /api/tags/:id/shadow reads this key, falling back to tag_history.
-	shadowKey := fmt.Sprintf("tag_shadow:%d", update.TagID)
-	shadowPayload, _ := json.Marshal(map[string]interface{}{
-		"tag_id":  update.TagID,
-		"value":   update.Value,
-		"quality": update.Quality,
-		"ts":      update.Timestamp,
-		"source":  "live",
-	})
-	if err := redisClient.Set(shadowKey, string(shadowPayload), 0); err != nil {
-		log.Printf("Error storing tag shadow for tag %d: %v", update.TagID, err)
+	if err != nil {
+		log.Printf("[HEALTH] %s ignored: %v", topic, err)
 	}
 }
 
@@ -2163,222 +1982,6 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 			"occurred_at":      eventTime.UTC(),
 		})
 	})
-}
-
-// handleWriteCommand handles write commands from external sources (cloud, mobile apps, etc.)
-func handleWriteCommand(topic string, payload []byte, db *sql.DB, mqttClient *mqtt.Client, via string) {
-	log.Printf("[WRITE CMD] Received write command on topic: %s", topic)
-	log.Printf("[WRITE CMD] Payload: %s", string(payload))
-
-	// Parse the topic: sys/write/{orgID}/{site}/{area}/{gateway}/{tagAlias}
-	// OR: {prefix}/.../{tagAlias} (legacy format)
-	parts := strings.Split(topic, "/")
-	if len(parts) < 2 {
-		log.Printf("[WRITE CMD] Invalid topic format, ignoring")
-		return
-	}
-
-	// Extract tag alias (last part)
-	tagAlias := parts[len(parts)-1]
-	log.Printf("[WRITE CMD] Tag alias: %s", tagAlias)
-
-	// Resolve the organization from the topic: sys/write/{orgID}/...
-	//
-	// The org segment used to be parsed and thrown away while the tag was
-	// looked up by alias across every tenant, so a publisher on one org's
-	// topic could drive another org's PLC if the two happened to share a tag
-	// alias. This writes to industrial equipment, so an unresolvable org
-	// fails closed rather than falling back to a global lookup.
-	if len(parts) < 3 || parts[0] != "sys" || parts[1] != "write" {
-		log.Printf("[WRITE CMD] REJECTED: unexpected topic layout %q (want sys/write/{org_id}/...)", topic)
-		return
-	}
-	orgID, err := strconv.Atoi(parts[2])
-	if err != nil || orgID <= 0 {
-		log.Printf("[WRITE CMD] REJECTED: topic %q carries no valid organization id", topic)
-		return
-	}
-
-	// Parse the payload - support multiple formats
-	// Format 1: {"value": x, "timestamp": y}
-	// Format 2 (legacy): {"v": x, "ts": y}
-	// Format 3: {"value": x} (timestamp optional)
-	var writeRequest struct {
-		Value     interface{} `json:"value,omitempty"`
-		V         interface{} `json:"v,omitempty"` // Legacy format
-		Timestamp int64       `json:"timestamp,omitempty"`
-		TS        int64       `json:"ts,omitempty"` // Legacy format
-	}
-
-	if err := json.Unmarshal(payload, &writeRequest); err != nil {
-		log.Printf("[WRITE CMD] Failed to parse payload: %v", err)
-		return
-	}
-
-	// Extract value (try both "value" and "v" for legacy support)
-	value := writeRequest.Value
-	if value == nil {
-		value = writeRequest.V
-	}
-
-	if value == nil {
-		log.Printf("[WRITE CMD] No value found in payload")
-		return
-	}
-
-	log.Printf("[WRITE CMD] Write value: %v (type: %T)", value, value)
-
-	// Query database to find tag details
-	var tag struct {
-		ID        int
-		GatewayID int
-		Code      string
-		DataType  string
-	}
-
-	// First try to find by exact alias match (case-insensitive), restricted to
-	// the organization named in the topic. ORDER BY keeps the target stable
-	// when an org has the same alias on more than one gateway (QueryRow would
-	// otherwise pick whatever the planner returned first).
-	query := `
-		SELECT t.id, t.gateway_id, t.code, t.data_type
-		FROM tags t
-		JOIN gateways g ON g.id = t.gateway_id
-		JOIN areas a ON a.id = g.area_id
-		JOIN sites s ON s.id = a.site_id
-		WHERE LOWER(t.alias) = LOWER($1) AND s.org_id = $2
-		ORDER BY t.id
-		LIMIT 1
-	`
-
-	err = db.QueryRow(query, tagAlias, orgID).Scan(&tag.ID, &tag.GatewayID, &tag.Code, &tag.DataType)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			log.Printf("[WRITE CMD] Tag not found with alias: %s", tagAlias)
-
-			// Try with unslugified alias (replace - with space and vice versa)
-			unslugified := strings.ReplaceAll(tagAlias, "-", " ")
-			slugified := strings.ReplaceAll(strings.ToLower(tagAlias), " ", "-")
-
-			// Try slugified version
-			err = db.QueryRow(query, slugified, orgID).Scan(&tag.ID, &tag.GatewayID, &tag.Code, &tag.DataType)
-			if err != nil {
-				// Try unslugified version
-				err = db.QueryRow(query, unslugified, orgID).Scan(&tag.ID, &tag.GatewayID, &tag.Code, &tag.DataType)
-				if err != nil {
-					log.Printf("[WRITE CMD] Tag not found with slugified/unslugified alias either")
-					return
-				}
-			}
-			log.Printf("[WRITE CMD] Found tag with slugified alias: %s", slugified)
-		} else {
-			log.Printf("[WRITE CMD] Database error: %v", err)
-			return
-		}
-	}
-
-	log.Printf("[WRITE CMD] Found tag - ID: %d, Gateway: %d, Code: %s, Type: %s",
-		tag.ID, tag.GatewayID, tag.Code, tag.DataType)
-
-	issuedAt := writeRequest.Timestamp
-	if issuedAt <= 0 {
-		issuedAt = writeRequest.TS
-	}
-	_ = sendWrite(db, mqttClient, writeTarget{ID: tag.ID, GatewayID: tag.GatewayID, Code: tag.Code, DataType: tag.DataType},
-		value, issuedAt, via, orgID, topic)
-}
-
-// writeTarget is the tag a write goes to.
-type writeTarget struct {
-	ID        int
-	GatewayID int
-	Code      string
-	DataType  string
-	// QuietFailure leaves the audit of a write that fails to the caller (one
-	// that tries again at every round).
-	QuietFailure bool
-}
-
-// sendWrite checks a write the way every other path does (the gateway takes
-// writes, the value fits the tag) and hands it to the tag's driver on
-// cmd/write/{gateway}, auditing it. issuedAt (ms, 0 for none) is when the
-// caller issued it, so a write that sat in a queue upstream expires like any
-// other.
-func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value interface{}, issuedAt int64, via string, orgID int, topic string) error {
-	if err := refuseIncomplete(via); err != nil {
-		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, err)
-		return err
-	}
-	auditFailure := func(details map[string]interface{}) {
-		if !tag.QuietFailure {
-			audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.write", Success: false, Details: details})
-		}
-	}
-	// Convert the engineering-unit value the caller sent into what the device
-	// expects, exactly as the web UI, recipes and i3X do. This path used to
-	// skip it, so "50" for a tag scaled 0..27648 → 0..100 reached the register
-	// as 50: the machine at 0.2% while every screen said 50%.
-	if gerr := handlers.GatewayAcceptsWrites(context.Background(), db, tag.GatewayID, tag.Code); gerr != nil {
-		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, gerr)
-		return gerr
-	}
-	// No person can sign here (MQTT, a rule, the namespace, Sparkplug): a
-	// tag whose writes need an electronic signature is refused, and the
-	// refusal audited as any other.
-	if handlers.Signatures.WriteNeedsSignature(context.Background(), orgID, tag.ID) {
-		err := errors.New("writes to this tag need an electronic signature (Compliance pack): write it from the OpenEdge interface")
-		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, err)
-		auditFailure(map[string]interface{}{
-			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": err.Error()})
-		return err
-	}
-	deviceValue, scaleErr := handlers.ToDeviceValue(context.Background(), db, tag.ID, value)
-	if scaleErr != nil {
-		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, scaleErr)
-		return scaleErr
-	}
-	// The interlocks protecting the tag (docs/modules/SEQUENCES.md).
-	if ierr := handlers.CheckInterlocks(context.Background(), tag.ID, value, fmt.Sprintf("%s:org-%d", via, orgID)); ierr != nil {
-		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, ierr)
-		auditFailure(map[string]interface{}{
-			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": ierr.Error()})
-		return ierr
-	}
-
-	// The command keeps the moment the caller issued it, when the caller said
-	// so, so a write that sat in a queue upstream expires like any other.
-	cmd := models.NewWriteCommand(tag.ID, tag.Code, deviceValue, tag.DataType)
-	if issuedAt > 0 {
-		cmd.IssuedAt = normalizeMillis(issuedAt)
-	}
-
-	cmdPayload, err := json.Marshal(cmd)
-	if err != nil {
-		log.Printf("[WRITE CMD] Failed to marshal command: %v", err)
-		return err
-	}
-
-	// cmd/write/{gateway} is the topic every driver listens on. This used to
-	// publish on sys/command/write/{gateway}, which only the OPC UA driver
-	// subscribed to: an external write to an S7, Modbus or MQTT gateway was
-	// logged here as sent and went nowhere.
-	driverTopic := fmt.Sprintf("cmd/write/%d", tag.GatewayID)
-	// Who wrote what, as for the API's writes: no user here, so the source.
-	source := fmt.Sprintf("%s:org-%d", via, orgID)
-	details := map[string]interface{}{
-		"tag_id": tag.ID, "code": tag.Code, "data_type": tag.DataType, "value": value,
-		"gateway_id": tag.GatewayID, "via": via, "topic": topic,
-	}
-	if err := mqttClient.Publish(driverTopic, string(cmdPayload)); err != nil {
-		log.Printf("[WRITE CMD] Failed to publish to driver: %v", err)
-		details["error"] = err.Error()
-		auditFailure(details)
-		return err
-	}
-	audit.LogSystem(db, source, audit.Entry{Action: "tag.write", Success: true, Details: details})
-
-	log.Printf("[WRITE CMD] Successfully sent write command to driver on topic: %s, payload: %s", driverTopic, string(cmdPayload))
-	return nil
 }
 
 // gatewayAnnouncer turns a gateway going down into the same kind of message an

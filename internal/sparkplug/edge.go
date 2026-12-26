@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/gatewayhealth"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
@@ -23,24 +24,6 @@ type Conn interface {
 	PublishWithQoS(topic string, payload interface{}, qos byte, retained bool) error
 	SubscribeRetained(topic string, handler mqtt.RetainedHandler) error
 	Disconnect(quiesceMs int)
-}
-
-// spooler is a connection with a store-and-forward spool (*mqtt.Client).
-type spooler interface{ SpoolPending() int64 }
-
-// SpoolPending is the backlog of the edge node's own connection: the bytes
-// its store-and-forward spool holds while the broker is out of reach.
-func (e *EdgeNode) SpoolPending() int64 {
-	if e == nil {
-		return 0
-	}
-	e.mu.Lock()
-	c := e.conn
-	e.mu.Unlock()
-	if s, ok := c.(spooler); ok {
-		return s.SpoolPending()
-	}
-	return 0
 }
 
 // Will is the NDEATH a connection leaves behind if it drops.
@@ -238,23 +221,39 @@ func fptr(f *float64) string {
 
 // Publish reports a measure by exception: a DDATA when its value or quality
 // changed since the last one sent, nothing otherwise.
-func (e *EdgeNode) Publish(tagID int, value interface{}, quality int, ts int64) {
+func (e *EdgeNode) Publish(tagID int, value interface{}, quality int, ts int64) (sent bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	p, ok := e.byTag[tagID]
 	if !ok {
-		return
+		return false
 	}
 	if p.have && p.quality == quality && reflect.DeepEqual(p.value, value) {
-		return
+		return true
 	}
 	p.value, p.quality, p.ts, p.have = value, quality, ts, true
-	if e.conn == nil || !e.born || !e.online {
-		return // the next birth carries it
+	if e.conn == nil || !e.born {
+		return false // the next birth carries it, if it is still the last
+	}
+	if !e.online {
+		return true
 	}
 	m := Metric{Alias: uint64(tagID), DataType: p.def.DataType, Timestamp: ts,
 		Quality: ConvertLegacyQualityToSparkplug(quality), Value: value, IsNull: value == nil}
-	e.sendLocked(MessageTypeDDATA, p.dev.def.ID, []Metric{m})
+	return e.sendLocked(MessageTypeDDATA, p.dev.def.ID, []Metric{m})
+}
+
+// PublishPast sends a value the device recorded before the current one
+// (is_historical): a host stores it and does not show it.
+func (e *EdgeNode) PublishPast(tagID int, value interface{}, quality int, ts int64) (sent bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	p, ok := e.byTag[tagID]
+	if !ok || e.conn == nil || !e.born || !e.online {
+		return false
+	}
+	return e.sendLocked(MessageTypeDDATA, p.dev.def.ID, []Metric{{Alias: uint64(tagID), DataType: p.def.DataType, Timestamp: ts,
+		Quality: ConvertLegacyQualityToSparkplug(quality), Value: value, IsNull: value == nil, IsHistorical: true}})
 }
 
 // SetOnline says whether the gateway reaches its devices: going offline
@@ -395,6 +394,8 @@ func (e *EdgeNode) connect() bool {
 	return true
 }
 
+var boolean, _ = models.ParseDataType("BOOL")
+
 // onCommand handles an NCMD: "Node Control/Rebirth" = true asks for the
 // births again. Off the MQTT client's goroutine: publishing from inside a
 // callback can wait on the very goroutine that delivers.
@@ -407,7 +408,7 @@ func (e *EdgeNode) onCommand(_ string, payload []byte, retained bool) {
 		return
 	}
 	for _, m := range p.Metrics {
-		if (m.Name == MetricRebirth || m.Alias == aliasRebirth) && toBool(m.Value) {
+		if on, _ := models.Coerce(m.Value, boolean); (m.Name == MetricRebirth || m.Alias == aliasRebirth) && on == true {
 			go e.Rebirth()
 			return
 		}

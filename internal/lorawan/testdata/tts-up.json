@@ -1,0 +1,85 @@
+{
+ "end_device_ids": {
+  "device_id": "em300-01",
+  "application_ids": {
+   "application_id": "plant-sensors"
+  },
+  "dev_eui": "24E124136B502217",
+  "join_eui": "24E124C0002A0001",
+  "dev_addr": "260B827A"
+ },
+ "correlation_ids": [
+  "as:up:01HQZ7W8N5M3Q9K2V6X4B8C1D0"
+ ],
+ "received_at": "2026-12-24T05:45:27.693315270Z",
+ "uplink_message": {
+  "session_key_id": "AQIDBA==",
+  "f_port": 85,
+  "f_cnt": 11,
+  "frm_payload": "AXVjA2fZAA==",
+  "decoded_payload": {
+   "co2": null,
+   "history": [
+    {
+     "t": 21.5
+    }
+   ],
+   "humidity": 48.5,
+   "probe": {
+    "t": 4.2
+   },
+   "status": "ok",
+   "temperature": 21.1
+  },
+  "rx_metadata": [
+   {
+    "gateway_ids": {
+     "gateway_id": "roof-gw",
+     "eui": "0016C001F153A14C"
+    },
+    "time": "2026-12-24T05:45:27.693315270Z",
+    "timestamp": 1398254084,
+    "rssi": -101,
+    "channel_rssi": -101,
+    "snr": -2.5,
+    "channel_index": 3,
+    "received_at": "2026-12-24T05:45:27.693315270Z"
+   },
+   {
+    "gateway_ids": {
+     "gateway_id": "hall-gw",
+     "eui": "AC1F09FFFE0FD1C5"
+    },
+    "timestamp": 53148508,
+    "rssi": -57,
+    "channel_rssi": -57,
+    "snr": 10.2,
+    "channel_index": 3,
+    "received_at": "2026-12-24T05:45:27.693315270Z"
+   }
+  ],
+  "settings": {
+   "data_rate": {
+    "lora": {
+     "bandwidth": 125000,
+     "spreading_factor": 7,
+     "coding_rate": "4/5"
+    }
+   },
+   "frequency": "867100000",
+   "timestamp": 1398254084,
+   "time": "2026-12-24T05:45:27.693315270Z"
+  },
+  "received_at": "2026-12-24T05:45:27.693315270Z",
+  "network_ids": {
+   "net_id": "000013",
+   "tenant_id": "ttn",
+   "cluster_id": "eu1"
+  },
+  "last_battery_percentage": {
+   "f_cnt": 120,
+   "value": 98.4252,
+   "received_at": "2026-12-24T05:45:27.693315270Z"
+  }
+ }
+}

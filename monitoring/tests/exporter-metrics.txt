@@ -40,7 +40,7 @@ node_memory_MemTotal_bytes
 node_timex_maxerror_seconds
 node_timex_sync_status
 
-# mosquitto-exporter
+# The MQTT broker, through core-api (internal/brokerstats)
 broker_clients_connected
 broker_heap_current
 broker_messages_received

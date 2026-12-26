@@ -34,6 +34,9 @@ func (f *fakeBackend) Write(_ context.Context, key int, v interface{}, user stri
 	if key == 3 && v == 99.0 {
 		return errors.New("interlock")
 	}
+	if key == 3 && v == 98.0 {
+		return fmt.Errorf("the device did not answer: %w", context.DeadlineExceeded)
+	}
 	f.writes = append(f.writes, fmt.Sprintf("%d=%v by %s", key, v, user))
 	return nil
 }
@@ -132,14 +135,32 @@ func (f *fixture) connect(t *testing.T, user, password string, id *opcua.Identit
 	if id == nil {
 		id = f.client
 	}
-	c := opcua.NewClient(opcua.Config{Endpoint: f.endpoint, SecurityMode: opcua.ModeSignAndEncrypt, SecurityPolicy: "Basic256Sha256",
+	c, err := opcua.Connect(t.Context(), &opcua.Config{Endpoint: f.endpoint, SecurityMode: opcua.ModeSignAndEncrypt, SecurityPolicy: "Basic256Sha256",
 		AuthMode: "Username", Username: user, Password: password, Identity: id, ApplicationURI: opcua.ApplicationURI("bms"),
 		Timeout: 10 * time.Second})
-	err := c.Connect()
 	if err == nil {
-		t.Cleanup(c.Disconnect)
+		t.Cleanup(c.Close)
 	}
 	return c, err
+}
+
+func points(t *testing.T, c *opcua.Client, node string) []opcua.Point {
+	t.Helper()
+	a, err := opcua.ParseAddress(node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := c.Resolve(t.Context(), []opcua.Address{a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func write(t *testing.T, c *opcua.Client, node string, value float64) error {
+	t.Helper()
+	_, err := c.Write(t.Context(), points(t, c, node)[0], value)
+	return err
 }
 
 // browseTo walks the folders from Objects and returns the last one's node.
@@ -147,7 +168,7 @@ func browseTo(t *testing.T, c *opcua.Client, path ...string) string {
 	t.Helper()
 	node := "i=85"
 	for _, want := range path {
-		children, berr := c.Browse(node)
+		children, berr := c.Browse(t.Context(), node)
 		if berr != nil {
 			t.Fatalf("browse %s: %v", node, berr)
 		}
@@ -173,24 +194,32 @@ func TestBrowseReadWrite(t *testing.T) {
 	}
 	// Objects > OpenEdge > Plant > Hall > Line1 > AHU1 > the measures.
 	node := browseTo(t, c, "OpenEdge", "Plant", "Hall", "Line1", "AHU1")
-	vars, err := c.Browse(node)
+	vars, err := c.Browse(t.Context(), node)
 	if err != nil || len(vars) != 3 {
 		t.Fatalf("AHU1: %+v %v", vars, err)
 	}
 
 	temp := f.srv.NodeID(1)
-	v, q, at, err := c.ReadValueAt(temp)
-	if err != nil || v != 21.5 || q != 0 || at.IsZero() {
-		t.Errorf("read %v q=%d at=%v %v", v, q, at, err)
+	v, err := c.Read(t.Context(), points(t, c, temp), 0)
+	if err != nil || v[0].Value != 21.5 || v[0].Quality != 0 || v[0].SourceUs == 0 {
+		t.Errorf("read %+v %v", v, err)
 	}
-	if werr := c.WriteValue(f.srv.NodeID(3), 22.5, "REAL"); werr != nil {
+	if werr := write(t, c, f.srv.NodeID(3), 22.5); werr != nil {
 		t.Errorf("write: %v", werr)
 	}
-	if werr := c.WriteValue(f.srv.NodeID(1), 1.0, "REAL"); werr == nil {
+	if werr := write(t, c, f.srv.NodeID(1), 1.0); werr == nil {
 		t.Error("a read-only point was written")
 	}
-	if werr := c.WriteValue(f.srv.NodeID(3), 99.0, "REAL"); werr == nil {
+	if werr := write(t, c, f.srv.NodeID(3), 99.0); werr == nil {
 		t.Error("a write the platform refused was reported done")
+	} else if !strings.Contains(werr.Error(), "BadUserAccessDenied") {
+		t.Errorf("a refused write: %v", werr)
+	}
+	if werr := write(t, c, f.srv.NodeID(3), 98.0); werr == nil || !strings.Contains(werr.Error(), "BadTimeout") {
+		t.Errorf("a write nobody confirmed: %v", werr)
+	}
+	if st := f.srv.Stats(); st.Writes != 1 || st.WritesRefused != 2 || st.WritesUnconfirmed != 1 {
+		t.Errorf("%d writes, %d refused, %d not confirmed", st.Writes, st.WritesRefused, st.WritesUnconfirmed)
 	}
 	if got := strings.Join(f.be.writes, ","); got != "3=22.5 by bms" {
 		t.Errorf("platform writes: %s", got)
@@ -201,7 +230,7 @@ func TestBrowseReadWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := viewer.WriteValue(f.srv.NodeID(3), 23.0, "REAL"); err == nil {
+	if err := write(t, viewer, f.srv.NodeID(3), 23.0); err == nil {
 		t.Error("a read-only user wrote")
 	}
 	st := f.srv.Stats()

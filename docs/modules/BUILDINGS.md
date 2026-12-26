@@ -29,6 +29,10 @@ tabelle in [`internal/db/buildings.go`](../../internal/db/buildings.go). UI:
 **Edifici → Guasti HVAC** (`/fdd`) e **Apparecchi diagnosticati**
 (`/fdd/equipment`).
 
+In fondo alla pagina: [BACnet/IP](#bacnetip), il driver che legge e comanda la
+rete di un edificio, [KNXnet/IP](#knxnetip), quello del bus KNX, e
+[M-Bus](#m-bus), quello dei contatori.
+
 ## Unità, modelli e ruoli
 
 Un'**unità** è un'apparecchiatura: un nome, un **modello** (`ahu`, `fcu`,
@@ -382,3 +386,470 @@ Nello stesso gruppo una zona riscalda mentre un'altra raffredda.
 - Parametri: `threshold` 10 %
 - Spreco: 0,2 × nominale
 - Azione: Allineare i setpoint delle zone e le bande morte; verificare zone esposte o sonde mal posizionate.
+
+## BACnet/IP
+
+Regolatori, UTA, gruppi frigo, contatori e supervisori che parlano BACnet/IP
+(ASHRAE 135, UDP 47808). Un gateway è una rete: legge tutti i dispositivi che
+i suoi tag nominano, anche dietro un router BACnet (MS/TP).
+
+### Prima, sui dispositivi
+
+1. Ogni dispositivo ha un numero (*device instance*) unico in tutta la rete, e
+   la stessa porta UDP di OpenEdge.
+2. I dispositivi si trovano con un broadcast, che non passa da una sottorete
+   all'altra. Per una rete diversa: `bbmd_address`, se c'è un BBMD che accetta
+   *foreign device*, oppure l'indirizzo di ciascuno in `device_addresses`.
+3. Per ricevere gli allarmi appena succedono, l'indirizzo di OpenEdge va nella
+   *recipient list* delle Notification Class. Senza, arrivano lo stesso
+   all'interrogazione successiva (`alarm_poll_s`).
+4. Per comandare, la priorità scelta (`write_priority`) deve essere libera: il
+   programma del regolatore di solito scrive alla 16, l'operatore alla 8.
+
+### Connessione
+
+```json
+{"local_ip": "10.0.0.2", "cov_enabled": true, "writes_enabled": true}
+```
+
+Vuota va bene per leggere una rete dove i dispositivi rispondono al broadcast.
+
+| Campo | Predefinito | |
+|---|---|---|
+| `local_ip`, `local_port` | tutte, 47808 | la scheda di rete e la porta da cui si parla |
+| `broadcast_address` | quello della scheda | dove si chiede chi c'è |
+| `bbmd_address`, `bbmd_ttl_s` | —, 600 | il BBMD a cui registrarsi e per quanto (30–65535 s); la registrazione si rinnova da sola |
+| `device_instance` | — | il dispositivo dei tag che non ne nominano uno |
+| `host` | — | l'indirizzo di quel dispositivo, se non lo si vuole cercare |
+| `device_addresses` | — | indirizzi fissi: `{"1001": "10.0.0.5"}` o `1001=10.0.0.5, 1002=10.0.0.9@12:0a` |
+| `discovery_targets` | — | altri indirizzi a cui chiedere chi c'è, uno per uno |
+| `discovery_wait_s` | 5 | quanto si aspettano le risposte in una scansione (1–120) |
+| `timeout_ms`, `retries` | 3000, 2 | quanto si aspetta una risposta, e quante volte si richiede |
+| `cov_enabled`, `cov_lifetime_s` | no, 300 | farsi avvisare dei cambiamenti (COV), e la durata dell'iscrizione (60–86400 s) |
+| `writes_enabled`, `write_priority` | no, 10 | permettere i comandi, e a quale priorità (8–16) |
+| `alarms_enabled`, `alarm_poll_s` | sì, 30 | prendere gli allarmi dei dispositivi, e ogni quanto chiederli (5–3600 s; 0: solo le notifiche) |
+| `alarm_auto_tags` | sì | creare il tag di un punto in allarme che non ne ha uno |
+| `trend_recovery`, `trend_recovery_h` | sì, 72 | riempire i vuoti dello storico dai Trend Log, fino a quante ore indietro (1–168) |
+| `network_mode` | `host` | il driver sta sulla rete della macchina, per sentire i broadcast. `bridge`: sulla rete di Docker, e basta solo se i dispositivi hanno un indirizzo scritto o c'è un BBMD |
+
+Un indirizzo si scrive `10.0.0.5`, con `:porta` se non è 47808 e con
+`@rete:mac` per un dispositivo dietro un router. `backup`, `simulation` e
+`stale_after_s` valgono come per ogni driver
+([README.md](../drivers/README.md)).
+
+### Indirizzi
+
+`dispositivo/tipo:istanza`, e `/proprietà` se non è il valore attuale.
+
+| Indirizzo | |
+|---|---|
+| `1001/AI:3` | il valore (*present-value*) dell'ingresso analogico 3 del dispositivo 1001 |
+| `AV:12` | senza dispositivo: quello di `device_instance` |
+| `1001/analog-value:12`, `1001/2:12` | il tipo per nome o per numero, anche proprietario |
+| `1001/AI:3/reliability` | un'altra proprietà, per nome o per numero |
+| `1001/AV:1/priority-array[8]` | un elemento di una lista: il comando dell'operatore |
+| `1001/MSV:1/state-text[2]` | il testo dello stato 2 |
+
+| Oggetto | Tipo del tag |
+|---|---|
+| `AI` `AO` `AV`, `loop`, `pulse-converter` | `REAL` |
+| `LAV` | `LREAL` |
+| `BI` `BO` `BV` | `BOOL` |
+| `MSI` `MSO` `MSV` (dallo stato 1), `IV` | `DINT` |
+| `PIV`, `ACC` | `UDINT` |
+| `CSV` | `STRING` |
+
+Un analogico accetta ogni tipo numerico. Un tipo che non può contenere il
+punto viene rifiutato al salvataggio, con quello da usare.
+
+**Scansione.** Dal gateway si chiede alla rete chi c'è e che punti ha: nome,
+descrizione, unità, testi degli stati. I punti scelti diventano tag tutti
+insieme o, se uno non va bene, nessuno. La lettura intanto continua.
+
+### Letture
+
+Ogni tag si legge al suo tempo. I punti di un dispositivo si chiedono insieme,
+in messaggi grandi quanto lui accetta; se non conosce la lettura multipla si
+chiedono uno alla volta. I dispositivi si leggono in parallelo: uno lento o
+spento non ritarda gli altri.
+
+- Un dispositivo che tace rende `comm_failure` solo i suoi tag. Si cerca di
+  nuovo dopo 5 secondi, poi a pause sempre più lunghe fino a un minuto, e
+  subito se si annuncia. Il gateway è scollegato quando non risponde nessuno.
+- Un oggetto o una proprietà che non c'è, o un indirizzo dove risponde un
+  dispositivo con un altro numero, è `config_error`.
+- Un punto in *fault* è cattivo, con la sua *reliability*: `sensor_failure` se
+  è il sensore (assente, fuori campo, filo rotto, in corto), `comm_failure` se
+  il regolatore ha perso il modulo, altrimenti `device_error`.
+- Un punto forzato a mano o fuori servizio è incerto, `manual`.
+
+**COV.** Con `cov_enabled` il dispositivo manda i cambiamenti e il punto non si
+interroga più al suo tempo. L'iscrizione si rinnova a metà della sua durata, e
+subito se il dispositivo si riavvia. Per sicurezza una parte dei punti si legge
+comunque ogni 20 secondi, tutti entro 5 minuti: così si scopre un dispositivo
+spento e si corregge un avviso perso. I punti che il dispositivo non vuole
+segnalare (molti hanno un numero massimo di iscrizioni) si leggono al loro
+tempo.
+
+### Scritture
+
+Spente finché non si mette `writes_enabled`. Si comanda il valore attuale di
+uscite e valori (`AO` `AV` `BO` `BV` `MSO` `MSV` `IV` `PIV` `LAV` `CSV`), mai
+di ingressi e oggetti antincendio (*life safety*).
+
+Il comando va alla priorità configurata e resta lì finché non si **rilascia**:
+allora il punto torna a chi lo tiene a una priorità più bassa, o al suo valore
+di riposo. Le priorità da 1 a 7 (sicurezza, apparecchi critici, tempi minimi)
+non sono di un supervisore e non si possono scegliere.
+
+Dopo ogni scrittura si rileggono il valore e le priorità, per al più 2 secondi:
+anche quando il dispositivo non ha confermato, perché può aver eseguito lo stesso.
+Se una priorità più alta tiene il punto, la scrittura risulta non riuscita e
+dice quale e con che valore; il comando resta nel dispositivo e avrà effetto
+quando quella si libera. Ogni comando è nel registro delle attività.
+
+### Allarmi, Trend Log, programmi orari
+
+**Allarmi.** Gli allarmi dei dispositivi (*event notification* e l'elenco
+degli eventi attivi) diventano allarmi di OpenEdge con l'ora del dispositivo,
+e rientrano quando l'oggetto torna normale. La gravità viene dalla priorità
+dell'evento: fino a 63 critica, fino a 127 avviso, oltre informativa. Un
+riconoscimento fatto qui arriva al dispositivo, e viceversa. Si chiedono ai
+dispositivi che almeno un tag legge.
+
+**Trend Log.** Quando un dispositivo torna a rispondere, quello che ha
+registrato nel frattempo dei punti dei tag entra nello storico con l'ora del
+dispositivo e la sorgente `bacnet_trendlog`. Si riempie soltanto il vuoto,
+fino a `trend_recovery_h` ore indietro: rifarlo non crea doppioni. Il
+dispositivo non dice il suo fuso orario: si ricava dal suo orologio, che deve
+essere giusto.
+
+**Programmi orari.** Schedule e Calendar si leggono e si cambiano dentro il
+dispositivo (modulo `schedules`, [Moduli](../reference/MODULES.md)): la
+settimana, le eccezioni, le date. Dopo una modifica si rileggono, e quello che
+si vede è quello che il dispositivo tiene. Serve `writes_enabled`.
+
+### Limiti
+
+- Solo BACnet/IP su IPv4: non BACnet/SC né BACnet Ethernet. MS/TP attraverso
+  un router.
+- Una porta UDP per rete: due gateway sulla stessa macchina usano `local_ip` o
+  `local_port` diversi.
+- Si comanda soltanto il valore attuale, non le altre proprietà.
+- Al più 20000 punti per dispositivo in una scansione.
+
+### Verificato con
+
+BACpypes3, implementazione indipendente del protocollo: letture e scritture di
+ogni tipo, messaggi corti (128 e 206 byte), un dispositivo senza lettura
+multipla, uno in un altro fuso orario, COV, allarmi, Trend Log, programmi
+orari, scansione, dispositivo spento e riacceso. La registrazione a un BBMD è
+provata solo con un BBMD simulato nei test, i router soltanto con messaggi di
+esempio. Un dispositivo vero non è ancora stato provato: prima dell'uso in
+impianto conviene leggere un regolatore, comandare un punto senza conseguenze
+e rilasciarlo.
+
+## KNXnet/IP
+
+Un impianto KNX letto e comandato attraverso un'interfaccia KNX IP
+(tunnelling) o i router KNX IP (routing). Un gateway è un'interfaccia, con
+tutto il bus che si vede da lì. Il bus non si interroga: un dispositivo manda
+il suo valore quando cambia, e un indirizzo di gruppo vale l'ultimo valore che
+gli è stato mandato.
+
+### Prima, in ETS
+
+1. **Un tunnel libero.** L'interfaccia ne ha un numero fisso, spesso da uno a
+   cinque, e ogni programma collegato ne occupa uno: ETS, una
+   visualizzazione, OpenEdge. Ogni tunnel ha il suo indirizzo individuale.
+2. **Tunnelling senza KNX IP Secure.** Se l'interfaccia accetta solo tunnel
+   sicuri la connessione viene rifiutata.
+3. **Il flag di lettura (L)** sull'oggetto di gruppo che deve rispondere quando
+   lo si interroga, uno solo per indirizzo. Senza, il valore arriva soltanto
+   quando il dispositivo lo manda.
+4. **Le tabelle filtro** degli accoppiatori di linea: un indirizzo usato solo
+   da OpenEdge non risulta da nessuna parte e non passa da una linea
+   all'altra. Si aggiunge in ETS a un dispositivo fittizio della linea
+   dell'interfaccia.
+5. **L'esportazione degli indirizzi di gruppo** (tasto destro su «Indirizzi di
+   gruppo» → Esporta), in XML o CSV: sul bus un indirizzo non dice né il suo
+   nome né il suo tipo.
+
+### Connessione
+
+```json
+{"host": "192.168.1.10", "writes_enabled": true}
+```
+
+```json
+{"mode": "routing", "local_ip": "192.168.1.50", "individual_address": "1.1.250"}
+```
+
+| Campo | Predefinito | |
+|---|---|---|
+| `mode` | `tunnel` | `tunnel` (un'interfaccia KNX IP) o `routing` (i router KNX IP, in multicast) |
+| `host`, `port` | —, 3671 | l'interfaccia, per `tunnel` |
+| `route_back` | `false` | fra OpenEdge e l'interfaccia c'è un NAT: le risposte tornano da dove è venuta la domanda |
+| `local_ip` | scelto dal sistema | l'indirizzo di questa macchina da cui parlare, se ne ha più di uno. Per `routing` conviene scriverlo |
+| `multicast_group` | 224.0.23.12 | il gruppo dei router, per `routing` |
+| `individual_address` | 15.15.250 | l'indirizzo di OpenEdge sul bus, per `routing`: libero, e della linea del router. In un tunnel lo dà l'interfaccia |
+| `telegrams_per_s` | 20 | quanti telegrammi al secondo può causare il driver, da 1 a 50. Una lettura ne conta due |
+| `read_on_start` | `true` | alla connessione chiede il valore di ogni indirizzo |
+| `writes_enabled` | `false` | permette i comandi |
+| `monitor` | `true` | tiene l'elenco degli indirizzi visti sul bus |
+| `network_mode` | `host` | il driver sta sulla rete della macchina. `bridge`: sulla rete di Docker, e servono `tunnel` e `route_back` |
+
+`backup`, `simulation` e `stale_after_s` valgono come per ogni driver
+([README.md](../drivers/README.md)).
+
+### Indirizzi
+
+L'indirizzo di gruppo, `:` e il tipo di dato. Il bus non dice il tipo: scritto
+sbagliato, il valore è sbagliato.
+
+| Indirizzo | |
+|---|---|
+| `1/2/3:9.001` | una temperatura |
+| `1/4/1:1.001>1/4/0` | letto su `1/4/1` (lo stato) e comandato su `1/4/0` |
+| `1/515:9.001`, `2563:9.001` | lo stesso indirizzo nella forma a due livelli e in quella libera |
+| `1/2/3:DPST-9-1` | il tipo come lo scrive ETS |
+
+| Tipo di dato | Tipo del tag | |
+|---|---|---|
+| 1 | `BOOL` | |
+| 2, 3 | `INT` | comando con priorità (0–3), passo di un dimmer (0–15) |
+| 5.001, 5.003 | `REAL` | percentuale, angolo |
+| 5, 6 | `INT` | un byte, senza o con segno |
+| 7, 8 | `UINT`, `INT` | due byte. I tempi in decine e centinaia di ms (7.003, 7.004, 8.003, 8.004) sono in ms, in un `DINT`; 8.010 è una percentuale, in un `REAL` |
+| 9 | `REAL` | due byte in virgola mobile: temperatura, umidità, lux |
+| 10, 11, 19 | `STRING` | `Mon 08:30:00`, `2026-12-24`, `2026-12-24 08:30:00` |
+| 12, 13 | `UDINT`, `DINT` | contatori ed energia. 13.002 (portata) è un `REAL` |
+| 14 | `REAL` | quattro byte in virgola mobile: potenza, tensione |
+| 16 | `STRING` | 14 caratteri |
+| 17, 18 | `INT` | una scena, da 1 a 64 come in ETS. Con 18, da 129 a 192 la memorizza invece di richiamarla |
+| 20, 21, 22 | `INT`, `INT`, `UINT` | un modo (20.102: 1 comfort, 2 standby, 3 economia, 4 protezione), dei bit |
+| 29 | `LINT` | energia, otto byte |
+| 232 | `DINT` | un colore, `0xRRGGBB` |
+
+Un tipo numerico si può sempre leggere anche in un `REAL`. Un tag che non può
+contenere i valori del suo tipo di dato viene rifiutato al salvataggio, con la
+spiegazione.
+
+### Creare i tag
+
+Dalla pagina del gateway, con `openedge gateways knx import` o con
+`POST /api/gateways/{id}/knx/import`, si carica il file esportato da ETS: ogni
+indirizzo diventa un tag con il suo nome, il tipo e l'unità. Quelli che un tag
+ce l'hanno già si saltano; se il nome è già di un altro tag si aggiunge
+l'indirizzo; quelli senza tipo in ETS, o con uno che non si legge, sono
+elencati a parte. Stato e comando in ETS sono due indirizzi: la coppia
+(`>`) si scrive a mano.
+
+**Il monitor del bus** (`openedge gateways knx seen`, `GET …/knx/seen`) mostra ogni
+indirizzo passato sul bus, anche senza tag: gli ultimi byte, chi li ha
+mandati, quante volte. Si aggiorna ogni 10 secondi. È il modo per trovare
+quello che manca in ETS e per controllare che un sensore trasmetta.
+
+### Letture
+
+**Alla connessione** il driver chiede il valore di ogni indirizzo, uno dopo
+l'altro, al ritmo di `telegrams_per_s`: con 20, dieci indirizzi al secondo,
+un minuto per 600. Il bus porta circa 40 telegrammi al secondo per tutti: alzare
+il ritmo toglie spazio ai pulsanti. Aggiungere un tag non riapre il tunnel e
+non richiede quello che si sa già.
+
+**Un indirizzo che non risponde** non è un errore: di solito non ha il flag di
+lettura. Il suo tag resta in attesa finché il dispositivo non manda un valore.
+
+**Un tag con il suo `scan_rate_ms`** viene chiesto a quel ritmo, oltre ad
+ascoltare; il tempo di lettura del gateway invece non conta. Serve per i
+dispositivi che non trasmettono da soli. Qui il silenzio è un errore: due
+domande di fila senza risposta sono `comm_failure`. Per accorgersi di un
+sensore che ha smesso di trasmettere senza caricare il bus c'è
+`stale_after_s`.
+
+**Il codice `7FFF`**, che nei tipi 9 (e 8.010) vuol dire «non ho un valore», è
+`sensor_failure`. Un valore di un'altra lunghezza da quella del tipo scritto
+nell'indirizzo è `config_error`.
+
+**Quando cade il collegamento** tutti i tag diventano `comm_failure` e il
+driver riprova, prima dopo un secondo e poi al più ogni 30. Quando torna
+richiede tutto: chi risponde è di nuovo buono, chi non risponde torna con
+l'ultimo valore noto, ma incerto (`stale`), finché non parla. Un'interfaccia
+spenta si nota in due secondi se c'è qualcosa da chiedere o da scrivere,
+altrimenti in non più di 70. Se ha esaurito i tunnel o non è collegata al bus,
+la diagnostica del gateway lo dice.
+
+### Comandi
+
+Con `writes_enabled` un valore si manda all'indirizzo di comando. L'interfaccia
+conferma che il telegramma è andato sul bus e che qualcuno l'ha preso: se non
+succede, il comando risulta non riuscito. Poi si guarda l'indirizzo di stato:
+
+- se dice il valore mandato, il comando è confermato. Se in un secondo non
+  dice nulla, lo si chiede;
+- se dice altro, il comando risulta non riuscito, con il valore che c'è.
+  Tapparelle e dimmer (tipi 5) con lo stato separato fanno eccezione: ci
+  mettono del tempo, e il valore arriva quando arrivano;
+- se nessuno risponde, l'esito dice soltanto che il telegramma è partito. È il
+  caso delle scene.
+
+Un valore si arrotonda a quello che il tipo può portare: 21,53 °C viaggia come
+21,54. In routing non c'è conferma: vale solo quello che dice lo stato.
+
+### Limiti
+
+- Non KNX IP Secure né KNX Data Secure, e niente tunnelling su TCP: solo UDP.
+- Niente interfacce USB o seriali: serve un'interfaccia o un router IP.
+- I tipi di dato che non sono in tabella (4, 15, 26, 27, 206 e gli altri
+  composti) non si leggono.
+- Il driver non risponde alle letture degli altri dispositivi.
+- Un gateway KNX non compare con marca e modello nell'inventario OT.
+
+### Verificato con
+
+xknx 4.1, implementazione indipendente del protocollo: tunnelling, routing,
+lettura di ogni tipo, comandi, stato, interfaccia spenta e riaccesa, e i valori
+di tutti i suoi tipi numerici confrontati con i nostri (tranne 13.002, dove
+xknx segue un'altra scala da quella delle specifiche). Un'interfaccia simulata
+nei test, che controlla ogni telegramma, per conferme perse, telegrammi
+ripetuti o fuori ordine, tunnel esauriti, NAT, bus scollegato. Un impianto vero
+non è ancora stato provato: prima dell'uso conviene leggere qualche indirizzo,
+confrontarlo con il monitor di gruppo di ETS e comandare una luce.
+
+## M-Bus
+
+Contatori di calore, acqua, gas ed elettricità collegati a un bus a due fili
+(EN 13757-2 e -3), letti attraverso un convertitore di livello in rete o su
+porta seriale. Un gateway è un bus. Per i contatori via radio c'è il
+[wireless M-Bus](../drivers/DRIVERS.md#wireless-m-bus-en-13757-4-oms).
+
+### Prima, sul bus
+
+1. **Il convertitore di livello** alimenta il bus e basta per un certo numero
+   di contatori. In rete deve essere un server TCP che passa i byte così come
+   sono (*TCP server*, *raw*, trasparente), con la porta seriale a 8 bit,
+   parità pari, 1 bit di stop.
+2. **La velocità** è una sola per tutto il bus, di solito 2400. Con il
+   convertitore in rete si imposta anche lì, uguale.
+3. **Un indirizzo primario diverso** per ogni contatore, da 1 a 250. Appena
+   installati ce l'hanno tutti a 0: finché non si cambia si leggono con
+   l'indirizzo secondario, le otto cifre scritte sul contatore.
+4. **Un solo master.** Nessun altro programma può leggere lo stesso bus.
+5. **I contatori a batteria** contano le letture: alcuni ne accettano poche al
+   giorno, poi non rispondono più fino al giorno dopo. Il numero è nel manuale,
+   e il tempo di lettura del gateway ne deve tenere conto.
+
+### Connessione
+
+```json
+{"host": "10.0.0.9", "port": 10001, "baud": 2400}
+```
+
+```json
+{"transport": "serial", "device": "/dev/ttyUSB0", "baud": 2400}
+```
+
+| Campo | Predefinito | |
+|---|---|---|
+| `transport` | `tcp` | `tcp` (convertitore in rete) o `serial` |
+| `host`, `port` | —, 10001 | il convertitore in rete |
+| `device` | — | la porta seriale: `/dev/ttyUSB0`, meglio `/dev/serial/by-id/…`, che non cambia con l'ordine delle prese |
+| `baud` | 2400 | da 300 a 38400. Con il convertitore in rete serve a sapere quanto dura una risposta |
+| `timeout_ms` | dalla velocità, almeno 1000 | quanto si aspetta che un contatore cominci a rispondere (100–10000) |
+| `time_zone` | `UTC` | il fuso orario degli orologi dei contatori, come `Europe/Rome` |
+
+`backup`, `simulation` e `stale_after_s` valgono come per ogni driver
+([README.md](../drivers/README.md)).
+
+### Indirizzi
+
+`contatore/dato`.
+
+| Indirizzo | |
+|---|---|
+| `5/0` | il primo dato della risposta del contatore con indirizzo primario 5 |
+| `12345678/0` | lo stesso, con l'indirizzo secondario: le otto cifre del contatore |
+| `5/0413` | il dato con l'intestazione `04 13`, ovunque si trovi nella risposta |
+| `12345678/8C1006` | l'energia della tariffa 1: DIF `8C`, DIFE `10`, VIF `06` |
+
+L'**intestazione** di un dato sono i suoi byte DIF, DIFE, VIF e VIFE, in
+esadecimale, come nel manuale del contatore: dice la grandezza, l'unità, il
+mese, la tariffa. È il modo più sicuro di nominarlo, perché non dipende
+dall'ordine. Il posto (da 0) è quello che usa l'importazione.
+
+| Dato | Tipo del tag |
+|---|---|
+| numeri fino a 6 cifre o 24 bit, virgola mobile | `REAL` |
+| 8 cifre o 32 bit e oltre | `LREAL` |
+| 64 bit senza decimali | `LINT`, `ULINT` |
+| date, matricole, testi | `STRING` |
+
+Con l'intestazione nell'indirizzo, un numero su un tag `STRING` o una data su
+un tag numerico vengono rifiutati al salvataggio. I valori sono già nell'unità
+che si vede nell'elenco (kWh o MJ, m³, W, m³/h, °C, bar): non serve lo scaling.
+
+**Scansione.** «Scansiona il bus», dal pulsante Contatori del gateway, prova
+tutti gli indirizzi primari, poi trova gli altri contatori per numero, una
+cifra alla volta: così escono anche due contatori con lo stesso indirizzo
+primario. A 2400 baud la prima parte dura qualche minuto, la seconda dipende da
+quanti sono i contatori. Intanto la lettura dei tag continua, a turno. Si sceglie un contatore intero
+(i suoi valori attuali: non i mesi passati, le tariffe, i massimi, le date)
+oppure i singoli dati, e diventano tag tutti insieme.
+
+### Letture
+
+I contatori si leggono uno alla volta, e una lettura serve tutti i tag di quel
+contatore. Prima di ogni lettura il contatore viene riportato all'inizio
+(SND_NKE), altrimenti alcuni ripetono per sempre la risposta di prima. Se la
+risposta è in più telegrammi si leggono tutti.
+
+- **Al più una lettura ogni 10 secondi** per contatore, qualunque tempo
+  chiedano i tag. Per i contatori a batteria un'ora è un tempo sensato; per
+  quelli alimentati dal bus, un minuto.
+- **Un contatore che non risponde** è `comm_failure` solo nei suoi tag, dopo
+  una seconda domanda. Si riprova dopo 10 secondi, poi 20, 40, fino a 5
+  minuti; gli altri mantengono il loro ritmo.
+- **Una risposta rovinata** (somma di controllo sbagliata, due contatori che
+  parlano insieme) si chiede di nuovo, fino a tre volte, poi è `comm_failure`.
+- **Se non risponde nessuno** è il bus: il gateway è in errore, si riapre la
+  connessione e si prova un contatore per volta. Appena uno risponde si
+  leggono tutti.
+- **Un dato** vuoto, con cifre che non sono cifre (il contatore mostra
+  `EEEE`) o dichiarato non valido è `device_error`, `sensor_failure` se è un
+  numero in virgola mobile che non è un numero. Gli altri dati del telegramma
+  sono buoni. Un dato che il contatore non ha è `config_error`.
+- **Lo stato del contatore** vale per tutti i suoi dati: guasto permanente,
+  cattivi; batteria scarica, guasto temporaneo o contatore occupato, incerti,
+  con `device_error`. Una perdita o un allarme del contatore non toccano la
+  misura.
+- **L'ora** è quella del contatore quando la manda per quel dato: un
+  valore di fine mese ha la data di fine mese, nel fuso di `time_zone`. Un
+  orologio mai regolato non viene creduto.
+
+I valori del costruttore (VIF `7F` e `FF`) si leggono come numeri grezzi, e
+quelli con un codice che non è nella norma dicono quale. L'uno e l'altro si
+possono usare, sapendo dal manuale che cosa sono; un contatore intero non li
+importa.
+
+### Limiti
+
+- I contatori si leggono soltanto: niente cambio di indirizzo o di velocità,
+  niente azzeramenti, niente comando di valvole.
+- La struttura fissa dei primi contatori M-Bus (CI `73`), i telegrammi con il
+  byte più significativo per primo (CI `76`) e quelli cifrati non si leggono:
+  il tag dice quale formato ha risposto.
+- L'indirizzo secondario sono le otto cifre: due contatori con lo stesso numero
+  e costruttore diverso si leggono solo con l'indirizzo primario.
+- Le date di tipo M (con il fuso orario dentro) non si leggono.
+
+### Verificato con
+
+pyMeterBus, implementazione indipendente del protocollo: le risposte di un bus
+simulato con quattro contatori, indirizzi primari e secondari, risposte in più
+telegrammi, scansione. Gli esempi della norma, e un bus simulato nei test
+(`internal/mbus/mbussim`) che controlla ogni byte che riceve, per contatori
+muti o lenti, collisioni, somme sbagliate, convertitori che chiudono la
+connessione. Un contatore vero non è ancora stato provato, e nemmeno la porta
+seriale di un convertitore vero: prima dell'uso in impianto conviene confrontare
+i valori con quelli sul display.

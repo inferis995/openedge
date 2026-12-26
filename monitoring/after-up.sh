@@ -4,11 +4,15 @@
 set -u
 AM="${ALERTMANAGER_CONTAINER:-openedge-alertmanager}"
 
-# Alloy took Promtail's place. An upgraded server still has the old container,
-# which would send every log line a second time.
-if docker stop openedge-promtail >/dev/null 2>&1; then
-    echo "  Promtail was replaced by Alloy: its old container has been stopped."
-fi
+# An upgraded server still has the containers of what was replaced. Alloy took
+# Promtail's place, which would send every log line a second time; core-api now
+# gives the broker's metrics itself, and the exporter had not been maintained
+# since 2021.
+for old in openedge-promtail openedge-mosquitto-exporter; do
+    if docker stop "$old" >/dev/null 2>&1; then
+        echo "  $old is no longer used: the old container has been stopped."
+    fi
+done
 
 bash "$(dirname "$0")/reload.sh"
 

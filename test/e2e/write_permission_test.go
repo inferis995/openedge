@@ -11,6 +11,8 @@ import (
 	"time"
 
 	paho "github.com/eclipse/paho.mqtt.golang"
+
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
 // Commanding a physical output is the most consequential thing this API does,
@@ -66,6 +68,7 @@ func TestAdminCanAlwaysWriteATag(t *testing.T) {
 	admin, _ := adminSession(t)
 	fx := newFixture(t, admin)
 	orgScoped := &apiClient{t: t, token: admin.token, orgID: fmt.Sprintf("%d", fx.org.ID)}
+	device(t, fx.gwID)
 
 	orgScoped.mustDo(http.MethodPost, fmt.Sprintf("/api/tags/%d/write", fx.tagID),
 		map[string]interface{}{"value": 1}, http.StatusOK)
@@ -91,6 +94,7 @@ func TestGrantingWritePermissionLetsAUserWrite(t *testing.T) {
 		map[string]interface{}{"can_write_tags": true}, http.StatusOK)
 
 	// Allowed after it.
+	device(t, fx.gwID)
 	operator.mustDo(http.MethodPost, fmt.Sprintf("/api/tags/%d/write", fx.tagID),
 		map[string]interface{}{"value": 1}, http.StatusOK)
 }
@@ -117,19 +121,27 @@ func TestPlainUserCannotLoadARecipe(t *testing.T) {
 		nil, http.StatusForbidden)
 }
 
-// subscribeOnce subscribes before the action under test and returns a function
-// that waits for the first message. Subscribing first matters: the write is
+// device stands where the driver of a gateway stands: it takes every write and
+// confirms that the device holds the value, which is what makes the API answer
+// 200. It returns a function that waits for the first command. Subscribing first matters: the write is
 // published the moment the API returns, so a subscription set up afterwards
 // races with it and fails intermittently — the kind of flake that gets a real
 // test deleted.
-func subscribeOnce(t *testing.T, c paho.Client, topic string) func(*testing.T, time.Duration) []byte {
+func device(t *testing.T, gateway int) func(*testing.T, time.Duration) []byte {
 	t.Helper()
 
+	c := mqttConnect(t, "e2e-write-observer-"+uniqueSuffix())
+	topic := fmt.Sprintf("cmd/write/%d", gateway)
 	msgs := make(chan []byte, 4)
 	tok := c.Subscribe(topic, 1, func(_ paho.Client, m paho.Message) {
 		// Copy: paho reuses the buffer once the callback returns.
 		buf := make([]byte, len(m.Payload()))
 		copy(buf, m.Payload())
+		var cmd models.WriteCommand
+		if json.Unmarshal(buf, &cmd) == nil {
+			answer, _ := json.Marshal(models.WriteResult{ID: cmd.ID, TagID: cmd.TagID, Success: true, ReadBack: cmd.Value, Timestamp: time.Now().UnixMilli()})
+			c.Publish(fmt.Sprintf("cmd/write/result/%d", gateway), 1, false, answer)
+		}
 		select {
 		case msgs <- buf:
 		default:
@@ -177,8 +189,7 @@ func TestSetpointIsConvertedToRawBeforeItLeavesTheAPI(t *testing.T) {
 		}, http.StatusOK)
 
 	// Listen for what the driver would receive.
-	sub := mqttConnect(t, "e2e-write-observer-"+uniqueSuffix())
-	received := subscribeOnce(t, sub, fmt.Sprintf("cmd/write/%d", fx.gwID))
+	received := device(t, fx.gwID)
 
 	// The operator asks for 50 bar.
 	orgScoped.mustDo(http.MethodPost, fmt.Sprintf("/api/tags/%d/write", fx.tagID),

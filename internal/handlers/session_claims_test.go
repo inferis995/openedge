@@ -76,8 +76,8 @@ func TestInfrastructureScopedToTheCallersOrganizationAgainstPostgres(t *testing.
 		`INSERT INTO sites (org_id, name) VALUES (1, 'S'), (2, 'T')`,
 		`INSERT INTO areas (site_id, name) VALUES (1, 'A'), (2, 'B')`,
 		`INSERT INTO gateways (area_id, name, driver_type, connection_config) VALUES
-			(1, 'nostro', 'MODBUS_TCP', '{"ip_address":"10.0.0.1"}'),
-			(2, 'loro', 'MQTT', '{"broker_host":"x","broker_password":"segreta"}')`,
+			(1, 'nostro', 'MODBUS_TCP', '{"host":"10.0.0.1"}'),
+			(2, 'loro', 'MQTT', '{"host":"x","username":"u","password":"segreta"}')`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)

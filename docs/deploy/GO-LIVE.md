@@ -38,7 +38,7 @@ dettaglio dopo un rilascio vedi anche `docs/development/RELEASE-ACCEPTANCE.md`.
 
 | Cosa | Come | Verifica |
 |---|---|---|
-| Timeout "offline" adatto al ritmo dei dispositivi | `openedge gateways configure --site <ID> --driver MQTT --set '{"stale_after_minutes":1020}' --apply` (es. logger ogni 8 h → 17 h: due invii persi + margine) | Gateway: nessuno offline senza motivo |
+| Timeout "offline" adatto al ritmo dei dispositivi | `openedge gateways configure --site <ID> --driver MQTT --set '{"stale_after_s":61200}' --apply` (es. logger ogni 8 h → 17 h, 61.200 secondi: due invii persi + margine) | Gateway: nessuno offline senza motivo |
 | Arrivano dati da tutti | dopo un giro completo di invii: Tag → filtro **Non aggiornati** | vuoto, o solo i dispositivi davvero muti |
 | Posizioni sulla mappa | foglio con nome e coordinate: `openedge gateways positions file.csv --apply`, oppure confini delle aree e conferma dei pin tratteggiati | Mappa: nessun pin "da confermare" |
 
@@ -91,7 +91,7 @@ una messa in produzione:
 | `DiskSpaceLow` / `DiskSpaceCritical` | disco sotto il 15 % / 5 % |
 | `PostgresDown`, `CoreAPIDown`, `MQTTBrokerDown` | un servizio è giù |
 
-Gli avvisi sui gateway seguono il `stale_after_minutes` di ciascuno: un logger
+Gli avvisi sui gateway seguono il `stale_after_s` di ciascuno: un logger
 che trasmette ogni 8 ore non fa scattare niente tra un invio e l'altro.
 `BackupStale` guarda i backup **automatici** (quelli di Impostazioni →
 Backup): se usi solo lo script dal server, attiva anche quelli.

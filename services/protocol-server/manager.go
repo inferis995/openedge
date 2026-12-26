@@ -22,6 +22,8 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/opcua"
 	"github.com/ralph/industrial-edge-middleware/internal/opcuaserver"
 	"github.com/ralph/industrial-edge-middleware/internal/protocolserver"
@@ -34,13 +36,6 @@ const (
 	statusEvery = 5 * time.Second
 )
 
-// live is a tag's last value as the platform holds it.
-type live struct {
-	V  interface{} `json:"v"`
-	Ts int64       `json:"ts"`
-	Q  int         `json:"q"`
-}
-
 // orgServers are one organization's servers and the values they serve.
 type orgServers struct {
 	orgID    int
@@ -50,7 +45,8 @@ type orgServers struct {
 	writes   *writeClient
 
 	mu       sync.RWMutex
-	values   map[int]live
+	values   map[int]models.TagPayload
+	polled   time.Time // when the values were last read
 	byObject map[bacnet.ObjectID]*protocolserver.Point
 
 	bacnet     *bacnet.Server
@@ -143,9 +139,10 @@ func (m *manager) reload(ctx context.Context) {
 		if cur != nil {
 			cur.stop()
 		}
-		o := &orgServers{orgID: s.OrgID, settings: s, points: points, hash: h, writes: m.writes, values: map[int]live{}}
+		o := &orgServers{orgID: s.OrgID, settings: s, points: points, hash: h, writes: m.writes, values: map[int]models.TagPayload{}, polled: time.Now()}
 		if cur != nil {
 			cur.mu.RLock()
+			o.polled = cur.polled
 			for k, v := range cur.values {
 				o.values[k] = v
 			}
@@ -331,9 +328,40 @@ func (m *manager) poll(ctx context.Context) {
 	}
 }
 
-const mgetBatch = 500
+const (
+	mgetBatch = 500
+	// lostAfter is how long the values stay as they are while Redis does not
+	// answer: a restart of it is not a fault of the plant.
+	lostAfter = 10 * time.Second
+)
 
+// pollOrg reads the organization's values. While they cannot be read the
+// ones it has are nobody's word for what the plant is doing, and are bad.
 func (m *manager) pollOrg(ctx context.Context, o *orgServers) error {
+	changed, err := m.readValues(ctx, o)
+	o.mu.Lock()
+	switch {
+	case err == nil:
+		o.polled = time.Now()
+	case time.Since(o.polled) > lostAfter:
+		for id, v := range o.values { //nolint:gocritic // a payload is what the map holds
+			if v.Quality != models.QualityBad {
+				v.Quality, v.Reason = models.QualityBad, models.ReasonComm
+				o.values[id] = v
+				changed = append(changed, id)
+			}
+		}
+	}
+	o.mu.Unlock()
+	if o.opcua != nil && len(changed) > 0 {
+		o.opcua.Changed(changed)
+	}
+	return err
+}
+
+// readValues takes the tags' values from Redis and says which changed. A tag
+// that has none there has none here.
+func (m *manager) readValues(ctx context.Context, o *orgServers) ([]int, error) {
 	ids := make([]int, 0, len(o.points))
 	for i := range o.points {
 		ids = append(ids, o.points[i].TagID)
@@ -343,38 +371,36 @@ func (m *manager) pollOrg(ctx context.Context, o *orgServers) error {
 		batch := ids[start:min(start+mgetBatch, len(ids))]
 		keys := make([]string, len(batch))
 		for i, id := range batch {
-			keys[i] = "realtime:" + strconv.Itoa(id)
+			keys[i] = livevalue.Key(id)
 		}
 		rctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		vals, err := m.rdb.MGet(rctx, keys...).Result()
 		cancel()
 		if err != nil {
-			return err
+			return changed, err
 		}
 		o.mu.Lock()
 		for i, raw := range vals {
-			str, ok := raw.(string)
-			if !ok || str == "" {
+			prev, had := o.values[batch[i]]
+			var v models.TagPayload
+			if str, ok := raw.(string); !ok || json.Unmarshal([]byte(str), &v) != nil {
+				if had {
+					delete(o.values, batch[i])
+					changed = append(changed, batch[i])
+				}
 				continue
 			}
-			var v live
-			if json.Unmarshal([]byte(str), &v) != nil {
-				continue
-			}
-			if prev, had := o.values[batch[i]]; !had || prev.Ts != v.Ts || prev.Q != v.Q || fmt.Sprint(prev.V) != fmt.Sprint(v.V) {
+			if !had || prev.Timestamp != v.Timestamp || prev.Quality != v.Quality || fmt.Sprint(prev.Value) != fmt.Sprint(v.Value) {
 				o.values[batch[i]] = v
 				changed = append(changed, batch[i])
 			}
 		}
 		o.mu.Unlock()
 	}
-	if o.opcua != nil && len(changed) > 0 {
-		o.opcua.Changed(changed)
-	}
-	return nil
+	return changed, nil
 }
 
-func (o *orgServers) value(tagID int) (live, bool) {
+func (o *orgServers) value(tagID int) (models.TagPayload, bool) {
 	o.mu.RLock()
 	defer o.mu.RUnlock()
 	v, ok := o.values[tagID]
@@ -402,11 +428,11 @@ func (b *bacnetBackend) PresentValue(id bacnet.ObjectID) (float64, bool, bool) {
 	if !ok {
 		return 0, false, false
 	}
-	f, isNum := asNumber(v.V)
+	f, isNum := models.Number(v.Value)
 	if !isNum {
 		return 0, false, true
 	}
-	return f, v.Q < 2, true
+	return f, v.Quality < models.QualityBad, true
 }
 
 func (b *bacnetBackend) Command(ctx context.Context, id bacnet.ObjectID, v float64, from string) error {
@@ -430,31 +456,15 @@ func (b *opcuaBackend) Value(key int) opcuaserver.Value {
 		return opcuaserver.Value{}
 	}
 	var at time.Time
-	if v.Ts > 0 {
-		at = time.UnixMilli(v.Ts)
+	if v.Timestamp > 0 {
+		at = time.UnixMilli(v.Timestamp)
 	}
-	return opcuaserver.Value{V: v.V, Quality: v.Q, At: at, OK: true}
+	return opcuaserver.Value{V: v.Value, Quality: v.Quality, At: at, OK: true}
 }
 
 func (b *opcuaBackend) Write(ctx context.Context, key int, v interface{}, user string) error {
 	return b.o.writes.write(ctx, &protocolserver.WriteRequest{OrgID: b.o.orgID, TagID: key, Value: v,
 		Protocol: protocolserver.ProtocolOPCUA, Client: "opcua:" + user})
-}
-
-func asNumber(v interface{}) (float64, bool) {
-	switch x := v.(type) {
-	case float64:
-		return x, true
-	case bool:
-		if x {
-			return 1, true
-		}
-		return 0, true
-	case string:
-		f, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
-		return f, err == nil
-	}
-	return 0, false
 }
 
 // ---------------------------------------------------------------------------
@@ -493,10 +503,13 @@ func (w *writeClient) write(ctx context.Context, req *protocolserver.WriteReques
 		var e struct {
 			Error string `json:"error"`
 		}
-		if json.Unmarshal(msg, &e) == nil && e.Error != "" {
-			return errors.New(e.Error)
+		if json.Unmarshal(msg, &e) != nil || e.Error == "" {
+			e.Error = "core-api answered " + resp.Status
 		}
-		return fmt.Errorf("core-api answered %s", resp.Status)
+		if resp.StatusCode == http.StatusGatewayTimeout {
+			return fmt.Errorf("%s (%w)", e.Error, context.DeadlineExceeded)
+		}
+		return errors.New(e.Error)
 	}
 	return nil
 }

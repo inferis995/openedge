@@ -1,259 +1,361 @@
 package mbus
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/goburrow/serial"
 )
 
-// ErrNoAnswer is a meter that did not answer.
-var ErrNoAnswer = errors.New("mbus: no answer")
+var (
+	// ErrNoAnswer is a meter that does not answer.
+	ErrNoAnswer = errors.New("the meter does not answer")
+	// ErrGarbled is an answer that is not one: more meters speaking at once,
+	// or noise on the line.
+	ErrGarbled = errors.New("the answer is garbled: more meters at the same address, or noise on the bus")
 
-// ErrCollision is more than one meter answering at once (a secondary
-// address search narrows it down).
-var ErrCollision = errors.New("mbus: collision")
+	errNoData = errors.New("the meter answers, and has no data to give now")
+)
 
-// Config is how to reach the bus.
-type Config struct {
-	// Address is "host:port" of a serial-over-TCP level converter, or a
-	// serial device ("/dev/ttyUSB0") when Serial is set.
-	Address string
-	Serial  bool
-	Baud    int // 2400 by default
-	// Timeout for a meter's answer to start; a frame then has the time it
-	// takes at the baud rate.
-	Timeout time.Duration
-}
+// LinkError is an error of the way to the bus, not of a meter: the converter
+// or the serial port.
+type LinkError struct{ Err error }
 
-// Client asks meters on one bus, one request at a time.
+func (e LinkError) Error() string { return e.Err.Error() }
+func (e LinkError) Unwrap() error { return e.Err }
+
+const (
+	dialTimeout  = 5 * time.Second
+	writeTimeout = 5 * time.Second
+	poll         = 50 * time.Millisecond
+	tries        = 3
+	// A meter with more than this to say is one that never stops.
+	maxTelegrams = 32
+)
+
+// Client asks the meters of one bus. The bus carries one conversation at a
+// time: a scan for new meters and the regular readings take turns.
 type Client struct {
 	cfg  Config
+	ctx  context.Context
+	stop context.CancelFunc
+
 	mu   sync.Mutex
 	conn io.ReadWriteCloser
+	// late: something may still arrive that answers an earlier request.
+	late bool
+	// selected: a meter may still answer at the address of the selected one.
+	selected bool
 }
 
-// NewClient prepares a client; it connects on the first request.
+// NewClient prepares a client; it connects at the first request.
 func NewClient(cfg *Config) *Client {
 	c := &Client{cfg: *cfg}
-	if c.cfg.Baud <= 0 {
-		c.cfg.Baud = 2400
-	}
-	if c.cfg.Timeout <= 0 {
-		c.cfg.Timeout = time.Second
-	}
+	c.ctx, c.stop = context.WithCancel(context.Background())
 	return c
 }
 
-// Close drops the connection.
+// Close ends the conversation under way and the connection.
 func (c *Client) Close() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.dropLocked()
+	c.stop()
+	c.Disconnect()
 }
 
-func (c *Client) dropLocked() {
+// Disconnect ends the connection; the next request makes a new one.
+func (c *Client) Disconnect() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.drop()
+}
+
+func (c *Client) drop() {
 	if c.conn != nil {
 		_ = c.conn.Close()
 		c.conn = nil
 	}
 }
 
-type deadlineConn interface {
-	SetReadDeadline(time.Time) error
+// Connect connects to the converter, or opens the port, if it is not so
+// already.
+func (c *Client) Connect(ctx context.Context) error {
+	return c.talk(ctx, func(context.Context) error { return nil })
 }
 
-func (c *Client) connectLocked(ctx context.Context) error {
+func (c *Client) connect(ctx context.Context) error {
 	if c.conn != nil {
 		return nil
 	}
-	if c.cfg.Serial {
-		p, err := serial.Open(&serial.Config{Address: c.cfg.Address, BaudRate: c.cfg.Baud, DataBits: 8,
-			StopBits: 1, Parity: "E", Timeout: 50 * time.Millisecond})
+	if c.cfg.Device != "" {
+		p, err := serial.Open(&serial.Config{Address: c.cfg.Device, BaudRate: c.cfg.Baud, DataBits: 8, StopBits: 1, Parity: "E", Timeout: poll})
 		if err != nil {
-			return fmt.Errorf("mbus: serial %s: %w", c.cfg.Address, err)
+			return LinkError{fmt.Errorf("the serial port %s does not open: %w", c.cfg.Device, err)}
 		}
 		c.conn = p
-		return nil
+	} else {
+		// A converter that lost its power is noticed even between two readings.
+		d := net.Dialer{Timeout: dialTimeout, KeepAliveConfig: net.KeepAliveConfig{Enable: true, Idle: 15 * time.Second, Interval: 5 * time.Second, Count: 3}}
+		conn, err := d.DialContext(ctx, "tcp", c.cfg.address())
+		if err != nil {
+			return LinkError{fmt.Errorf("the converter does not answer: %w", err)}
+		}
+		c.conn = conn
 	}
-	var d net.Dialer
-	conn, err := d.DialContext(ctx, "tcp", c.cfg.Address)
-	if err != nil {
-		return fmt.Errorf("mbus: converter %s: %w", c.cfg.Address, err)
-	}
-	c.conn = conn
+	c.late, c.selected = true, true
 	return nil
 }
 
-// frameTime is how long n bytes take on the wire (11 bits each), with a
-// margin for the converter.
-func (c *Client) frameTime(n int) time.Duration {
-	return time.Duration(n*11)*time.Second/time.Duration(c.cfg.Baud) + 200*time.Millisecond
-}
-
-// exchange sends a request and reads one answer; expectNone is a request
-// that is not answered (a broadcast).
-func (c *Client) exchange(ctx context.Context, req []byte) (Frame, error) {
+// talk has the bus for one conversation. A converter may have closed a
+// connection that was idle: what fails on an old one is done again on a new
+// one.
+func (c *Client) talk(ctx context.Context, conversation func(context.Context) error) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if err := c.connectLocked(ctx); err != nil {
-		return Frame{}, err
-	}
-	// Bytes left from an earlier answer (a late meter) belong to nobody.
-	c.drainLocked()
-	if _, err := c.conn.Write(req); err != nil {
-		c.dropLocked()
-		return Frame{}, err
-	}
-	f, err := c.readFrameLocked(ctx)
-	if err != nil && !errors.Is(err, ErrNoAnswer) && !errors.Is(err, ErrCollision) {
-		c.dropLocked()
-	}
-	return f, err
-}
-
-func (c *Client) drainLocked() {
-	dc, ok := c.conn.(deadlineConn)
-	if !ok {
-		return
-	}
-	buf := make([]byte, 256)
-	for {
-		_ = dc.SetReadDeadline(time.Now().Add(5 * time.Millisecond))
-		if n, err := c.conn.Read(buf); n == 0 || err != nil {
-			break
-		}
-	}
-	_ = dc.SetReadDeadline(time.Time{})
-}
-
-// readFrameLocked reads until one whole frame has arrived, the first byte
-// within Timeout. Bytes that make no frame are a collision.
-func (c *Client) readFrameLocked(ctx context.Context) (Frame, error) {
-	var buf []byte
-	tmp := make([]byte, 512)
-	deadline := time.Now().Add(c.cfg.Timeout)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(c.ctx, cancel)()
 	for {
 		if ctx.Err() != nil {
-			return Frame{}, ctx.Err()
+			return ctx.Err()
 		}
-		if dc, ok := c.conn.(deadlineConn); ok {
-			_ = dc.SetReadDeadline(time.Now().Add(50 * time.Millisecond))
+		old := c.conn != nil
+		if err := c.connect(ctx); err != nil {
+			return err
 		}
-		n, err := c.conn.Read(tmp)
-		if n > 0 {
-			buf = append(buf, tmp[:n]...)
-			f, perr := ParseFrame(buf)
-			switch {
-			case perr == nil:
-				if f.Length != len(buf) && !f.Ack {
-					return f, ErrCollision // more than one frame's worth
-				}
-				if f.Ack && len(buf) > 1 {
-					return f, ErrCollision
-				}
+		err := conversation(ctx)
+		if !errors.As(err, new(LinkError)) {
+			return err
+		}
+		c.drop()
+		if !old {
+			return err
+		}
+	}
+}
+
+// bits is how long n bits take on the bus.
+func (c *Client) bits(n int) time.Duration {
+	return time.Duration(n) * time.Second / time.Duration(c.cfg.Baud)
+}
+
+// request sends a request and reads its answer, more times if there is none or
+// it is garbled. A repeated request is the same, FCB included: a meter that had
+// answered answers the same again.
+func (c *Client) request(ctx context.Context, req []byte, times int, valid func(*frame) error) (frame, error) {
+	for {
+		f, err := c.exchange(ctx, req)
+		if err == nil {
+			err = valid(&f)
+			c.late = err != nil // it may be the answer to an earlier request, and this one's is to come
+		}
+		times--
+		if err == nil || times <= 0 || (!errors.Is(err, ErrNoAnswer) && !errors.Is(err, ErrGarbled) && !errors.Is(err, errNoData)) {
+			return f, err
+		}
+	}
+}
+
+func (c *Client) exchange(ctx context.Context, req []byte) (frame, error) {
+	if c.late {
+		if err := c.drain(ctx); err != nil {
+			return frame{}, err
+		}
+	}
+	c.late = true
+	if t, ok := c.conn.(interface{ SetWriteDeadline(time.Time) error }); ok {
+		_ = t.SetWriteDeadline(time.Now().Add(writeTimeout))
+	}
+	if _, err := c.conn.Write(req); err != nil {
+		return frame{}, LinkError{fmt.Errorf("writing on the bus: %w", err)}
+	}
+	var got []byte
+	end := time.Now().Add(c.cfg.Timeout)
+	for {
+		b, err := c.read(ctx)
+		if err != nil {
+			return frame{}, err
+		}
+		if len(b) > 0 {
+			got = append(got, b...)
+			f, err := parseFrame(got)
+			if err == nil {
+				c.late = false
 				return f, nil
-			case errors.Is(perr, errNeedMore):
-				// A long frame on its way: the time its length takes.
-				if buf[0] == 0x68 && len(buf) >= 2 {
-					deadline = time.Now().Add(c.frameTime(int(buf[1]) + 6))
-				}
-			default:
-				return Frame{}, fmt.Errorf("%w: % x", ErrCollision, buf)
 			}
-		}
-		if err != nil && !isTimeout(err) {
-			return Frame{}, err
-		}
-		if time.Now().After(deadline) {
-			if len(buf) > 0 {
-				if len(buf) == 1 && buf[0] == ack {
-					return Frame{Ack: true, Length: 1}, nil
-				}
-				return Frame{}, fmt.Errorf("%w: % x", ErrCollision, buf)
+			if !errors.Is(err, errNeedMore) {
+				return frame{}, err
 			}
-			return Frame{}, ErrNoAnswer
+			// The rest arrives at the speed of the bus, and a converter may
+			// hold it back for a moment.
+			rest := 260
+			if len(got) > 1 {
+				rest = int(got[1]) + 6
+			}
+			end = time.Now().Add(c.bits(11*rest) + 500*time.Millisecond)
+		}
+		if time.Now().After(end) {
+			if len(got) > 0 {
+				return frame{}, ErrGarbled
+			}
+			return frame{}, ErrNoAnswer
 		}
 	}
 }
 
-func isTimeout(err error) bool {
-	var ne net.Error
-	if errors.As(err, &ne) && ne.Timeout() {
-		return true
+// drain lets what is still on its way arrive, until the bus is quiet: it
+// answers a request that nobody waits for any more.
+func (c *Client) drain(ctx context.Context) error {
+	quiet := c.bits(33) + poll
+	last := time.Now()
+	for end := last.Add(5 * time.Second); time.Since(last) < quiet && time.Now().Before(end); {
+		b, err := c.read(ctx)
+		if err != nil {
+			return err
+		}
+		if len(b) > 0 {
+			last = time.Now()
+		}
 	}
-	return errors.Is(err, serial.ErrTimeout) || strings.Contains(err.Error(), "timeout")
+	c.late = false
+	return nil
 }
 
-// Ping resets a meter's link (SND_NKE) and says whether it acknowledged.
-func (c *Client) Ping(ctx context.Context, addr byte) error {
-	f, err := c.exchange(ctx, SndNKE(addr))
-	if err != nil {
-		return err
+// read waits a moment for bytes.
+func (c *Client) read(ctx context.Context) ([]byte, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
-	if !f.Ack {
-		return fmt.Errorf("mbus: %d answered SND_NKE with a frame, not an ACK", addr)
+	if t, ok := c.conn.(interface{ SetReadDeadline(time.Time) error }); ok {
+		_ = t.SetReadDeadline(time.Now().Add(poll))
+	}
+	b := make([]byte, 512)
+	n, err := c.conn.Read(b)
+	var timeout net.Error
+	switch {
+	case n > 0:
+		return b[:n], nil
+	case errors.Is(err, serial.ErrTimeout), errors.As(err, &timeout) && timeout.Timeout():
+		return nil, nil
+	case err == nil: // a serial adapter that was unplugged
+		err = io.EOF
+	}
+	return nil, LinkError{fmt.Errorf("the connection to the bus was closed: %w", err)}
+}
+
+func wantAck(f *frame) error {
+	if !f.ack {
+		return ErrGarbled
 	}
 	return nil
 }
 
-// Select selects the meter with a secondary address (wildcards allowed):
-// nil when exactly one acknowledged.
-func (c *Client) Select(ctx context.Context, id string) error {
-	req, err := SelectSecondary(id, 0xFFFF, 0xFF, 0xFF)
-	if err != nil {
-		return err
-	}
-	f, err := c.exchange(ctx, req)
-	if err != nil {
-		return err
-	}
-	if !f.Ack {
-		return ErrCollision
-	}
-	return nil
+// reset has a meter start counting its requests again (SND_NKE).
+func (c *Client) reset(ctx context.Context, to byte, times int) error {
+	_, err := c.request(ctx, shortFrame(cSndNKE, to), times, wantAck)
+	return err
 }
 
-// Read asks a meter (a primary address, or AddrSecondary after Select) for
-// its data, every telegram of a multi-telegram answer.
-func (c *Client) Read(ctx context.Context, addr byte) (*Telegram, error) {
-	var out *Telegram
-	fcb := true
-	for i := 0; i < 16; i++ {
-		f, err := c.exchange(ctx, ReqUD2(addr, fcb))
-		if err != nil && errors.Is(err, ErrNoAnswer) && i == 0 {
-			// Once more: a meter that was asleep or missed the frame.
-			f, err = c.exchange(ctx, ReqUD2(addr, fcb))
-		}
-		if err != nil {
-			return out, err
-		}
-		if f.Ack {
-			return out, fmt.Errorf("mbus: %d answered REQ_UD2 with an ACK, not its data", addr)
-		}
-		t, err := ParseRSPUD(f.CI, f.Data)
-		if err != nil {
-			return out, err
-		}
-		if out == nil {
-			out = t
-		} else {
-			base := len(out.Records)
-			for j := range t.Records {
-				t.Records[j].Index = base + j
-			}
-			out.Records = append(out.Records, t.Records...)
-		}
-		if !t.MoreFollows {
-			return out, nil
-		}
-		fcb = !fcb
+// choose selects the meters with an identification number, for the address of
+// the selected one. The others stop answering there.
+func (c *Client) choose(ctx context.Context, id string, times int) error {
+	req, err := selectFrame(id)
+	if err != nil {
+		return err
 	}
-	return out, nil
+	c.selected = true
+	_, err = c.request(ctx, req, times, wantAck)
+	if errors.Is(err, ErrNoAnswer) {
+		c.selected = false
+	}
+	return err
+}
+
+// Read asks a meter for its data, all the telegrams of it. It starts with a
+// reset: a meter that takes the first request for the repetition of the last
+// one answers with its old values, for ever.
+func (c *Client) Read(ctx context.Context, m Meter) (t *Telegram, err error) {
+	err = c.talk(ctx, func(ctx context.Context) error {
+		if m.Secondary == "" {
+			times := tries
+			switch err = c.reset(ctx, byte(m.Primary), 1); {
+			case errors.Is(err, ErrNoAnswer):
+				times = 1 // it is probably not there: ask, but not for long
+			case err != nil && !errors.Is(err, ErrGarbled):
+				return err
+			}
+			t, err = c.data(ctx, byte(m.Primary), "", times)
+			return err
+		}
+		if c.selected {
+			if err = c.reset(ctx, addrSecondary, 1); err != nil && !errors.Is(err, ErrNoAnswer) && !errors.Is(err, ErrGarbled) {
+				return err
+			}
+		}
+		if err = c.choose(ctx, m.Secondary, 2); err != nil {
+			return err
+		}
+		t, err = c.data(ctx, addrSecondary, m.Secondary, tries)
+		return err
+	})
+	return t, err
+}
+
+// data asks for the data of the meter at an address: id, if set, is who it must
+// be.
+//
+//nolint:gocyclo // one check per way an answer is wrong
+func (c *Client) data(ctx context.Context, to byte, id string, times int) (*Telegram, error) {
+	var all *Telegram
+	var last []byte
+	for n := range maxTelegrams {
+		control := byte(cReqUD2 | fcb)
+		if n%2 == 1 {
+			control = cReqUD2
+		}
+		var t *Telegram
+		var more bool
+		f, err := c.request(ctx, shortFrame(control, to), times, func(f *frame) (err error) {
+			switch {
+			case f.ack:
+				return errNoData
+			case f.c&0xCF != 0x08, to != addrSecondary && f.a != to: // of another meter, late
+				return ErrGarbled
+			}
+			if t, more, err = parseAnswer(f.ci, f.data); err != nil {
+				return err
+			}
+			if id != "" && t.Header.ID != "" && t.Header.ID != id {
+				return ErrGarbled
+			}
+			return nil
+		})
+		if err == nil && n > 0 && bytes.Equal(f.data[min(12, len(f.data)):], last) {
+			err = errors.New("the meter repeats the same telegram")
+		}
+		switch {
+		case err != nil && (all == nil || errors.As(err, new(LinkError)) || ctx.Err() != nil):
+			return nil, err
+		case err != nil:
+			all.Rest = err
+			return all, nil //nolint:nilerr // what arrived is good, and Rest says the rest
+		case all == nil:
+			all = t
+		default:
+			for i := range t.Records {
+				t.Records[i].Index += len(all.Records)
+			}
+			all.Records = append(all.Records, t.Records...)
+			all.Header.Status |= t.Header.Status & 0x1C // an error said in any of them is said of all
+		}
+		if !more {
+			break
+		}
+		last, times = f.data[min(12, len(f.data)):], tries
+	}
+	return all, nil
 }

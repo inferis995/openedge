@@ -32,6 +32,61 @@ How this file is kept (docs/development/RELEASES.md):
   back unchanged keeps the stored value. A configuration copied into a new
   gateway needs its passwords typed again (`400` names the fields).
 
+- **A driver can do only what a driver does.** It signs in to the database with
+  a role of its own, made by itself at the first start, which sees no users,
+  passwords or tokens; the only key it is given opens the secrets of its own
+  gateway; and its container runs without root, without Linux
+  capabilities and with a read-only disk, its queue aside. `DRIVER_DB_CREDENTIALS`
+  goes back to the server's login
+  ([docs/deploy/DEPLOYMENT.md](docs/deploy/DEPLOYMENT.md#che-cosa-può-fare-un-driver)).
+
+- **Redis asks for a password.** `make setup-env` makes it, on an installation
+  that had none too, at the next `make start` or `make update`. On Coolify set
+  `REDIS_PASSWORD` before the next deploy, which now stops without it; Redis
+  there is the same image as everywhere else, and its volume can be emptied if
+  it does not start (it holds current values only).
+
+- **Passwords in the database are encrypted.** The passwords of the devices in
+  the gateways' connections, the organizations' MQTT logins, the secrets of
+  two-step verification and of webhooks were stored as they are:
+  they are now encrypted with `ENCRYPTION_KEY`, those already there at the first
+  start; of an invitation's link only the digest is kept. What each of them
+  does if that key is lost is in
+  [docs/deploy/DISASTER_RECOVERY.md](docs/deploy/DISASTER_RECOVERY.md#se-la-encryption_key-è-persa).
+
+- **The monitoring's images are up to date, and one is gone.** Prometheus
+  3.17, Alertmanager 0.35 and the exporters of PostgreSQL, Redis and the host
+  had known critical vulnerabilities; the MQTT broker's exporter had five and
+  no maintainer since 2021. core-api now gives those metrics itself, with the
+  same names (`broker_*`). `make monitoring-up` replaces them and stops the old
+  container.
+
+- **An account limited to some sites or areas is limited everywhere.** The
+  sites and areas given to a user used to shorten the lists of sites and areas
+  and nothing else. Now the server applies them to every request: tags, live
+  values, history, alarms, synoptics, recipes, commands, bookings, phone
+  notifications, i3X, the CLI and agents. Orders, maintenance, quality and registers stay
+  shared by the organization; what is about the whole organization answers
+  `403` with the code `plant_scope`, and the page says so. New `openedge users
+  limit`, and `--site`/`--area` in `openedge users create`. A site or an area
+  cannot be deleted while it is all that somebody is limited to
+  ([docs/getting-started/ROLES_AND_ONBOARDING.md](docs/getting-started/ROLES_AND_ONBOARDING.md#account-limitati-ad-alcuni-siti-o-aree)).
+
+- **Two-step verification can be reset** by an administrator for who lost the
+  phone and the recovery codes: Users › the shield, or `openedge users
+  reset-mfa`. It ends the user's sessions and is in the audit log. New also
+  `openedge users unlock`.
+
+- **An API key opens one thing, and can end.** A key is made for a calendar, for
+  the system that sends the bookings of the resources, for a fire or access
+  panel, or for an edge box, and opens nothing else; it lasts a year unless you
+  say otherwise, and the organization's administrators are told 14 and 2 days
+  before. Making and revoking one is in the audit log. In Settings › Security ›
+  API keys, `openedge api-keys`, and for agents `list_api_keys` and
+  `delete_api_key`. A key made through the API must now say what it is for
+  (`scopes`). The page now shows the new key, which it did not
+  ([docs/reference/API.md](docs/reference/API.md#chiavi-api)).
+
 - **The web pages have a Content Security Policy** and the usual protective
   headers: scripts only from OpenEdge itself. Imported HTML widgets keep
   working, in a frame of their own without access to the session. The
@@ -66,6 +121,28 @@ How this file is kept (docs/development/RELEASES.md):
   the logs or in the errors of a notification.
 
 ### Fixed
+
+- **A write is done when the device has the value.** A command used to be
+  "done" when it left the server. Now the driver reads the value back, and the
+  answer says which of three things happened: the device has it, it was sent
+  and nobody confirmed in time (`202`), or it was not written and why. A command
+  that waited too long, or that a restart left behind, is not given later, and
+  none is given twice. One audit record per command.
+
+- **A bad reading is no longer a zero.** A device that does not answer, a
+  broken wire, a wrong address or a silent source could leave a zero, or the
+  last value as if it were good. Every value now carries its quality and the
+  reason, and a bad one keeps the last good value beside it.
+
+- **Changing a tag no longer restarts its gateway.** The driver takes the
+  change at once and keeps its connection to the device. Readings keep to the
+  clock, and those that do not fit in their time are counted.
+
+- **A tag is saved whole**, whichever way it is written: the import, the
+  templates and the edge box each dropped some of its settings.
+
+- **A tag under a legal hold cannot be deleted**, alone or with its gateway,
+  area, site or organization, until the hold is released.
 
 - **The history's own jobs always find a process to run in.** Rollups,
   compression and retention shared 8 processes with the parallel queries and
@@ -145,6 +222,10 @@ How this file is kept (docs/development/RELEASES.md):
   An organization with defects, batches, labour hours or tenant statements
   recorded can be deleted: it answered 500.
 
+- `scripts/backup.sh` no longer fails, now and then, with "the tables could not
+  be locked for the dump: ended" when a table is made in the moment it starts
+  (a new chunk of the history, an update): it starts over, as it was meant to.
+
 - **Seen while the pages were made again.** A site can be deleted. An alarm
   raised by a rule carries the tag's value, and a rule keeps its template when
   it is saved. The service no longer stops when a live update and a keep-alive
@@ -173,11 +254,20 @@ How this file is kept (docs/development/RELEASES.md):
   `override_schedule`, `set_bacnet_schedule`, `set_resource_mode` and
   `confirm_batch_phase` lacked the destructive hint clients ask a confirmation
   for.
+- **A setpoint that is signed is released with a signature too.** Where the
+  Compliance pack asks for a signature on a tag's writes, giving back a BACnet
+  command (`POST /api/tags/:id/release`) asks for it as well, and the audit
+  trail names it.
+
 - **A disabled gateway is no longer left in error.** Where its driver had
   never started, disabling it said nothing to the broker, which kept the last
   status: the gateway stayed "error" for good and every restart of the
   historian drew a gap in its tags' history. It is now "offline" within
   seconds, also after a restore.
+
+- **An organization can be deleted whatever it holds.** With quality defects,
+  batches, charges, hours or spare parts on work orders the answer was 500. An
+  account that had sent an invitation or approved an update can be deleted too.
 
 - **The links in the emails open.** An invitation and a password reset led to
   `https://localhost:3000` on every server without a proxy: `docker-compose.yml`
@@ -256,8 +346,10 @@ How this file is kept (docs/development/RELEASES.md):
 
 - **`make update` updates OpenEdge.** It always stopped at its first step. It
   now takes a backup, installs the new version, checks that values reach the
-  history, and goes back by itself if they do not. The TimescaleDB extension
-  follows its image, also with a plain `docker compose pull && up -d`.
+  history, and goes back by itself if they do not. The database, the broker and
+  the HTTPS proxy start again when a release changes their configuration files.
+  The TimescaleDB extension follows its image, also with a plain
+  `docker compose pull && up -d`.
 
 - **An upgrade of the database completes, or says that it did not.** It could
   stop halfway, for example during a backup, while the server reported itself
@@ -331,6 +423,10 @@ How this file is kept (docs/development/RELEASES.md):
   poll. A database read cut short is an error instead of an incomplete list,
   for alarms, settings, permissions and exports. Gateways show as unknown,
   not offline, while Redis is away.
+
+- **PDF report tables no longer cut a name or a header when there is room.**
+  Every column after the first had the same width; when something would be
+  cut, each column now takes what its words need.
 
 - **History is no longer cut to 90 days by mistake.** Two settings drove the
   same clean-up of `tag_history`. The **System** page sent the older one
@@ -437,6 +533,22 @@ How this file is kept (docs/development/RELEASES.md):
 - **An export of readings that are no longer kept is refused** (`422`,
   `not_kept`) instead of being written short: ask for an interval, or for the
   part that is there.
+
+- **Gateways: one name for each connection setting.** `host`, `port`,
+  `username`, `password`, `tls` and `stale_after_s` on every driver. A setting
+  the driver does not know, or an address it cannot read, is refused when it is
+  saved, with the names it has. Scripts that create gateways or tags may need
+  the present names ([docs/drivers](docs/drivers/README.md)).
+
+- **Tags: the type is the device's, the conversion is one.** `data_type` is
+  what the device holds, with `UINT`, `UDINT`, `LINT`, `ULINT` and `LREAL` too;
+  scaling is linear, square root or by breakpoints, and says what happens
+  beyond its limits ([docs/reference/EU_SCALING.md](docs/reference/EU_SCALING.md)).
+  The sheet for the import has more columns, named in Italian or in English.
+
+- **CLI: `openedge tags values`** takes the place of `tags shadows`, and a
+  write exits with 3 when it was sent but not confirmed, with 4 when it was not
+  written.
 
 - **Automatic backups are on after the update**, even if they never ran
   before. They use the `backups` Docker volume: check the time and how many
@@ -647,6 +759,38 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Added
 
+- **Every driver has the same abilities.** All fourteen share one foundation:
+  a reading rate for each tag, dead band and filter, a limit to silence, values
+  kept on disk while the broker is away, a second device to turn to when the
+  first stops answering, a simulation to prepare the pages before the plant is
+  there, the device's own time for the events that have one, and Sparkplug B.
+  S7 reads every area and type, strings too, in requests as large as the
+  controller accepts; Modbus has strings, 64 bits and several units behind one
+  converter; OPC UA works by subscription and shows the certificate to trust;
+  Redis can be created from the pages like the others
+  ([docs/drivers](docs/drivers/README.md)).
+
+- **A page for each gateway** says how its device is: since when it answers,
+  or does not and why, how long the readings take, the tags with a problem and
+  their reason, the writes that failed. Also `openedge gateways diagnostics` and
+  the `get_gateway` tool.
+
+- **Ten machines alike.** A gateway is copied with its tags, their alarms and
+  its connection, saying only what differs (names, addresses, host), or moved to
+  another area with its history.
+
+- **Many tags at once.** An Excel or CSV sheet that says row by row what it
+  will do before it does it, one change to thousands of tags, templates that
+  hold the whole tag.
+
+- **Tags: where one is used, who changed it, a value by hand.** Before a tag
+  is deleted you see the pages, alarms, recipes and rules that name it; of
+  many tags deleted together the ones in use stay, listed with what uses them
+  (`POST /api/tags/bulk-delete`, `openedge tags delete`, `delete_tags`). Every
+  change leaves a revision to go back to. A sensor under maintenance can have a
+  value set by hand, with a reason and an end. Each tag has its write limits
+  and who may write it.
+
 - **A new trend page.** Up to 30 tags of any site, in lanes or overlaid, live
   or on any period in the plant's time. Two cursors with the difference and
   the slope between them; minimum, average and maximum of every pen, the time
@@ -689,6 +833,18 @@ How this file is kept (docs/development/RELEASES.md):
   API (`/api/forecast/upcoming`, `/api/forecast/questions`), the CLI
   (`openedge forecast upcoming`, `ask`, `questions`) and the MCP server (six
   tools). See docs/modules/FORECASTING.md.
+
+- **The licenses of what OpenEdge contains.** Every release carries
+  `THIRD_PARTY_NOTICES.txt`, with the text of the license of each Go module and
+  npm package; core-api's image has the first, the web interface serves the
+  second (`/third-party-notices.txt`). A dependency under a license that would
+  bind who installs OpenEdge (GPL, AGPL, SSPL) no longer passes the checks.
+
+- **Servers without internet**: `make offline-bundle RELEASE=4.0.0` puts a
+  release in one file, images included, and `install.sh` inside it installs
+  OpenEdge, or updates the installation that is there with the usual backup,
+  checks and way back
+  ([docs/deploy/DEPLOYMENT.md](docs/deploy/DEPLOYMENT.md#su-un-server-senza-internet)).
 
 - **The server's own state from the command line and for agents.** `openedge
   system problems`, `system backups` (`--files`), `system backup-now`, `system

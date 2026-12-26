@@ -287,8 +287,6 @@
     "delete_site": "Delete the site \"{{name}}\"?",
     "delete_org": "Delete the organization?",
     "delete_org_desc": "Only possible once it has no sites left. This cannot be undone.",
-    "delete_tag": "Delete the tag?",
-    "delete_tag_desc": "The tag stops being read from the PLC.",
     "delete_tags_one": "Delete {{count}} tag?",
     "delete_tags_other": "Delete {{count}} tags?",
     "delete_user": "Delete the user “{{name}}”?",
@@ -308,16 +306,6 @@
     "restart_edge_desc": "Every service on the box restarts: for a few tens of seconds that plant's PLCs are not read.",
     "delete_webhook": "Delete this webhook?"
   },
-  "tags": {
-    "export_failed": "Export failed",
-    "pick_gateway": "Pick a gateway first: a tag belongs to a specific PLC.",
-    "overlap_title": "Address already used by another tag",
-    "overlap_proceed": "Save anyway",
-    "reorder_failed": "Could not change the order of the tags",
-    "write_sent": "Value sent to the PLC",
-    "write_failed": "Write failed",
-    "write_not_a_number": "The value is not a valid number for type {{type}}."
-  },
   "errors": {
     "title": "Something went wrong",
     "network": "The server is not answering: check the network connection.",
@@ -336,6 +324,7 @@
     "status_other": "Request failed (code {{status}}).",
     "not_signed": "Not signed: nothing was done.",
     "code": {
+      "accounts_limited_to_it": "These accounts are limited to this and to nothing else: {{accounts}}. Without it they would see everything. Change what they may see first, in Users.",
       "assessment_read_only": "Only an administrator or an assigned assessor can do this.",
       "ot_read_only": "Only an administrator or an assigned assessor can do this.",
       "encryption_key_missing": "ENCRYPTION_KEY is not set on the server: passwords cannot be stored without it.",
@@ -378,10 +367,8 @@
     "create_area_failed": "Could not create the area",
     "update_area_failed": "Could not save the area",
     "delete_area_failed": "Could not delete the area",
-    "create_gateway_failed": "Could not create the gateway",
     "update_gateway_failed": "Could not save the gateway",
     "delete_gateway_failed": "Could not delete the gateway",
-    "create_tag_failed": "Could not create the tag",
     "update_tag_failed": "Could not save the tag",
     "delete_tag_failed": "Could not delete the tag",
     "create_org_failed": "Could not create the organization",

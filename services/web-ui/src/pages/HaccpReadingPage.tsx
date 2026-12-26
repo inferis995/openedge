@@ -16,7 +16,8 @@ import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { ConnectionBanner } from '@/components/verticals/kit';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { showApiError } from '@/lib/api-error-handler';
-import { parseReading, withinLimits } from '@/lib/haccp';
+import { withinLimits } from '@/lib/haccp';
+import { numberError, numberOrNull } from '@/lib/numbers';
 import { fmtWhen } from '@/lib/mesFormat';
 import { cn } from '@/lib/utils';
 
@@ -36,7 +37,7 @@ const HaccpReadingPage = () => {
     const [note, setNote] = useState('');
     const [done, setDone] = useState<{ name: string; within: boolean } | null>(null);
     const save = useMutation({
-        mutationFn: () => haccpApi.reading(picked!.ccp.id, parseReading(value)!, note),
+        mutationFn: () => haccpApi.reading(picked!.ccp.id, numberOrNull(value)!, note),
         onSuccess: (r) => {
             setDone({ name: picked!.ccp.name, within: r.record.within });
             leave();
@@ -53,7 +54,9 @@ const HaccpReadingPage = () => {
         { key: 'done', list: byHand.filter((p) => !p.due) },
         { key: 'probe', list: points.filter((p) => p.ccp.tag_id) },
     ].filter((g) => g.list.length > 0);
-    const v = parseReading(value);
+    const v = numberOrNull(value);
+    // The minus comes first, from its own key.
+    const unread = value === '-' ? undefined : numberError(t, value);
     const out = v !== null && picked !== null && !withinLimits(picked.ccp, v);
     const limits = (p: PointStatus) => `${fmtLimits(p.ccp, lang, t)} ${p.ccp.unit}`;
 
@@ -70,13 +73,13 @@ const HaccpReadingPage = () => {
                     <Label htmlFor="haccp-value" className="text-base">{t('vx.reading.value')}</Label>
                     <div className="relative">
                         <Input id="haccp-value" autoFocus autoComplete="off" inputMode="decimal" className={cn('h-24 px-16 text-center text-5xl font-semibold max-sm:h-24 max-sm:text-5xl', out && 'border-2 border-signal-critical text-status-critical')}
-                            value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={out} aria-describedby={out ? 'haccp-out' : undefined} />
+                            value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={out || !!unread} aria-describedby={out || unread ? 'haccp-out' : undefined} />
                         <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-2xl text-muted-foreground">{picked.ccp.unit}</span>
                         {/* Some phones' number keys have no minus. */}
                         <Button type="button" variant="ghost" className="absolute left-2 top-1/2 h-12 w-12 -translate-y-1/2 p-0 text-lg sm:hidden" aria-label={t('haccp.reading.sign')} onClick={() => setValue(value.startsWith('-') ? value.slice(1) : `-${value}`)}>+/-</Button>
                     </div>
                 </div>
-                {out && <Alert variant="destructive" id="haccp-out" className="text-base font-medium"><AlertTriangle /><p>{t('haccp.reading.will_deviate')}</p></Alert>}
+                {(out || unread) && <Alert variant="destructive" id="haccp-out" className="text-base font-medium"><AlertTriangle /><p>{unread ?? t('haccp.reading.will_deviate')}</p></Alert>}
                 <div className="grid gap-2">
                     <Label htmlFor="haccp-note" className="text-base">{t('haccp.note')} <span className="font-normal text-muted-foreground">({t('common.optional')})</span></Label>
                     <Input id="haccp-note" className="h-12 text-base" value={note} onChange={(e) => setNote(e.target.value)} />

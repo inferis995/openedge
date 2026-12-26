@@ -83,7 +83,7 @@ function Cell({ label, children, className }: { label: string; children: ReactNo
 
 /** The disposition: what is done with each quantity, the cost, and what
  * it will do to the lot. */
-function DispositionEditor({ nc, currency, onDone }: { nc: NonConformity; currency: string; onDone: () => void }) {
+export function DispositionEditor({ nc, currency, onDone }: { nc: NonConformity; currency: string; onDone: () => void }) {
     const { t, i18n } = useTranslation();
     const qc = useQueryClient();
     const [lines, setLines] = useState<DispositionLine[]>(() => nc.dispositions?.length
@@ -91,7 +91,8 @@ function DispositionEditor({ nc, currency, onDone }: { nc: NonConformity; curren
         : [{ decision: 'scrap', qty: nc.qty_affected, cost: 0 }]);
     const [note, setNote] = useState('');
     const check = dispositionCheck(lines, nc.qty_affected);
-    const preview = nc.lot_id ? lotPreview(nc.lot_qty ?? 0, lines) : null;
+    const unread = lines.some((l) => Number.isNaN(l.qty) || Number.isNaN(l.cost));
+    const preview = nc.lot_id && !unread ? lotPreview(nc.lot_qty ?? 0, lines) : null;
     const save = useMutation({
         mutationFn: () => qualityApi.propose(nc.id, lines.map((l) => ({ ...l, qty: Number(l.qty) || 0, cost: Number(l.cost) || 0 })), note),
         onSuccess: () => { qc.invalidateQueries({ queryKey: ['qnc'] }); qc.invalidateQueries({ queryKey: ['qnc-list'] }); toast.success(t('qnc.proposed')); onDone(); },
@@ -126,6 +127,7 @@ function DispositionEditor({ nc, currency, onDone }: { nc: NonConformity; curren
                         )}
                     </div>
                 ))}
+                {unread && <p role="alert" className="text-xs font-medium text-status-critical">{t('tags.problem.bad_number')}</p>}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={() => setLines((ls) => [...ls, { decision: 'use_as_is', qty: Math.max(0, check.missing), cost: 0 }])}>
@@ -141,7 +143,7 @@ function DispositionEditor({ nc, currency, onDone }: { nc: NonConformity; curren
             </Field>
             <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={onDone}>{t('common.cancel')}</Button>
-                <Button disabled={!check.ok || save.isPending} onClick={() => save.mutate()}>{t('qnc.propose')}</Button>
+                <Button disabled={!check.ok || unread || save.isPending} onClick={() => save.mutate()}>{t('qnc.propose')}</Button>
             </div>
         </div>
     );

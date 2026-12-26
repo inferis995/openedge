@@ -75,8 +75,8 @@ Sono due, e servono entrambi:
 | Serve per | dati persi, sullo stesso server | un server nuovo |
 | Cifrato | se `BACKUP_AGE_RECIPIENT` è impostato | sempre |
 
-Senza `ENCRYPTION_KEY`, che sta in `.env`, le password salvate nel database (SMTP,
-ERP, SSO, chiavi dei contatori) non si leggono più. Per questo il solo database non
+Senza `ENCRYPTION_KEY`, che sta in `.env`, le password salvate nel database non si
+leggono più ([sotto](#se-la-encryption_key-è-persa)). Per questo il solo database non
 basta a ricostruire un server.
 
 **Non sono nell'archivio completo**: Redis (si ricostruisce da solo), metriche e log
@@ -212,8 +212,58 @@ girava l'installazione (`docker-compose.vps.yml`, `docker-compose.ha.yml`), e
 sono suoi. Lì servono i backup automatici con copia su S3, e una copia delle variabili
 d'ambiente tenuta altrove (`ENCRYPTION_KEY` per prima).
 
-Senza internet: portare con l'archivio anche le immagini (`docker save` sul vecchio
-server, `docker load` sul nuovo) e usare `--no-build`.
+Senza internet: portare con l'archivio anche il
+[pacchetto](DEPLOYMENT.md#su-un-server-senza-internet) della versione installata, dal
+quale vengono le immagini (`gzip -dc images.tar.gz | docker load`) e i file, e usare
+`--no-build`.
+
+### Se la `ENCRYPTION_KEY` è persa
+
+Nel database le password e le chiavi sono cifrate con la `ENCRYPTION_KEY` del
+`.env`: chi ruba un backup non le legge, e nemmeno chi l'ha persa. Storico,
+allarmi, documenti e utenti restano intatti. Con una chiave nuova:
+
+| Che cosa | Che cosa succede | Che cosa fare |
+|---|---|---|
+| Password degli utenti | niente: sono hash, non dipendono dalla chiave | niente |
+| Verifica in due passaggi | il codice del telefono non è più accettato; i codici di recupero sì | l'amministratore la azzera: Utenti → scudo, o `openedge users reset-mfa <utente>`. Ogni utente la configura di nuovo |
+| Accesso MQTT dell'interfaccia web | se ne crea uno nuovo da solo entro un minuto | niente |
+| Accesso MQTT delle organizzazioni | le edge box già installate continuano a lavorare; il pacchetto per una nuova risponde `409` | per averne uno nuovo: `DELETE FROM org_mqtt_credentials WHERE org_id = …` nel database, poi installare di nuovo le edge box di quell'organizzazione |
+| Webhook | non partono, e la pagina dice perché | crearli di nuovo: il segreto cambia |
+| SMTP, SSO, ERP, SIEM, inoltri MQTT, copia remota dei backup, chiavi dei contatori wireless M-Bus | non funzionano | scrivere di nuovo la password nella loro pagina |
+| Notifiche push | non arrivano | [MOBILE.md](../modules/MOBILE.md) |
+
+Se la chiave vecchia si ritrova, rimetterla in `.env` e ripetere `make up`: tutto
+torna leggibile, tranne quello che è stato riscritto nel frattempo.
+
+Le password degli apparecchi (PLC, server OPC UA, broker esterni) nella
+configurazione dei gateway non sono cifrate nel database: l'API e l'interfaccia non
+le mostrano, ma un backup le contiene. È un motivo in più per cifrare i backup.
+
+### Se la `ENCRYPTION_KEY` è persa
+
+Nel database le password e le chiavi sono cifrate con la `ENCRYPTION_KEY` del
+`.env`: chi ruba un backup non le legge, e nemmeno chi l'ha persa. Storico,
+allarmi, documenti e utenti restano intatti. Con una chiave nuova:
+
+| Che cosa | Che cosa succede | Che cosa fare |
+|---|---|---|
+| Password degli utenti | niente: sono hash, non dipendono dalla chiave | niente |
+| Verifica in due passaggi | il codice del telefono non è più accettato; i codici di recupero sì | l'amministratore la azzera: Utenti → scudo, o `openedge users reset-mfa <utente>`. Ogni utente la configura di nuovo |
+| Accesso MQTT dell'interfaccia web | se ne crea uno nuovo da solo entro un minuto | niente |
+| Accesso MQTT delle organizzazioni | le edge box già installate continuano a lavorare; il pacchetto per una nuova risponde `409` | per averne uno nuovo: `DELETE FROM org_mqtt_credentials WHERE org_id = …` nel database, poi installare di nuovo le edge box di quell'organizzazione |
+| Webhook | non partono, e la pagina dice perché | crearli di nuovo: il segreto cambia |
+| SMTP, SSO, ERP, SIEM, inoltri MQTT, copia remota dei backup, chiavi dei contatori wireless M-Bus | non funzionano | scrivere di nuovo la password nella loro pagina |
+| Password degli apparecchi nei gateway (server OPC UA, SNMP, broker MQTT, Redis, LoRaWAN) | il gateway va in errore e dice quale password manca; non prova ad accedere, per non far bloccare l'account sull'apparecchio. Gli altri gateway lavorano | scrivere di nuovo la password nelle impostazioni del gateway |
+| Certificato client di un gateway OPC UA | il gateway va in errore e dice che la chiave non si legge | `DELETE FROM opcua_client_identities WHERE gateway_id = …` nel database: ne crea uno nuovo, da far accettare al server OPC UA |
+| Notifiche push | non arrivano | [MOBILE.md](../modules/MOBILE.md) |
+
+Se la chiave vecchia si ritrova, rimetterla in `.env` e ripetere `make up`: tutto
+torna leggibile, tranne quello che è stato riscritto nel frattempo.
+
+Un'edge box non ha una chiave propria: le password dei suoi apparecchi, che
+riceve dal server, stanno in chiaro nel suo database locale. Chi può aprire la box
+le può leggere, come leggerebbe la chiave se ci fosse.
 
 ## Aggiornare e tornare indietro
 
@@ -236,6 +286,9 @@ Quando è necessario, lo script stampa il comando per ripristinare quello di pri
 Se i file dell'installazione sono stati modificati a mano, l'aggiornamento si rifiuta
 invece di cancellare le modifiche: vanno in `.env` o in
 `docker-compose.override.yml`, che non tocca mai.
+
+Un server senza internet si aggiorna con un pacchetto portato su un disco, con gli
+stessi controlli: [Su un server senza internet](DEPLOYMENT.md#su-un-server-senza-internet).
 
 ## La prova mensile
 

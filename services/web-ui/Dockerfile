@@ -14,6 +14,14 @@ ARG COMMIT=
 ENV OPENEDGE_UI_VERSION=${VERSION} OPENEDGE_UI_COMMIT=${COMMIT}
 RUN npm run build
 
+# The licenses of the npm packages in the bundle.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS notices
+WORKDIR /app
+COPY go.mod go.sum ./
+COPY scripts/notices scripts/notices
+RUN --mount=type=bind,from=build,source=/app,target=/web \
+    go run ./scripts/notices -go=false -npm /web -o /third-party-notices.txt
+
 # Production stage — rootless nginx
 FROM nginx:1.31-alpine
 
@@ -30,6 +38,7 @@ FROM nginx:1.31-alpine
 RUN apk upgrade --no-cache
 
 COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=notices /third-party-notices.txt /usr/share/nginx/html/
 COPY services/web-ui/nginx.conf /etc/nginx/conf.d/default.conf
 COPY services/web-ui/security-headers.conf /etc/nginx/openedge-security-headers.conf
 COPY --chmod=0755 services/web-ui/15-openedge-settings.sh /docker-entrypoint.d/15-openedge-settings.sh

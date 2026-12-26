@@ -23,13 +23,12 @@ func (v ValueLabels) Value() (driver.Value, error) {
 
 // Scan reads a JSONB column, NULL as no labels.
 func (v *ValueLabels) Scan(src interface{}) error {
+	*v = nil // json.Unmarshal adds to a map that is already there
 	switch s := src.(type) {
 	case nil:
-		*v = nil
 		return nil
 	case []byte:
 		if len(s) == 0 {
-			*v = nil
 			return nil
 		}
 		return json.Unmarshal(s, v)
@@ -43,15 +42,15 @@ func (v *ValueLabels) Scan(src interface{}) error {
 // (the values they name), and the set must stay small.
 func (v ValueLabels) Validate() error {
 	if len(v) > 256 {
-		return fmt.Errorf("value_labels: at most 256 labels")
+		return BadField("value_labels", FieldInvalid, "value_labels: at most 256 labels")
 	}
 	for k, label := range v {
 		n := json.Number(k)
 		if _, err := n.Float64(); err != nil {
-			return fmt.Errorf("value_labels: key %q is not a number", k)
+			return BadField("value_labels", FieldInvalid, "value_labels: key %q is not a number", k)
 		}
-		if len(label) > 100 {
-			return fmt.Errorf("value_labels: label for %s is longer than 100 characters", k)
+		if len([]rune(label)) > 100 {
+			return tooLong("value_labels", 100, "value_labels: the label for "+k)
 		}
 	}
 	return nil

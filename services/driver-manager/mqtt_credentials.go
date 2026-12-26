@@ -7,6 +7,8 @@ import (
 	"log"
 	"strings"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 )
 
 // Which MQTT login a driver gets.
@@ -46,6 +48,9 @@ func driverMQTTLogin(ctx context.Context, db *sql.DB, mode string, gatewayID int
 		JOIN sites s ON s.id = a.site_id
 		JOIN org_mqtt_credentials c ON c.org_id = s.org_id
 		WHERE g.id = $1`, gatewayID).Scan(&user, &pass, &org)
+	if err == nil {
+		pass, err = crypto.Open(pass)
+	}
 	if err != nil || user == "" || pass == "" {
 		log.Printf("[DRIVER-MANAGER] WARNING: gateway %d: no MQTT login for its organization (%v); "+
 			"its driver uses the manager's own", gatewayID, errOrEmpty(err))

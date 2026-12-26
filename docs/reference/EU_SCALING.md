@@ -1,112 +1,79 @@
-# Conversione in unità ingegneristiche (EU scaling)
+# Conversione in unità ingegneristiche
 
-## Dov'è il confine
-
-La conversione avviene **nel driver, una volta sola, sul valore in uscita**.
-Da quel punto in poi tutto il prodotto parla unità ingegneristiche: il topic
-`uns/#` (Unified Namespace), l'historian, gli allarmi, InfluxDB, il WebSocket, la sincronizzazione
-cloud.
+Il dispositivo tiene un numero suo (6912 conteggi); le persone leggono 25,0
+bar. La conversione avviene **nel driver, una volta sola**: da lì in poi
+Unified Namespace, storico, allarmi, trend, report, calcoli, Sparkplug B e
+inoltri parlano tutti in unità ingegneristiche.
 
 ```
-PLC ──raw──> driver ──scaling.Apply()──> EU ──> MQTT ──> tutti i consumatori
-                         │
-                         └─ allarmi (stessa conversione, stesso valore)
+dispositivo ─ grezzo ─> driver ─ conversione ─> valore, qualità ─> tutto il resto
+dispositivo <─ grezzo ─ driver <─ core-api <─ conversione inversa ─ setpoint
 ```
 
-Il percorso di scrittura va nella direzione opposta e non è cambiato:
-`scaling.Reverse` converte EU → raw prima che il comando raggiunga il device
-(`internal/handlers/write_scaling.go`, ricette, i3X).
+La scrittura fa il percorso inverso: chi scrive dà sempre il valore in unità
+ingegneristiche, qualunque strada usi (pagina, API, ricetta, regola, i3X, MCP,
+namespace…).
 
-## Com'era prima
+## Le tre conversioni
 
-La conversione esisteva in un punto solo: `handleDataUpdate` in core-api, che
-alimenta Redis, il WebSocket, InfluxDB e la shadow. L'historian è un
-sottoscrittore MQTT indipendente e riceveva il valore grezzo, quindi:
+`scaling_enabled` la accende, `scaling_mode` sceglie la forma:
 
-- il **manometro** di un tag scalato mostrava 25,3 bar;
-- il **trend dello stesso tag** mostrava 6912;
-- una **soglia di allarme** digitata in bar veniva confrontata con i conteggi
-  grezzi — su un trasmettitore 0..27648 qualunque soglia sotto il fondo scala
-  risultava superata alla prima lettura;
-- la **banda morta** `historize_deadband`, anch'essa in unità ingegneristiche
-  nella maschera, era confrontata con i grezzi;
-- in modalità **Sparkplug** non c'era conversione da nessuna parte.
+| `scaling_mode` | Quando | Campi |
+|---|---|---|
+| `linear` | quasi sempre: una retta fra due punti | `scaling_raw_min`, `scaling_raw_max`, `scaling_eu_min`, `scaling_eu_max` |
+| `sqrt` | portata misurata come differenza di pressione | gli stessi quattro |
+| `table` | un serbatoio che non è un cilindro, un sensore con il suo foglio di taratura | `scaling_table`: da 2 a 100 punti `[[0, 0], [4000, 12.5], …]` (grezzo, valore), linee rette fra un punto e l'altro |
 
-Il commento su `models.Tag.ScalingEnabled` descriveva già il comportamento
-voluto — *"conversion applied at ingestion... the stored/broadcast value is
-already in EU"* — che il codice non realizzava.
+I due estremi possono essere al contrario (grezzo che sale, valore che
+scende). Intervalli grezzi comuni:
 
-## Cosa cambia in un impianto già in esercizio
+| Segnale | Grezzo | Limiti di guasto |
+|---|---|---|
+| Ingresso analogico S7, 0-10 V o 0-20 mA | 0 … 27648 | |
+| Ingresso analogico S7, 4-20 mA | 0 … 27648 | −4864 … 32511 |
+| Ingresso letto in mA | 4 … 20 | 3,6 … 21 |
+| Convertitore a 12 bit | 0 … 4095 | |
+| Decimi in un registro intero (215 = 21,5) | 0 … 10 → 0 … 1, senza «limita» | |
 
-Solo per i tag con `scaling_enabled = true`. Chi lavora in conteggi grezzi non
-è toccato: `scaling.Apply` con la configurazione disabilitata restituisce il
-valore invariato.
+## Che cosa succede ai bordi
 
-1. **Le righe già in `tag_history` restano grezze.** Il trend di un tag scalato
-   mostra un gradino nel momento dell'aggiornamento. Non è un errore ed è
-   inevitabile con qualunque correzione: i due tratti sono in unità diverse.
-   La conversione delle righe storiche è deliberatamente **non** automatica —
-   è una riscrittura irreversibile di una hypertable. Chi la vuole:
+- **Guasto del sensore.** `raw_fault_low` e `raw_fault_high` sono valori grezzi
+  che un sensore sano non può dare (filo rotto, corto circuito: NAMUR NE 43).
+  Oltre quei limiti il valore è cattivo, motivo `sensor_failure`: non una
+  pressione molto bassa. Valgono anche senza conversione.
+- **Fuori campo.** Con `scaling_clamp` il valore si ferma all'estremo. Se il
+  grezzo supera il campo di oltre il 5 % e non ci sono limiti di guasto, il
+  valore è incerto, motivo `out_of_range`.
+- **Taglio a zero.** `scaling_cutoff`, in percento del campo: sotto quella
+  soglia il valore è l'inizio del campo. Una portata ferma non legge mai
+  esattamente zero, e un totalizzatore sommerebbe quello che legge.
+- **Filtro.** `filter_s` è la costante di tempo, in secondi, che smussa una
+  lettura rumorosa; 0 la lascia com'è.
+- **Contatti.** `invert` ribalta un BOOL: un contatto normalmente chiuso è
+  vero quando è aperto. Non richiede `scaling_enabled`, e vale anche in
+  scrittura.
 
-   ```sql
-   -- Verificare PRIMA su una finestra breve. Non reversibile.
-   UPDATE tag_history h
-      SET value = (h.value - t.scaling_raw_min)
-                  / NULLIF(t.scaling_raw_max - t.scaling_raw_min, 0)
-                  * (t.scaling_eu_max - t.scaling_eu_min) + t.scaling_eu_min
-     FROM tags t
-    WHERE t.id = h.tag_id
-      AND t.scaling_enabled
-      AND h.time < '<istante dell aggiornamento>';
-   ```
+Una conversione che non si può calcolare (grezzo minimo uguale al massimo,
+tabella con un punto solo o due volte lo stesso grezzo) viene rifiutata quando
+si salva il tag.
 
-2. **Le soglie di allarme cominciano a funzionare come erano state scritte.**
-   La soglia non cambia: cambia il numero con cui viene confrontata. Su un
-   trasmettitore 0..27648 → 0..100 bar, una soglia alta di 80 bar interveniva
-   allo 0,3% del campo di misura e d'ora in poi interviene all'80%. Un allarme
-   che era di fatto sempre attivo si calma, uno che non scattava mai comincia a
-   scattare, e — meno evidente — uno che interveniva a metà campo può diventare
-   molto più sensibile.
+## In scrittura
 
-   **Prima di aggiornare un impianto con tag scalati, eseguire:**
+Un setpoint fuori dal campo ingegneristico, o fuori da `write_min` e
+`write_max`, viene **rifiutato**, mai portato all'estremo: chi chiede 500 e
+riceve 100 crede che l'impianto sia a 500. Il valore convertito deve stare nel
+tipo del tag: 40000 non entra in un INT. Una tabella che sale e scende non si
+può invertire, e il suo tag non si scrive.
 
-   ```bash
-   psql "$DATABASE_URL" -f scripts/eu-scaling-alarm-review.sql
-   ```
+Per i valori interi con conversione il grezzo si arrotonda (50 bar su
+0 … 27648 è 13824). Senza conversione una frazione su un intero è un errore
+di chi scrive, e viene rifiutata.
 
-   È di sola lettura. Elenca, per ogni allarme a soglia su un tag scalato, dove
-   interveniva e dove interverrà come percentuale del campo di misura, il
-   valore grezzo corrispondente alla soglia, e se l'allarme risulta attivo in
-   questo momento. Una seconda sezione elenca gli allarmi booleani su tag con
-   `invert`, il cui stato si ribalta — `invert` non veniva applicato da nessuna
-   parte sul percorso di lettura.
+## Nel codice
 
-   Su un impianto senza tag scalati non stampa nulla da fare.
-
-3. **La banda morta comincia a valere in unità ingegneristiche.** Una banda di
-   0,5 su un tag 0..27648 → 0..100 filtrava prima variazioni di mezzo
-   conteggio (cioè nulla); adesso filtra mezzo bar.
-
-## L'aggiornamento graduale
-
-I container dei driver scendono via OTA, core-api con lo stack: per la durata
-di un aggiornamento sullo stesso broker convivono driver nuovi e vecchi. Il
-payload porta perciò `"eu": true` quando la conversione è già stata fatta, e
-core-api converte **solo** i payload che non la portano
-(`services/core-api/main.go`, `handleDataUpdate`).
-
-Un valore in bar e lo stesso numero in conteggi grezzi sono entrambi letture
-plausibili: senza quella bandiera non c'è modo di distinguerli, e l'errore è
-silenzioso in entrambe le direzioni. Il ramo di compatibilità in core-api si
-può togliere quando in campo non resta nessun driver vecchio.
-
-## Cosa impedisce che si rompa di nuovo
-
-`internal/scaling/drivers_test.go` legge il sorgente dei driver e verifica che:
-
-- ogni driver carichi i tag tramite `models.DriverTagColumns` e
-  `models.ScanDriverTag` (il difetto originale è nato così: le colonne sono
-  state aggiunte alla tabella e le sei `SELECT` scritte a mano no);
-- ogni percorso di pubblicazione converta, **esattamente una volta**;
-- chi converte metta la bandiera sul payload;
-- nessuno si dichiari una copia privata del payload.
+`internal/scaling` è l'unica realizzazione: `Convert` in lettura, chiamata da
+`internal/fielddriver`; `ToDevice` in scrittura, chiamata dallo `Writer` di
+`internal/handlers/writer.go`, da cui passano tutte le scritture. La stessa
+regola è in `services/web-ui/src/lib/tagScaling.ts` per l'anteprima della
+pagina del tag; i casi di prova sono gli stessi per tutte e due
+(`tagScaling.cases.json`).

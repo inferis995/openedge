@@ -1,49 +1,30 @@
-// Package snmp is what driver-snmp and core-api share about SNMP agents
-// (UPS, PDUs, switches, electrical panels): a gateway's settings, tag codes,
-// the MIB objects the driver knows by name, the trap rules that make alarms,
-// and the client (gosnmp underneath).
+// Package snmp speaks SNMP v1, v2c and v3 with an agent (a UPS, a PDU, a
+// switch, a panel): it reads and writes its objects, walks its tables, and
+// makes alarms of the traps it sends.
 package snmp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
+	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gosnmp/gosnmp"
+
+	"github.com/ralph/industrial-edge-middleware/internal/connconfig"
 )
 
-// GatewayConfig is an SNMP gateway's connection_config. One gateway is one
-// agent:
-//
-//	host, port       the agent (port 161)
-//	version          1, 2c (default) or 3
-//	community        v1/v2c read community (default "public")
-//	write_community  v1/v2c community for SET (default: community)
-//	username         v3 user
-//	security_level   v3: noAuthNoPriv, authNoPriv, authPriv (default: from the keys given)
-//	auth_protocol    v3: MD5, SHA (default), SHA224, SHA256, SHA384, SHA512
-//	auth_passphrase  v3
-//	priv_protocol    v3: DES, AES (default), AES192, AES256, AES192C, AES256C
-//	priv_passphrase  v3
-//	context_name     v3 context (optional)
-//	timeout_ms       per request (default 2000), retries (default 1)
-//	max_oids         OIDs in one GET (default 30)
-//	max_repetitions  GETBULK repetitions in a walk (default 20)
-//	writes_enabled   SET allowed (default false)
-//	trap_port        receive traps and informs on this UDP port (0 = off;
-//	                 1024-65535: the driver runs as a user); the driver then
-//	                 runs on the host network
-//	trap_community   v1/v2c community a trap must carry (default: community)
-//	trap_sources     addresses traps are taken from (default: host only)
-//	trap_alarms      extra trap rules (see TrapRule), besides the standard ones
-//	standard_traps   the built-in rules (default true)
+// GatewayConfig is how to reach an agent, and which of its traps to take.
 type GatewayConfig struct {
-	Host           string
-	Port           int
-	Version        gosnmp.SnmpVersion
+	Host    string
+	Port    int
+	Version gosnmp.SnmpVersion
+	// The communities are of v1 and v2c, the user of v3.
 	Community      string
 	WriteCommunity string
 	Username       string
@@ -53,302 +34,200 @@ type GatewayConfig struct {
 	PrivProtocol   gosnmp.SnmpV3PrivProtocol
 	PrivPassphrase string
 	ContextName    string
+
 	Timeout        time.Duration
 	Retries        int
 	MaxOids        int
 	MaxRepetitions uint32
 	WritesEnabled  bool
-	TrapPort       int
-	TrapCommunity  string
-	TrapSources    []string
-	TrapRules      []TrapRule
+
+	// TrapPort is 0 when no trap is received.
+	TrapPort int
+	// TrapCommunity is what a v1 or v2c trap must carry, "" when none is taken.
+	TrapCommunity string
+	TrapSources   []string
+	TrapRules     []TrapRule
 }
 
-// VersionName is the version as people write it: "1", "2c", "3".
-func (g *GatewayConfig) VersionName() string {
-	switch g.Version {
-	case gosnmp.Version1:
-		return "1"
-	case gosnmp.Version3:
-		return "3"
-	}
-	return "2c"
-}
+var (
+	authProtocols = map[string]gosnmp.SnmpV3AuthProtocol{"": gosnmp.SHA, "MD5": gosnmp.MD5, "SHA": gosnmp.SHA, "SHA1": gosnmp.SHA,
+		"SHA224": gosnmp.SHA224, "SHA256": gosnmp.SHA256, "SHA384": gosnmp.SHA384, "SHA512": gosnmp.SHA512}
+	privProtocols = map[string]gosnmp.SnmpV3PrivProtocol{"": gosnmp.AES, "DES": gosnmp.DES, "AES": gosnmp.AES, "AES128": gosnmp.AES,
+		"AES192": gosnmp.AES192, "AES256": gosnmp.AES256, "AES192C": gosnmp.AES192C, "AES256C": gosnmp.AES256C}
+	levels = map[string]gosnmp.SnmpV3MsgFlags{"noauthnopriv": gosnmp.NoAuthNoPriv, "authnopriv": gosnmp.AuthNoPriv, "authpriv": gosnmp.AuthPriv}
+)
 
-func cfgStr(m map[string]interface{}, k string) string {
-	switch v := m[k].(type) {
-	case string:
-		return strings.TrimSpace(v)
-	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64)
-	}
-	return ""
-}
-
-func cfgNum(m map[string]interface{}, k string) (float64, bool) {
-	switch v := m[k].(type) {
-	case float64:
-		return v, true
-	case int:
-		return float64(v), true
-	case string:
-		f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-		return f, err == nil && strings.TrimSpace(v) != ""
-	}
-	return 0, false
-}
-
-func cfgFlag(m map[string]interface{}, k string, def bool) bool {
-	switch v := m[k].(type) {
-	case bool:
-		return v
-	case string:
-		if b, err := strconv.ParseBool(v); err == nil {
-			return b
-		}
-	case float64:
-		return v != 0
-	}
-	return def
-}
-
-var authProtocols = map[string]gosnmp.SnmpV3AuthProtocol{
-	"MD5": gosnmp.MD5, "SHA": gosnmp.SHA, "SHA1": gosnmp.SHA, "SHA224": gosnmp.SHA224, "SHA256": gosnmp.SHA256,
-	"SHA384": gosnmp.SHA384, "SHA512": gosnmp.SHA512,
-}
-
-var privProtocols = map[string]gosnmp.SnmpV3PrivProtocol{
-	"DES": gosnmp.DES, "AES": gosnmp.AES, "AES128": gosnmp.AES, "AES192": gosnmp.AES192, "AES256": gosnmp.AES256,
-	"AES192C": gosnmp.AES192C, "AES256C": gosnmp.AES256C,
-}
-
-// cfgRange reads an optional whole number within [lo, hi] into dst.
-func cfgRange(m map[string]interface{}, k string, lo, hi float64, dst func(float64)) error {
-	v, ok := cfgNum(m, k)
-	if !ok {
-		return nil
-	}
-	if v < lo || v > hi || v != float64(int64(v)) {
-		return fmt.Errorf("%s %v: %v-%v", k, v, lo, hi)
-	}
-	dst(v)
-	return nil
-}
-
-// ParseGatewayConfig reads and checks an SNMP gateway's settings.
+// ParseGatewayConfig reads a gateway's connection_config.
 func ParseGatewayConfig(m map[string]interface{}) (GatewayConfig, error) {
-	c := GatewayConfig{Port: 161, Version: gosnmp.Version2c, Community: "public", Timeout: 2 * time.Second,
-		Retries: 1, MaxOids: 30, MaxRepetitions: 20, AuthProtocol: gosnmp.SHA, PrivProtocol: gosnmp.AES}
-	for _, step := range []func(map[string]interface{}) error{c.parseAgent, c.parseVersion, c.parseTiming, c.parseTraps} {
-		if err := step(m); err != nil {
-			return c, err
-		}
-	}
-	c.WritesEnabled = cfgFlag(m, "writes_enabled", false)
-	return c, nil
-}
-
-func (c *GatewayConfig) parseAgent(m map[string]interface{}) error {
-	for _, k := range []string{"host", "ip", "ip_address"} { // "ip": the field every IP driver has
-		if c.Host = cfgStr(m, k); c.Host != "" {
-			break
-		}
+	r := connconfig.Reader{Map: m}
+	text := func(key string) string { return strings.TrimSpace(r.Text(key)) }
+	c := GatewayConfig{Host: text("host"), Port: r.Number("port", 161, 1, 65535), Version: gosnmp.Version2c,
+		Timeout: time.Duration(r.Number("timeout_ms", 2000, 100, 30000)) * time.Millisecond, Retries: r.Number("retries", 1, 0, 5),
+		MaxOids: r.Number("max_oids", 30, 1, 100), MaxRepetitions: uint32(r.Number("max_repetitions", 20, 1, 100)),
+		WritesEnabled: r.Flag("writes_enabled"), TrapPort: r.Number("trap_port", 0, 0, 65535), TrapCommunity: text("trap_community")}
+	if r.Err != nil {
+		return c, r.Err
 	}
 	if c.Host == "" || strings.ContainsAny(c.Host, " /") {
-		return fmt.Errorf("host is required: the agent's address")
+		return c, errors.New("the agent's address is missing (host), as 192.168.1.40")
 	}
-	return cfgRange(m, "port", 1, 65535, func(v float64) { c.Port = int(v) })
-}
-
-func (c *GatewayConfig) parseVersion(m map[string]interface{}) error {
-	switch strings.TrimPrefix(strings.ToLower(cfgStr(m, "version")), "v") {
-	case "", "2", "2c":
-	case "1":
-		c.Version = gosnmp.Version1
-	case "3":
-		c.Version = gosnmp.Version3
-	default:
-		return fmt.Errorf("version %q: 1, 2c or 3", cfgStr(m, "version"))
+	var err error
+	if v := m["version"]; v != nil && v != "" {
+		c.Version, err = parseVersion(fmt.Sprint(v))
 	}
-	if s := cfgStr(m, "community"); s != "" {
-		c.Community = s
-	}
-	c.WriteCommunity = cfgStr(m, "write_community")
-	if c.WriteCommunity == "" {
-		c.WriteCommunity = c.Community
+	if err != nil {
+		return c, err
 	}
 	if c.Version == gosnmp.Version3 {
-		return c.parseV3(m)
+		err = c.parseUser(m)
+	} else {
+		c.Community = first(text("community"), "public")
+		c.WriteCommunity = first(text("write_community"), c.Community)
+		c.TrapCommunity = first(c.TrapCommunity, c.Community)
 	}
-	return nil
+	if err = errors.Join(err, r.Err); err != nil {
+		return c, err
+	}
+	err = c.parseTraps(m)
+	return c, err
 }
 
-func (c *GatewayConfig) parseTiming(m map[string]interface{}) error {
-	if err := cfgRange(m, "timeout_ms", 100, 30000, func(v float64) { c.Timeout = time.Duration(v) * time.Millisecond }); err != nil {
-		return err
+func first(a, b string) string {
+	if a != "" {
+		return a
 	}
-	if err := cfgRange(m, "retries", 0, 5, func(v float64) { c.Retries = int(v) }); err != nil {
-		return err
+	return b
+}
+
+func parseVersion(s string) (gosnmp.SnmpVersion, error) {
+	switch strings.TrimPrefix(strings.ToLower(strings.TrimSpace(s)), "v") {
+	case "1":
+		return gosnmp.Version1, nil
+	case "2", "2c":
+		return gosnmp.Version2c, nil
+	case "3":
+		return gosnmp.Version3, nil
 	}
-	if err := cfgRange(m, "max_oids", 1, 100, func(v float64) { c.MaxOids = int(v) }); err != nil {
-		return err
+	return 0, fmt.Errorf("version is 1, 2c or 3, not %q", s)
+}
+
+func (c *GatewayConfig) parseUser(m map[string]interface{}) error {
+	r := connconfig.Reader{Map: m}
+	protocol := func(key string) string {
+		return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(r.Text(key)), "-", ""))
 	}
-	return cfgRange(m, "max_repetitions", 1, 100, func(v float64) { c.MaxRepetitions = uint32(v) })
+	c.Username, c.ContextName = strings.TrimSpace(r.Text("username")), strings.TrimSpace(r.Text("context_name"))
+	c.AuthPassphrase, c.PrivPassphrase = r.Text("auth_passphrase"), r.Text("priv_passphrase")
+	var okAuth, okPriv, okLevel bool
+	c.AuthProtocol, okAuth = authProtocols[protocol("auth_protocol")]
+	c.PrivProtocol, okPriv = privProtocols[protocol("priv_protocol")]
+	level := strings.TrimSpace(r.Text("security_level"))
+	if level == "" { // as much as the keys given allow
+		level = "noAuthNoPriv"
+		if c.AuthPassphrase != "" {
+			level = "authNoPriv"
+		}
+		if c.PrivPassphrase != "" {
+			level = "authPriv"
+		}
+	}
+	c.SecurityLevel, okLevel = levels[strings.ToLower(level)]
+	switch {
+	case r.Err != nil:
+		return r.Err
+	case c.Username == "":
+		return errors.New("username is missing: SNMP version 3 has users, not communities")
+	case !okAuth:
+		return fmt.Errorf("auth_protocol is MD5, SHA, SHA224, SHA256, SHA384 or SHA512, not %q", r.Text("auth_protocol"))
+	case !okPriv:
+		return fmt.Errorf("priv_protocol is DES, AES, AES192, AES256, AES192C or AES256C, not %q", r.Text("priv_protocol"))
+	case !okLevel:
+		return fmt.Errorf("security_level is noAuthNoPriv, authNoPriv or authPriv, not %q", level)
+	case c.SecurityLevel != gosnmp.NoAuthNoPriv && len(c.AuthPassphrase) < 8:
+		return fmt.Errorf("auth_passphrase has at least 8 characters with security_level %s", level)
+	case c.SecurityLevel == gosnmp.AuthPriv && len(c.PrivPassphrase) < 8:
+		return fmt.Errorf("priv_passphrase has at least 8 characters with security_level %s", level)
+	}
+	return nil
 }
 
 func (c *GatewayConfig) parseTraps(m map[string]interface{}) error {
-	if v, ok := cfgNum(m, "trap_port"); ok && v != 0 {
-		if v < 1024 || v > 65535 || v != float64(int(v)) {
-			return fmt.Errorf("trap_port %v: 1024-65535 (the driver does not run as root: point the devices at e.g. 1162)", v)
+	if c.TrapPort != 0 && c.TrapPort < 1024 {
+		return fmt.Errorf("trap_port %d is reserved to the system: use 1162, and send the device's traps there", c.TrapPort)
+	}
+	switch v := m["trap_sources"].(type) {
+	case nil:
+	case string:
+		c.TrapSources = strings.Split(v, ",")
+	case []interface{}:
+		for _, s := range v {
+			c.TrapSources = append(c.TrapSources, fmt.Sprint(s))
 		}
-		c.TrapPort = int(v)
+	default:
+		return errors.New(`trap_sources is a list of addresses, as ["192.168.1.40", "10.1.0.0/16"]`)
 	}
-	c.TrapCommunity = cfgStr(m, "trap_community")
-	if c.TrapCommunity == "" {
-		c.TrapCommunity = c.Community
+	for i, s := range c.TrapSources {
+		c.TrapSources[i] = strings.TrimSpace(s)
 	}
-	c.TrapSources = cfgList(m["trap_sources"])
+	c.TrapSources = slices.DeleteFunc(c.TrapSources, func(s string) bool { return s == "" })
+	for _, s := range c.TrapSources {
+		if _, err := netip.ParsePrefix(s); strings.ContainsAny(s, "/ ") && err != nil {
+			return fmt.Errorf("trap_sources: %q is not an address, a network (10.1.0.0/16) or a name", s)
+		}
+	}
 	if len(c.TrapSources) == 0 {
 		c.TrapSources = []string{c.Host}
 	}
-	if cfgFlag(m, "standard_traps", true) {
-		c.TrapRules = append(c.TrapRules, StandardTrapRules()...)
-	}
-	extra, err := parseTrapRules(m["trap_alarms"])
+	rules, err := parseTrapRules(m["trap_alarms"])
 	if err != nil {
 		return err
 	}
-	c.TrapRules = append(extra, c.TrapRules...) // the gateway's own come first
-	return nil
+	r := connconfig.Reader{Map: m}
+	c.TrapRules = rules // the gateway's own come first
+	if m["standard_traps"] == nil || r.Flag("standard_traps") {
+		c.TrapRules = append(c.TrapRules, standardTrapRules...)
+	}
+	return r.Err
 }
 
-// cfgList reads a list of strings, or a comma-separated string.
-func cfgList(v interface{}) []string {
-	var raw []string
-	switch x := v.(type) {
-	case []interface{}:
-		for _, s := range x {
-			if str, ok := s.(string); ok {
-				raw = append(raw, str)
-			}
-		}
-	case string:
-		raw = strings.Split(x, ",")
-	}
-	var out []string
-	for _, s := range raw {
-		if t := strings.TrimSpace(s); t != "" {
-			out = append(out, t)
-		}
-	}
-	return out
-}
+// Address is host:port.
+func (c *GatewayConfig) Address() string { return net.JoinHostPort(c.Host, strconv.Itoa(c.Port)) }
 
-func (c *GatewayConfig) parseV3(m map[string]interface{}) error {
-	c.Username = cfgStr(m, "username")
-	if c.Username == "" {
-		return fmt.Errorf("username is required with version 3")
-	}
-	c.AuthPassphrase = cfgStr(m, "auth_passphrase")
-	c.PrivPassphrase = cfgStr(m, "priv_passphrase")
-	c.ContextName = cfgStr(m, "context_name")
-	if p := strings.ToUpper(strings.ReplaceAll(cfgStr(m, "auth_protocol"), "-", "")); p != "" {
-		ap, ok := authProtocols[p]
-		if !ok {
-			return fmt.Errorf("auth_protocol %q: MD5, SHA, SHA224, SHA256, SHA384 or SHA512", p)
-		}
-		c.AuthProtocol = ap
-	}
-	if p := strings.ToUpper(strings.ReplaceAll(cfgStr(m, "priv_protocol"), "-", "")); p != "" {
-		pp, ok := privProtocols[p]
-		if !ok {
-			return fmt.Errorf("priv_protocol %q: DES, AES, AES192, AES256, AES192C or AES256C", p)
-		}
-		c.PrivProtocol = pp
-	}
-	level := strings.ToLower(cfgStr(m, "security_level"))
-	if level == "" {
-		switch {
-		case c.PrivPassphrase != "":
-			level = "authpriv"
-		case c.AuthPassphrase != "":
-			level = "authnopriv"
-		default:
-			level = "noauthnopriv"
-		}
-	}
-	switch level {
-	case "noauthnopriv":
-		c.SecurityLevel = gosnmp.NoAuthNoPriv
-	case "authnopriv":
-		c.SecurityLevel = gosnmp.AuthNoPriv
-	case "authpriv":
-		c.SecurityLevel = gosnmp.AuthPriv
-	default:
-		return fmt.Errorf("security_level %q: noAuthNoPriv, authNoPriv or authPriv", level)
-	}
-	if c.SecurityLevel != gosnmp.NoAuthNoPriv && len(c.AuthPassphrase) < 8 {
-		return fmt.Errorf("auth_passphrase: at least 8 characters for %s", level)
-	}
-	if c.SecurityLevel == gosnmp.AuthPriv && len(c.PrivPassphrase) < 8 {
-		return fmt.Errorf("priv_passphrase: at least 8 characters for authPriv")
-	}
-	return nil
-}
-
-// Address is the agent's host:port.
-func (c *GatewayConfig) Address() string {
-	return net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
-}
-
-// UsmParameters are the v3 user's security parameters.
-func (c *GatewayConfig) UsmParameters() *gosnmp.UsmSecurityParameters {
-	sp := &gosnmp.UsmSecurityParameters{UserName: c.Username}
+// user is the v3 user, as the library wants it.
+func (c *GatewayConfig) user() *gosnmp.UsmSecurityParameters {
+	u := &gosnmp.UsmSecurityParameters{UserName: c.Username, AuthenticationProtocol: gosnmp.NoAuth, PrivacyProtocol: gosnmp.NoPriv}
 	if c.SecurityLevel != gosnmp.NoAuthNoPriv {
-		sp.AuthenticationProtocol = c.AuthProtocol
-		sp.AuthenticationPassphrase = c.AuthPassphrase
-	} else {
-		sp.AuthenticationProtocol = gosnmp.NoAuth
+		u.AuthenticationProtocol, u.AuthenticationPassphrase = c.AuthProtocol, c.AuthPassphrase
 	}
 	if c.SecurityLevel == gosnmp.AuthPriv {
-		sp.PrivacyProtocol = c.PrivProtocol
-		sp.PrivacyPassphrase = c.PrivPassphrase
-	} else {
-		sp.PrivacyProtocol = gosnmp.NoPriv
+		u.PrivacyProtocol, u.PrivacyPassphrase = c.PrivProtocol, c.PrivPassphrase
 	}
-	return sp
+	return u
 }
 
-// TrapSourceAllowed says whether a trap from this address is taken.
-func (c *GatewayConfig) TrapSourceAllowed(ip net.IP) bool {
+// ResolveSources are the networks the traps are taken from. What it could
+// resolve is there with the error too.
+func (c *GatewayConfig) ResolveSources(ctx context.Context) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	var failed error
+	add := func(a netip.Addr) { a = a.Unmap(); out = append(out, netip.PrefixFrom(a, a.BitLen())) }
 	for _, s := range c.TrapSources {
 		if s == "*" || s == "any" {
-			return true
+			return []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0")}, nil
 		}
-		if _, n, err := net.ParseCIDR(s); err == nil {
-			if n.Contains(ip) {
-				return true
-			}
+		if n, err := netip.ParsePrefix(s); err == nil {
+			out = append(out, n)
 			continue
 		}
-		if a := net.ParseIP(s); a != nil {
-			if a.Equal(ip) {
-				return true
-			}
+		if a, err := netip.ParseAddr(s); err == nil {
+			add(a)
 			continue
 		}
-		// A name: resolved now (a device that moves is found again at the
-		// next trap).
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		addrs, err := net.DefaultResolver.LookupIPAddr(ctx, s)
-		cancel()
-		if err == nil {
-			for _, a := range addrs {
-				if a.IP.Equal(ip) {
-					return true
-				}
-			}
+		found, err := net.DefaultResolver.LookupNetIP(ctx, "ip", s)
+		failed = errors.Join(failed, err)
+		for _, a := range found {
+			add(a)
 		}
 	}
-	return false
+	return out, failed
 }

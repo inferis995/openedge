@@ -319,7 +319,7 @@ func (h *StorageHandler) Update(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": fmt.Sprintf("tags not found or access denied: %v", missing), "code": "tags_not_found", "tag_ids": missing})
 		return
 	}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := signedTx(c, h.db)
 	if err != nil {
 		historyFailed(c, "storage", err)
 		return

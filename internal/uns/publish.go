@@ -18,10 +18,8 @@ const ValueQoS = 1
 
 // PublishValue publishes a measure's value on its topic, retained: a client
 // that connects later reads every measure's current value at once, without
-// waiting for it to change.
-//
-// The payload is the platform's TagPayload — tag_id, org_id, v, ts, q, eu —
-// so every consumer keeps reading it as before.
+// waiting for it to change. A value of the past (TagPayload.Past) is not
+// retained: it is not the current one.
 func PublishValue(p Publisher, topic string, v models.TagPayload) error {
 	if topic == "" {
 		return fmt.Errorf("uns: tag %d has no topic yet", v.TagID)
@@ -30,7 +28,7 @@ func PublishValue(p Publisher, topic string, v models.TagPayload) error {
 	if err != nil {
 		return err
 	}
-	return p.PublishWithQoS(topic, string(b), ValueQoS, true)
+	return p.PublishWithQoS(topic, string(b), ValueQoS, !v.Past)
 }
 
 // Clear removes a retained topic: an empty retained payload is how MQTT

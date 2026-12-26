@@ -55,23 +55,25 @@ func TestCommLossSweep(t *testing.T) {
 	// delay 90 minutes. 6: no value ever, only a bad one, made a day ago. 7:
 	// rule switched off with its alarm open, data back. 8: silent for 2 h,
 	// delay 90 minutes. 1 also has what was held when its gateway came back,
-	// which is no reading.
+	// which is no reading. 9: silent for 2 h, switched off. 10: the same, its
+	// gateway switched off. 11: silent for 2 h, with a value a person forced.
 	db := commLossDB(ctx, t,
-		`CREATE TABLE sites (id INT, org_id INT)`, `CREATE TABLE areas (id INT, site_id INT)`, `CREATE TABLE gateways (id INT, area_id INT)`,
-		`CREATE TABLE tags (id INT, gateway_id INT, alias TEXT, code TEXT, created_at TIMESTAMPTZ)`,
+		`CREATE TABLE sites (id INT, org_id INT)`, `CREATE TABLE areas (id INT, site_id INT)`, `CREATE TABLE gateways (id INT, area_id INT, enabled BOOL DEFAULT true)`,
+		`CREATE TABLE tags (id INT, gateway_id INT, alias TEXT, code TEXT, created_at TIMESTAMPTZ, enabled BOOL DEFAULT true)`,
 		`CREATE TABLE alarm_definitions (id INT, tag_id INT, alarm_type TEXT, severity TEXT, message TEXT, delay_seconds INT, enabled BOOLEAN)`,
 		`CREATE TABLE tag_history (time TIMESTAMPTZ, tag_id INT, value FLOAT8, quality INT, source TEXT)`,
 		`CREATE TABLE alarm_events (id SERIAL, tag_id INT, definition_id INT, status TEXT, alarm_type TEXT, severity TEXT, message TEXT,
 			value_at_trigger FLOAT8, trigger_time TIMESTAMPTZ, clear_time TIMESTAMPTZ)`,
-		`INSERT INTO sites VALUES (1, 7)`, `INSERT INTO areas VALUES (1, 1)`, `INSERT INTO gateways VALUES (1, 1)`,
-		`INSERT INTO tags SELECT i, 1, 'T' || i, '', NOW() - INTERVAL '1 day' FROM generate_series(1, 8) i`,
-		`INSERT INTO alarm_definitions SELECT i, i, 'comm_loss', 'high', '', 300, true FROM generate_series(1, 8) i`,
+		`INSERT INTO sites VALUES (1, 7)`, `INSERT INTO areas VALUES (1, 1)`, `INSERT INTO gateways VALUES (1, 1, true), (2, 1, false)`,
+		`INSERT INTO tags SELECT i, 1, 'T' || i, '', NOW() - INTERVAL '1 day' FROM generate_series(1, 11) i`,
+		`UPDATE tags SET enabled = id <> 9, gateway_id = CASE id WHEN 10 THEN 2 ELSE 1 END`,
+		`INSERT INTO alarm_definitions SELECT i, i, 'comm_loss', 'high', '', 300, true FROM generate_series(1, 11) i`,
 		`UPDATE alarm_definitions SET enabled = false WHERE id IN (2, 7)`,
 		`UPDATE alarm_definitions SET delay_seconds = 5 WHERE id = 4`, `UPDATE alarm_definitions SET delay_seconds = 5400 WHERE id IN (5, 8)`,
 		`INSERT INTO tag_history VALUES (NOW() - INTERVAL '2 hours', 1, 1), (NOW() - INTERVAL '2 hours', 2, 1),
 			(NOW() - INTERVAL '20 seconds', 4, 1), (NOW() - INTERVAL '2 hours', 5, 1), (NOW(), 6, NULL), (NOW(), 7, 1),
-			(NOW() - INTERVAL '2 hours', 8, 1)`,
-		`INSERT INTO tag_history VALUES (NOW(), 1, 1, 0, 'held'), (NOW(), 6, 1, 1, 'mqtt')`,
+			(NOW() - INTERVAL '2 hours', 8, 1), (NOW() - INTERVAL '2 hours', 9, 1), (NOW() - INTERVAL '2 hours', 10, 1), (NOW() - INTERVAL '2 hours', 11, 1)`,
+		`INSERT INTO tag_history VALUES (NOW(), 1, 1, 0, 'held'), (NOW(), 11, 42, 0, 'manual'), (NOW(), 6, 1, 1, 'mqtt')`,
 		`INSERT INTO alarm_events (tag_id, definition_id, status, alarm_type, trigger_time) VALUES (7, 7, 'ACKNOWLEDGED', 'comm_loss', NOW())`)
 	now := time.Now().UTC()
 	heard := map[int]time.Time{3: now, 5: now.Add(-time.Hour)}
@@ -101,24 +103,24 @@ func TestCommLossSweep(t *testing.T) {
 		t.Errorf("a minute after the broker came back: open %q, closed %+v", got, cleared)
 	}
 	listening = now.Add(-time.Hour)
-	if got := open(); got != "1,6" {
-		t.Errorf("open %s, want 1 and 6: nobody listened to 8 for as long as its delay", got)
+	if got := open(); got != "1,6,11" {
+		t.Errorf("open %s, want 1, 6 and 11: nobody listened to 8 for as long as its delay", got)
 	}
-	if got := open(); got != "1,6" {
+	if got := open(); got != "1,6,11" {
 		t.Errorf("a second round: open %s", got)
 	}
 	var rows int
 	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM alarm_events`).Scan(&rows)
-	if rows != 3 {
-		t.Errorf("%d events, not 3", rows)
+	if rows != 4 {
+		t.Errorf("%d events, not 4", rows)
 	}
 	heard[1] = now
 	cleared = nil
-	if got := open(); got != "6" || len(cleared) != 1 || cleared[0].DefinitionID != 1 || cleared[0].ID == 0 {
+	if got := open(); got != "6,11" || len(cleared) != 1 || cleared[0].DefinitionID != 1 || cleared[0].ID == 0 {
 		t.Errorf("data again: open %s, closed %+v", got, cleared)
 	}
 	listening = now.Add(-90 * time.Minute)
-	if got := open(); got != "6,8" {
-		t.Errorf("open %s, want 6 and 8", got)
+	if got := open(); got != "6,8,11" {
+		t.Errorf("open %s, want 6, 8 and 11", got)
 	}
 }

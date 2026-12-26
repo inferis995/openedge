@@ -353,7 +353,7 @@ func netExpression(inputs, outputs []int) string {
 // netTag is the tag a district's night flow alarm is filed under: with flow
 // meters a calculated tag of its own, made here or given the meters it has to
 // add up; with totalizers, whose sum is no flow, its first meter.
-func (h *UtilityHandler) netTag(ctx context.Context, org int, old *utility.District, req *DistrictRequest, by interface{}) (*int, error) {
+func (h *UtilityHandler) netTag(ctx context.Context, org int, old *utility.District, req *DistrictRequest, by author) (*int, error) {
 	if h.calc == nil || req.Measure != "flow" {
 		return &req.Inputs[0], nil
 	}
@@ -367,7 +367,9 @@ func (h *UtilityHandler) netTag(ctx context.Context, org int, old *utility.Distr
 			return nil, err
 		}
 		if len(own) == 1 {
-			if _, err = h.calc.update(ctx, org, &own[0], &CalcRequest{Expression: expression}); err != nil {
+			change := own[0].request()
+			change.Expression = expression
+			if _, err = h.calc.update(ctx, org, &own[0], &change, by); err != nil {
 				return nil, err
 			}
 			h.calc.reload()
@@ -379,9 +381,10 @@ func (h *UtilityHandler) netTag(ctx context.Context, org int, old *utility.Distr
 		_ = h.db.QueryRowContext(ctx, `SELECT g.area_id FROM tags t JOIN gateways g ON g.id = t.gateway_id WHERE t.id = $1`,
 			req.Inputs[0]).Scan(&area)
 	}
-	unit, what := "m³/h", "Water district "+req.Name+": net inflow"
-	id, err := h.calc.CreateFor(ctx, org, &CalcRequest{Alias: "net_inflow_" + strings.ToLower(strings.Join(strings.Fields(req.Name), "_")),
-		AreaID: area, Unit: &unit, Expression: expression, Description: &what}, by)
+	net := NewCalcRequest()
+	net.Alias, net.AreaID, net.Unit = "net_inflow_"+strings.ToLower(strings.Join(strings.Fields(req.Name), "_")), area, "m³/h"
+	net.Expression, net.Description = expression, "Water district "+req.Name+": net inflow"
+	id, err := h.calc.CreateFor(ctx, org, &net, by)
 	if err != nil {
 		return nil, err
 	}
@@ -471,7 +474,7 @@ func (h *UtilityHandler) CreateDistrict(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "the night ends after it starts (minutes of the same day)"})
 		return
 	}
-	netTag, err := h.netTag(ctx, org, nil, &req, userOf(c))
+	netTag, err := h.netTag(ctx, org, nil, &req, calcAuthor(c))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "the district's net inflow tag: " + err.Error()})
 		return
@@ -546,7 +549,7 @@ func (h *UtilityHandler) UpdateDistrict(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	netTag, err := h.netTag(ctx, d.OrgID, &d, &req, userOf(c))
+	netTag, err := h.netTag(ctx, d.OrgID, &d, &req, calcAuthor(c))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "the district's net inflow tag: " + err.Error()})
 		return
@@ -751,9 +754,10 @@ func (h *UtilityHandler) PumpEfficiency(c *gin.Context) {
 			req.FlowTag).Scan(&area)
 	}
 	expr := fmt.Sprintf("t%d > %g ? t%d / t%d : 0", req.FlowTag, req.MinFlowM3h, req.PowerTag, req.FlowTag)
-	unit, decimals, what := "kWh/m³", 3, "Pump specific energy (kWh/m³)"
-	id, err := h.calc.CreateFor(ctx, org, &CalcRequest{Alias: strings.TrimSpace(req.Alias), AreaID: area, Unit: &unit,
-		Decimals: &decimals, Expression: expr, Description: &what}, userOf(c))
+	tag := NewCalcRequest()
+	tag.Alias, tag.AreaID, tag.Unit, tag.Decimals = strings.TrimSpace(req.Alias), area, "kWh/m³", 3
+	tag.Expression, tag.Description = expr, "Pump specific energy (kWh/m³)"
+	id, err := h.calc.CreateFor(ctx, org, &tag, calcAuthor(c))
 	if err != nil {
 		respondError(c, err)
 		return

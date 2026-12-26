@@ -29,7 +29,9 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { BatchNow } from '@/components/batch/BatchNow';
 import { BatchStateBadge, CommandBar, ConfirmDialog, ProcedureView } from '@/components/batch/BatchParts';
 import { LoadState } from '@/components/batch/LoadState';
-import { eventText, outOf, rangeText, retryUnlessMissing, serverText, shown, typed } from '@/components/batch/text';
+import { eventText, outOf, rangeText, retryUnlessMissing, serverText, shown, unreadable } from '@/components/batch/text';
+import { numberText } from '@/lib/numbers';
+import { NumInput, ValueText } from '@/components/batch/NumInput';
 import { cn } from '@/lib/utils';
 
 const FILTERS: { key: string; states: string }[] = [
@@ -154,7 +156,7 @@ export function NewBatchDialog({ onClose, onCreated, recipeId }: { onClose: () =
     const { data: classes = [] } = useQuery({ queryKey: ['batch-classes'], queryFn: batchApi.classes });
     const { data: orders = [] } = useQuery({ queryKey: ['mes-orders', 'for-batch'], queryFn: () => mesApi.orders({ status: 'planned,released,running,paused' }) });
     const [code, setCode] = useState('');
-    const [size, setSize] = useState('');
+    const [size, setSize] = useState<number | null>(null);
     const [order, setOrder] = useState<number | ''>('');
     const [units, setUnits] = useState<Record<string, number>>({});
     const [params, setParams] = useState<Record<string, string>>({});
@@ -166,7 +168,7 @@ export function NewBatchDialog({ onClose, onCreated, recipeId }: { onClose: () =
             for (const f of version?.procedure.formula ?? []) {
                 if (params[f.key] !== undefined && params[f.key] !== f.default) overrides[f.key] = params[f.key];
             }
-            return batchApi.create({ recipe_id: Number(rid), code: code.trim() || undefined, size: size ? Number(size) : undefined,
+            return batchApi.create({ recipe_id: Number(rid), code: code.trim() || undefined, size: size || undefined,
                 order_id: order || undefined, units, parameters: overrides });
         },
         onSuccess: (b) => {
@@ -195,7 +197,7 @@ export function NewBatchDialog({ onClose, onCreated, recipeId }: { onClose: () =
                                 </NativeSelect>
                             </Field>
                             <Field label={<>{t('batch.size')}{version && <span className="font-normal text-muted-foreground"> ({version.uom})</span>}</>}>
-                                <Input inputMode="decimal" value={size} onChange={(e) => setSize(typed(e.target.value))} placeholder={version ? String(version.batch_size) : ''} />
+                                <NumInput value={size} onChange={setSize} placeholder={version ? numberText(version.batch_size) : ''} />
                             </Field>
                             <Field label={t('batch.code')}>
                                 <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder={t('batch.code_auto')} />
@@ -212,7 +214,7 @@ export function NewBatchDialog({ onClose, onCreated, recipeId }: { onClose: () =
                 )}
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-                    <Button disabled={!version || unitToChoose || create.isPending} onClick={() => create.mutate()}>{t('batch.create')}</Button>
+                    <Button disabled={!version || unitToChoose || unreadable([size, params]) || create.isPending} onClick={() => create.mutate()}>{t('batch.create')}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -251,10 +253,11 @@ function UnitsAndFormula({ version, classes, units, setUnits, params, setParams 
                         const range = rangeText(t, f.min, f.max, f.unit);
                         return (
                             <Field key={f.key} label={<>{f.name}{f.unit && <span className="font-normal text-muted-foreground"> ({f.unit})</span>}</>}
+                                error={unreadable(v) && t('tags.problem.bad_number')}
                                 hint={f.fixed ? t('batch.fixed_by_recipe') : out ? <span className="font-medium text-status-critical">{range || t('batch.not_number')}</span> : range}>
-                                <Input value={v} disabled={f.fixed} inputMode={f.type === 'number' ? 'decimal' : undefined} aria-invalid={out || undefined}
-                                    className={cn(out && 'border-status-critical')}
-                                    onChange={(e) => setParams({ ...params, [f.key]: f.type === 'number' ? typed(e.target.value) : e.target.value })} />
+                                {f.type === 'number'
+                                    ? <ValueText value={v} disabled={f.fixed} inputMode="decimal" aria-invalid={out || undefined} onChange={(x) => setParams({ ...params, [f.key]: x })} />
+                                    : <Input value={v} disabled={f.fixed} onChange={(e) => setParams({ ...params, [f.key]: e.target.value })} />}
                             </Field>
                         );
                     })}
@@ -365,8 +368,9 @@ function FormulaTab({ b }: { b: Batch }) {
                                     <TableCell className="font-medium">{p.name}</TableCell>
                                     <TableCell className="whitespace-nowrap text-right">
                                         {editable && !p.fixed
-                                            ? <span className="inline-flex items-center gap-2"><Input className={cn('w-28 text-right', out && 'border-status-critical')} aria-invalid={out || undefined} value={v}
-                                                onChange={(e) => setValues((s) => ({ ...s, [p.key]: p.type === 'number' ? typed(e.target.value) : e.target.value }))} aria-label={p.name} />
+                                            ? <span className="inline-flex items-center gap-2">{p.type === 'number'
+                                                ? <ValueText className="w-28 text-right" inputMode="decimal" aria-invalid={out || undefined} value={v} onChange={(x) => setValues((s) => ({ ...s, [p.key]: x }))} aria-label={p.name} />
+                                                : <Input className="w-28 text-right" value={v} onChange={(e) => setValues((s) => ({ ...s, [p.key]: e.target.value }))} aria-label={p.name} />}
                                                 <span className="text-left text-muted-foreground sm:w-16">{p.unit}</span></span>
                                             : <span className={cn(editable && 'sm:mr-[4.5rem] sm:pr-3')}><span className="font-medium">{shown(p.value)}</span>{p.unit && <span className="text-muted-foreground"> {p.unit}</span>}</span>}
                                     </TableCell>
@@ -381,7 +385,8 @@ function FormulaTab({ b }: { b: Batch }) {
             {editable && changed.length > 0 && (
                 <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
                     <Field label={t('batch.reason')} className="w-full sm:w-96"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('batch.reason_hint')} /></Field>
-                    <Button type="submit" className="max-sm:h-11 max-sm:w-full" disabled={save.isPending}>{t('batch.save_parameters')}</Button>
+                    <Button type="submit" className="max-sm:h-11 max-sm:w-full" disabled={unreadable(values) || save.isPending}>{t('batch.save_parameters')}</Button>
+                    {unreadable(values) && <p role="alert" className="w-full text-sm font-medium text-status-critical">{t('tags.problem.bad_number')}</p>}
                 </form>
             )}
         </div>
@@ -394,9 +399,9 @@ const Quiet = ({ children }: { children: ReactNode }) => <p className="rounded-l
 function MaterialsTab({ b }: { b: Batch }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
-    const [form, setForm] = useState<{ material: string; lot: string; qty: string } | null>(null);
+    const [form, setForm] = useState<{ material: string; lot: string; qty: number | null } | null>(null);
     const save = useMutation({
-        mutationFn: () => batchApi.material(b.id, { material: form?.material ?? '', lot_code: form?.lot.trim() || undefined, quantity: Number(form?.qty) }),
+        mutationFn: () => batchApi.material(b.id, { material: form?.material ?? '', lot_code: form?.lot.trim() || undefined, quantity: form?.qty ?? 0 }),
         onSuccess: () => { setForm(null); qc.invalidateQueries({ queryKey: ['batch'] }); showApiSuccess(t('batch.material_saved')); },
         onError: (e) => showApiError(e, t('batch.material_failed')),
     });
@@ -439,7 +444,7 @@ function MaterialsTab({ b }: { b: Batch }) {
                                             {over && <p className="text-xs font-medium text-status-warning">{t('batch.over_tolerance')}</p>}
                                         </div>
                                     </TableCell>
-                                    {can && <TableCell className="text-right"><Button size="sm" variant="outline" className="max-sm:h-11 max-sm:w-full" onClick={() => setForm({ material: m.key, lot: '', qty: '' })}>{t('batch.record_lot')}</Button></TableCell>}
+                                    {can && <TableCell className="text-right"><Button size="sm" variant="outline" className="max-sm:h-11 max-sm:w-full" onClick={() => setForm({ material: m.key, lot: '', qty: null })}>{t('batch.record_lot')}</Button></TableCell>}
                                 </TableRow>
                             );
                         })}
@@ -457,12 +462,12 @@ function MaterialsTab({ b }: { b: Batch }) {
                             <Field label={t('batch.lot')}><Input value={form.lot} onChange={(e) => setForm({ ...form, lot: e.target.value })}
                                 placeholder={mat?.direction === 'output' ? t('batch.lot_auto') : ''} /></Field>
                             <Field label={<>{t('batch.quantity')}<span className="font-normal text-muted-foreground"> ({mat?.uom})</span></>}>
-                                <Input inputMode="decimal" value={form.qty} onChange={(e) => setForm({ ...form, qty: typed(e.target.value) })} /></Field>
+                                <NumInput value={form.qty} onChange={(qty) => setForm({ ...form, qty })} /></Field>
                         </div>
                     )}
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setForm(null)}>{t('common.cancel')}</Button>
-                        <Button disabled={!form || !(Number(form.qty) > 0) || (mat?.direction === 'input' && !form.lot.trim()) || save.isPending} onClick={() => save.mutate()}>{t('batch.record_lot')}</Button>
+                        <Button disabled={!form || !((form.qty ?? 0) > 0) || (mat?.direction === 'input' && !form.lot.trim()) || save.isPending} onClick={() => save.mutate()}>{t('batch.record_lot')}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

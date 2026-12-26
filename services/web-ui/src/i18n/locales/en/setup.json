@@ -6,10 +6,6 @@
         "site": "Plant (site)",
         "area": "Department or line (area)",
         "plc_name_ph": "e.g. Oven 1 PLC",
-        "endpoint": "OPC UA address",
-        "ip": "PLC IP address",
-        "port": "Port",
-        "s7_hint": "Rack and slot: S7-1200 and S7-1500 are usually 0 and 1; S7-300 and S7-400 usually 0 and 2. PUT/GET access must be enabled on the PLC.",
         "connect": "Save and test the connection",
         "retest": "Test the connection again",
         "test_ok": "The PLC answers.",
@@ -25,9 +21,15 @@
         "next_alarms": "Set alarms on the tags",
         "dash_title": "Let's start",
         "dash_desc": "The plant is still empty. The guided setup takes you to the first values read from a PLC in a few minutes.",
-        "test_blocked": "This server's outbound rules do not allow calls to that address. If the device is on the plant's network, start the gateway and look at its state.",
-        "test_no_answer": "No answer from {{address}}",
-        "test_answer": "Answer from {{address}}",
-        "test_serial": "Serial port {{device}} is opened by the computer it is wired to: it cannot be tried from here. Start the gateway and look at its state."
+        "test_code": {
+            "answers": "{{address}} answers. Whether the driver can read it is in the gateway's diagnostics.",
+            "opcua_session": "Connected to the OPC UA server",
+            "simulated": "The gateway is simulated: there is no device to reach.",
+            "only_driver": "A serial line or a UDP protocol cannot be tried from here: start the gateway and look at its diagnostics.",
+            "own_broker": "The devices publish on OpenEdge's own broker: there is nothing to reach.",
+            "no_answer": "No answer from {{address}}",
+            "opcua_failed": "OPC UA connection failed: {{message}}",
+            "blocked": "This server's outbound rules do not allow calls to that address. If the device is on the plant's network, start the gateway and look at its state."
+        }
     }
 }

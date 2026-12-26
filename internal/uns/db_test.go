@@ -48,7 +48,7 @@ func testDB(t *testing.T) *sql.DB {
 		`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`,
 		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT, driver_type TEXT DEFAULT 'MODBUS_TCP')`,
 		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, alias TEXT, code TEXT DEFAULT '', data_type TEXT DEFAULT 'REAL',
-			eu_unit TEXT, historize BOOL DEFAULT true, historize_deadband FLOAT8, historize_mode TEXT DEFAULT 'change', historize_min_interval_ms INT DEFAULT 0, historize_max_interval_s INT,
+			eu_unit TEXT, historize BOOL DEFAULT true, historize_deadband FLOAT8, historize_mode TEXT DEFAULT 'change', historize_min_interval_ms INT DEFAULT 0, historize_max_interval_s INT, scan_rate_ms INT, publish_deadband FLOAT8,
 			trend_line TEXT DEFAULT 'auto', value_labels JSONB,
 			scaling_enabled BOOL,
 			scaling_eu_min FLOAT8, scaling_eu_max FLOAT8, eu_decimals INT)`,
@@ -132,6 +132,41 @@ func TestANewTagIsFoundAtOnce(t *testing.T) {
 	}
 	if _, ok := d.Check(2, "uns/1/plant/line/_unassigned/gw-1/supply-temp"); ok {
 		t.Error("another organization's tag id accepted")
+	}
+}
+
+// A reload that was reading when a tag changed read it as it was before: it does
+// not take the place of what is read after.
+func TestAReloadFromBeforeAChangeDoesNotCount(t *testing.T) {
+	db := testDB(t)
+	d := NewDirectory(db)
+	d.TTL = 0
+	unit := func() string {
+		tg, _ := d.Tag(1, 1)
+		if tg == nil {
+			t.Fatal("no tag")
+		}
+		return tg.Unit
+	}
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.ExecContext(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`UPDATE tags SET eu_unit = 'before' WHERE id = 1`)
+	unit()
+	o := d.orgs[1]
+	o.mu.Lock()
+	stale := map[int]*Tag{1: {ID: 1, OrgID: 1, Unit: "before"}}
+	asked := o.asked
+	o.mu.Unlock()
+	exec(`UPDATE tags SET eu_unit = 'after' WHERE id = 1`)
+	d.Invalidate(1)
+	d.TTL = time.Hour
+	d.refreshed(o, 1, asked, stale, nil)
+	if got := unit(); got != "after" {
+		t.Errorf("the tag as it was %q the change", got)
 	}
 }
 

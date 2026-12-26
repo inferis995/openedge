@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuthStore } from '../stores/useAuthStore';
 
 interface RealtimeUpdate {
@@ -6,10 +6,19 @@ interface RealtimeUpdate {
     v: unknown;
     ts: number;
     q: number;
+    qr?: string;
+}
+
+/** A tag's value as it is now, with how far it can be trusted and why (lib/quality). */
+export interface LiveValue {
+    value: unknown;
+    timestamp: number;
+    quality: number;
+    reason?: string;
 }
 
 export interface RealtimeResult {
-    values: Map<number, { value: unknown; timestamp: number; quality: number }>;
+    values: Map<number, LiveValue>;
     connected: boolean;
 }
 
@@ -18,21 +27,29 @@ export interface RealtimeResult {
 const RECONNECT_MIN_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
 
+/** Asks for these tags only; without a message the server sends every value. */
+const subscribe = (socket: WebSocket, tagIds: ReadonlySet<number> | undefined) => {
+    if (tagIds) socket.send(JSON.stringify({ tags: [...tagIds] }));
+};
+
 /**
- * onBatch, when given, receives every batch of updates as it is applied (the
+ * tagIds are the tags the page shows: the server sends their values now, and
+ * then only when they change. undefined asks for every tag of the
+ * organization, an empty set for none.
+ *
+ * onBatch, when given, receives every batch of values as it is applied (the
  * returned map keeps only the latest value per tag; a trend needs them all).
  *
- * onEvent receives the other messages of the socket: those with a "kind"
- * (an alarm transition is {"kind": "alarm", …}). They are never taken for
- * tag values.
+ * onEvent receives the other messages of the socket: an alarm transition is
+ * {"kind": "alarm", …}.
  */
 export const useRealtime = (
     orgId: number | undefined,
     tagIds?: ReadonlySet<number>,
-    onBatch?: (batch: ReadonlyMap<number, { value: unknown; timestamp: number; quality: number }>) => void,
+    onBatch?: (batch: ReadonlyMap<number, LiveValue>) => void,
     onEvent?: (event: { kind: string } & Record<string, unknown>) => void,
 ): RealtimeResult => {
-    const [values, setValues] = useState<Map<number, { value: unknown; timestamp: number; quality: number }>>(new Map());
+    const [values, setValues] = useState<Map<number, LiveValue>>(new Map());
     const [connected, setConnected] = useState(false);
     const ws = useRef<WebSocket | null>(null);
     const tagIdsRef = useRef<ReadonlySet<number> | undefined>(tagIds);
@@ -50,6 +67,19 @@ export const useRealtime = (
         onEventRef.current = onEvent;
     }, [tagIds, onBatch, onEvent]);
 
+    // By content: a page may build the same set again at every render.
+    const wanted = useMemo(() => tagIds && [...tagIds].sort((a, b) => a - b).join(','), [tagIds]);
+    const all = wanted === undefined;
+    // The server has no way back from a set to every tag: that is another socket.
+    useEffect(() => {
+        if (all) return;
+        if (ws.current?.readyState === WebSocket.OPEN) subscribe(ws.current, tagIdsRef.current);
+        setValues((prev) => {
+            const kept = new Map([...prev].filter(([id]) => tagIdsRef.current?.has(id)));
+            return kept.size === prev.size ? prev : kept;
+        });
+    }, [wanted, all]);
+
     useEffect(() => {
         if (!orgId || !token) return;
 
@@ -63,13 +93,16 @@ export const useRealtime = (
         // Updates are applied once per frame. Each message used to copy the
         // whole map and re-render the page with every widget on it: hundreds
         // of tags at a few hertz meant thousands of renders a second.
-        let pending = new Map<number, { value: unknown; timestamp: number; quality: number }>();
+        let pending = new Map<number, LiveValue>();
         let flushHandle: number | undefined;
         const flush = () => {
             flushHandle = undefined;
-            if (disposed || pending.size === 0) return;
+            if (disposed) return;
             const batch = pending;
             pending = new Map();
+            // Sent before the server heard of the last change of the set.
+            if (tagIdsRef.current) for (const id of batch.keys()) if (!tagIdsRef.current.has(id)) batch.delete(id);
+            if (batch.size === 0) return;
             onBatchRef.current?.(batch);
             setValues(prev => {
                 const next = new Map(prev);
@@ -102,16 +135,15 @@ export const useRealtime = (
 
             socket.onmessage = (event) => {
                 try {
-                    const update: RealtimeUpdate & { kind?: string } = JSON.parse(event.data as string);
-                    if (typeof update.kind === 'string') {
-                        onEventRef.current?.(update as unknown as { kind: string } & Record<string, unknown>);
+                    const message: { kind: string; values?: RealtimeUpdate[] } & Record<string, unknown> = JSON.parse(event.data as string);
+                    if (message.kind !== 'values') {
+                        onEventRef.current?.(message);
                         return;
                     }
-                    const filter = tagIdsRef.current;
-                    // Skip if filter is active and tag not in set
-                    if (filter && filter.size > 0 && !filter.has(update.tag_id)) return;
-                    pending.set(update.tag_id, { value: update.v, timestamp: update.ts, quality: update.q });
-                    schedule();
+                    for (const u of message.values ?? []) {
+                        pending.set(u.tag_id, { value: u.v, timestamp: u.ts, quality: u.q, reason: u.qr });
+                    }
+                    if (pending.size > 0) schedule();
                 } catch (error) {
                     console.error('[WS] Failed to parse message', error);
                 }
@@ -119,7 +151,8 @@ export const useRealtime = (
 
             socket.onopen = () => {
                 console.warn('[WS] Connected');
-                retryDelay = RECONNECT_MIN_MS; // healthy again — reset backoff
+                retryDelay = RECONNECT_MIN_MS; // healthy again: reset the backoff
+                subscribe(socket, tagIdsRef.current);
                 setConnected(true);
             };
 
@@ -157,7 +190,7 @@ export const useRealtime = (
             // screen under the next one.
             setValues(new Map());
         };
-    }, [orgId, token]);
+    }, [orgId, token, all]);
 
     return { values, connected };
 };

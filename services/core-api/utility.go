@@ -13,6 +13,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/history"
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
@@ -30,7 +31,7 @@ import (
 var arrivals = &utility.ArrivalTracker{}
 
 // goodArrivals remembers the same of the trustworthy values only: the sign of
-// life the comm_loss rules wait for.
+// life the comm_loss rules wait for. A value a person forced is not one.
 var goodArrivals = &utility.ArrivalTracker{}
 
 func noteArrival(v *models.TagPayload, retained bool) {
@@ -39,7 +40,7 @@ func noteArrival(v *models.TagPayload, retained bool) {
 		note = (*utility.ArrivalTracker).Kept
 	}
 	note(arrivals, v.TagID, v.Timestamp)
-	if v.Quality == 0 && v.Value != nil {
+	if v.Quality == 0 && v.Value != nil && v.Reason != models.ReasonManual {
 		note(goodArrivals, v.TagID, v.Timestamp)
 	}
 }
@@ -56,18 +57,8 @@ func redisCurrent(rc *redis.Client) func(int) (int, int64, bool) {
 		if rc == nil {
 			return 0, 0, false
 		}
-		raw, err := rc.Get(fmt.Sprintf("realtime:%d", id))
-		if err != nil || raw == "" {
-			return 0, 0, false
-		}
-		var v struct {
-			Q  int   `json:"q"`
-			Ts int64 `json:"ts"`
-		}
-		if json.Unmarshal([]byte(raw), &v) != nil {
-			return 0, 0, false
-		}
-		return v.Q, v.Ts, true
+		p, ok := livevalue.One(rc, id)
+		return p.Quality, p.Timestamp, ok
 	}
 }
 

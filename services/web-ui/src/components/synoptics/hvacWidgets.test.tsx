@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@/i18n';
 import { SynopticWidgetView } from './SynopticWidget';
 import { PLANT } from './plantColors';
@@ -49,5 +49,38 @@ describe('state texts and release', () => {
     it('other setpoints do not', () => {
         render(<SynopticWidgetView widget={w('setpoint')} live={{ value: 21, quality: 0 }} onWrite={vi.fn()} />);
         expect(screen.queryByRole('button', { name: /rilascia|release/i })).toBeNull();
+    });
+
+    it('a setpoint shows a tick only for what the device confirmed', async () => {
+        const send = () => screen.getByRole('button', { name: /al plc|to the plc/i });
+        const type = () => fireEvent.change(screen.getByRole('textbox'), { target: { value: '22' } });
+        const onWrite = vi.fn().mockResolvedValue(false);
+        const onRelease = vi.fn().mockResolvedValue(false);
+        render(<SynopticWidgetView widget={w('setpoint')} live={{ value: 21, quality: 0 }} onWrite={onWrite} onRelease={onRelease} />);
+        const idle = send().innerHTML;
+        fireEvent.click(screen.getByRole('button', { name: /rilascia|release/i }));
+        await waitFor(() => expect(send().innerHTML).toBe(idle));
+        type();
+        fireEvent.click(send());
+        await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe(''));
+        expect(send().innerHTML).toBe(idle);
+
+        onRelease.mockResolvedValue(true);
+        fireEvent.click(screen.getByRole('button', { name: /rilascia|release/i }));
+        await waitFor(() => expect(onRelease).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false));
+        expect(send().innerHTML).not.toBe(idle);
+    });
+
+    it('and so does a button', async () => {
+        const onWrite = vi.fn().mockResolvedValue(false);
+        render(<SynopticWidgetView widget={w('button')} live={{ value: 0, quality: 0 }} onWrite={onWrite} />);
+        const press = () => act(async () => { fireEvent.click(screen.getByRole('button')); });
+        await press();
+        expect(onWrite).toHaveBeenCalledTimes(1);
+        expect(screen.queryByLabelText(/^(comando inviato|command sent)$/i)).toBeNull();
+        onWrite.mockResolvedValue(true);
+        await press();
+        expect(screen.getByLabelText(/^(comando inviato|command sent)$/i)).toBeTruthy();
     });
 });

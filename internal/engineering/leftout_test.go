@@ -3,23 +3,26 @@ package engineering
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
 
 	hs "github.com/ralph/industrial-edge-middleware/internal/engineering/haystack"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
-	"github.com/ralph/industrial-edge-middleware/internal/tagsheet"
 )
 
 // kept is a tag somebody has set by hand after an import made it.
-var kept = tagsheet.Tag{Alias: "TSu", Address: "1001/AI:1", DataType: "REAL", Unit: "K", Decimals: 1, Deadband: 0.5, Mode: models.HistorizeInterval,
-	MinIntervalMs: 60000, TrendLine: "auto", Scaling: true, RawMax: 100, EuMax: 50, Clamp: true}
+var kept = func() models.Tag {
+	t := models.NewTag(1, "1001/AI:1", "TSu", "REAL")
+	t.ID, t.EuUnit, t.EuDecimals, t.Description = 9, "K", 1, "Temp"
+	t.HistorizeDeadband, t.HistorizeMode, t.HistorizeMinIntervalMs = 0.5, models.HistorizeInterval, 60000
+	t.ScalingEnabled, t.ScalingRawMax, t.ScalingEuMax, t.ScalingClamp = true, 100, 50, true
+	return t
+}()
 
-func snapshotWith(tag tagsheet.Tag) *Snapshot { //nolint:gocritic // hugeParam: a copy for the test to change
+func snapshotWith(tag models.Tag) *Snapshot { //nolint:gocritic // hugeParam: a copy for the test to change
 	s := testSnapshot()
-	s.Tags[1][s.Gateways[1].Key(tag.Address, "")] = &ExistingTag{ID: 9, GatewayID: 1, Tag: tag}
+	s.Tags[1][s.Gateways[1].key(&tag)] = &ExistingTag{Tag: tag}
 	return s
 }
 
@@ -44,10 +47,10 @@ func TestWhatIsLeftOutChangesNothing(t *testing.T) {
 	in := []Instance{{Line: 2, Name: "AHU01", Gateway: "BMS", Vars: map[string]string{}}}
 	for definition, want := range map[string][]string{
 		`{}`: nil,
-		`{"historize": true, "deadband": 0, "unit": "°C"}`: {"historize", "deadband", "unit"},
+		`{"historize": true, "deadband": 0, "unit": "°C"}`: {"historize", "historize_deadband", "eu_unit"},
 		`{"historize": false, "deadband": 0.5}`:            nil,
 		`{"historize_mode": "all"}`:                        {"historize_mode"},
-		`{"scaling": {"raw_max": 10, "eu_max": 50}}`:       {"raw_max"},
+		`{"scaling": {"raw_max": 10, "eu_max": 50}}`:       {"scaling_raw_max"},
 	} {
 		snap := snapshotWith(kept)
 		pp := MakePlan(Build(onePoint(t, definition), in, snap, Defaults{}), snap).Points[0]
@@ -103,8 +106,10 @@ func TestAnExportedGridSaysNoHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := HaystackDesired(g, m, testSnapshot().Gateways[1], &HaystackOptions{GatewayID: 1})
-	if on, off := d.Points[0].Row.Historize, d.Points[1].Row.Historize; on == nil || !*on || off == nil || *off {
-		t.Errorf("history %v and %v, not yes and no", on, off)
+	for i, want := range []bool{true, false} {
+		if r := &d.Points[i].Row; !r.Set["historize"] || r.Tag.Historize != want {
+			t.Errorf("history of point %d: %v (said: %v)", i, r.Tag.Historize, r.Set["historize"])
+		}
 	}
 	for _, x := range d.Points[1].Haystack {
 		if strings.HasPrefix(x, "oe") {
@@ -120,18 +125,19 @@ func TestAGridDoesNotChangeTheWidthOfANumber(t *testing.T) {
 		{"DINT", `"Number"`, "DINT"}, {"INT", `"Number"`, "INT"}, {"BOOL", `"Number"`, "REAL"}, {"STRING", `"Number"`, "REAL"},
 		{"DINT", "", "DINT"}, {"BOOL", "", "BOOL"}, {"DINT", `"Bool"`, "BOOL"}, {"DINT", `"Str"`, "STRING"},
 	} {
-		g, err := hs.ParseZinc("ver:\"3.0\"\nid,dis,point,kind,oeCode\n@x,\"flow\",M," + c.kind + ",\"DB1.DBD0\"\n")
+		g, err := hs.ParseZinc("ver:\"3.0\"\nid,dis,point,kind,oeCode\n@x,\"flow\",M," + c.kind + ",\"plant/flow\"\n")
 		if err != nil {
 			t.Fatal(err)
 		}
 		snap := testSnapshot()
-		snap.Gateways[2].Driver = "S7"
+		snap.Gateways[2].Driver = "MQTT"
 		d := HaystackDesired(g, NewMapping(nil), snap.Gateways[2], &HaystackOptions{GatewayID: 2})
-		if pp := MakePlan(d, snap).Points[0]; pp.Action != ActCreate || pp.DataType != d.Points[0].Row.DataType {
+		if pp := MakePlan(d, snap).Points[0]; pp.Action != ActCreate || pp.DataType != d.Points[0].Row.Tag.DataType {
 			t.Errorf("a new tag: %+v", pp)
 		}
-		snap.Tags[2][snap.Gateways[2].Key("DB1.DBD0", "")] = &ExistingTag{ID: 9, GatewayID: 2,
-			Tag: tagsheet.Tag{Alias: "flow", Address: "DB1.DBD0", DataType: c.has}}
+		old := models.NewTag(2, "plant/flow", "flow", c.has)
+		old.ID = 9
+		snap.Tags[2][snap.Gateways[2].key(&old)] = &ExistingTag{Tag: old}
 		pp := MakePlan(d, snap).Points[0]
 		if changed := containsStr(pp.Changes, "data_type"); pp.DataType != c.want || changed != (c.has != c.want) {
 			t.Errorf("a %s, imported as %s: %s %v", c.has, c.kind, pp.DataType, pp.Changes)
@@ -147,7 +153,7 @@ func TestApplyingAgainKeepsHowTagsAreStored(t *testing.T) {
 	tpl := applied(t, db)
 	expectCounts(t, db, map[string]int{`SELECT count(*) FROM tags WHERE historize AND historize_deadband = 0`: 80})
 	if _, err := db.ExecContext(ctx, `UPDATE tags SET historize = false, historize_deadband = 0.5, historize_mode = 'interval',
-		historize_min_interval_ms = 60000, eu_unit = 'K', scaling_enabled = true WHERE alias = 'AHU07_Hum'`); err != nil {
+		historize_min_interval_ms = 60000, eu_unit = 'K', scaling_enabled = true WHERE alias = 'AHU07_TSuSp'`); err != nil {
 		t.Fatal(err)
 	}
 	more := *ahuRange
@@ -158,7 +164,7 @@ func TestApplyingAgainKeepsHowTagsAreStored(t *testing.T) {
 	}
 	expectCounts(t, db, map[string]int{
 		`SELECT count(*) FROM tags WHERE historize`: 83,
-		`SELECT count(*) FROM tags WHERE alias = 'AHU07_Hum' AND NOT historize AND historize_deadband = 0.5 AND historize_mode = 'interval'
+		`SELECT count(*) FROM tags WHERE alias = 'AHU07_TSuSp' AND NOT historize AND historize_deadband = 0.5 AND historize_mode = 'interval'
 			AND eu_unit = 'K' AND scaling_enabled`: 1,
 	})
 }
@@ -211,52 +217,20 @@ func TestOurOwnGridComesBackAsItWas(t *testing.T) {
 }
 
 // An interval to store at is never taken from a tag stored at an interval:
-// the preview says so on the row, and the write refuses it.
+// the preview says so on the row.
 func TestAnIntervalIsNotTakenAway(t *testing.T) {
 	in := []Instance{{Line: 2, Name: "AHU01", Gateway: "BMS", Vars: map[string]string{}}}
 	tpl := onePoint(t, `{"historize_min_interval_ms": 0}`)
-	snap := snapshotWith(kept)
-	pp := MakePlan(Build(tpl, in, snap, Defaults{}), snap).Points[0]
-	if pp.Action != ActInvalid || len(pp.Problems) != 1 || pp.Problems[0] != (Problem{Line: 2, Field: "min_interval", Code: "required"}) {
-		t.Errorf("%+v", pp)
-	}
 	for mode, action := range map[string]string{models.HistorizeOnChange: ActUpdate, models.HistorizeInterval: ActInvalid} {
 		other := kept
-		other.Mode, other.MinIntervalMs = mode, 1000
-		snap = snapshotWith(other)
-		if pp = MakePlan(Build(tpl, in, snap, Defaults{}), snap).Points[0]; pp.Action != action {
+		other.HistorizeMode, other.HistorizeMinIntervalMs = mode, 1000
+		snap := snapshotWith(other)
+		pp := MakePlan(Build(tpl, in, snap, Defaults{}), snap).Points[0]
+		if pp.Action != action {
 			t.Errorf("a tag in mode %s: %+v", mode, pp)
 		}
-	}
-
-	db := testDB(t)
-	ctx := context.Background()
-	applied(t, db)
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	none, minute, interval := 0, 60000, models.HistorizeInterval
-	row := func(mode *string, least *int) *tagsheet.Row {
-		return &tagsheet.Row{Alias: "x", Address: "1001/AI:1", DataType: "REAL", Mode: mode, MinIntervalMs: least}
-	}
-	for i, c := range []struct {
-		r    *tagsheet.Row
-		want error
-	}{
-		{row(&interval, &minute), nil}, {row(&interval, nil), nil}, {row(nil, &none), models.ErrIntervalWithoutLength},
-		// That left it without: a row that does not speak of it is let through.
-		{row(nil, nil), nil}, {row(&interval, nil), models.ErrIntervalWithoutLength},
-	} {
-		if err := tagsheet.UpdateRow(ctx, tx, 1, c.r, nil); !errors.Is(err, c.want) {
-			t.Errorf("write %d: %v, not %v", i, err, c.want)
+		if action == ActInvalid && (len(pp.Problems) != 1 || pp.Problems[0].Line != 2 || pp.Problems[0].Value != models.ErrIntervalWithoutLength.Error()) {
+			t.Errorf("what is wrong: %+v", pp.Problems)
 		}
-	}
-	if _, err := tagsheet.InsertRow(ctx, tx, 1, row(&interval, nil)); !errors.Is(err, models.ErrIntervalWithoutLength) {
-		t.Errorf("a new tag: %v", err)
-	}
-	if err := tagsheet.UpdateRow(ctx, tx, 9999, row(nil, nil), nil); err == nil {
-		t.Error("a tag that is not there was updated")
 	}
 }

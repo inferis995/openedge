@@ -177,7 +177,13 @@ func (h *SOEHandler) SetTag(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": `body: {"soe": true|false}`})
 		return
 	}
-	err := soe.SetFlag(c.Request.Context(), h.DB, org, id, *body.SOE)
+	tx, err := signedTx(c, h.DB)
+	if err == nil {
+		defer func() { _ = tx.Rollback() }()
+		if err = soe.SetFlag(c.Request.Context(), tx, org, id, *body.SOE); err == nil {
+			err = tx.Commit()
+		}
+	}
 	if errors.Is(err, soe.ErrNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "tag not found", "code": "not_found"})
 		return

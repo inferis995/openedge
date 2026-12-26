@@ -144,7 +144,8 @@ corregge con la patch release successiva.
 | Provenance di build SLSA per immagine | il registry e le attestazioni GitHub |
 | SBOM CycloneDX dei moduli Go | `openedge-X.Y.Z-go-modules.cdx.json` sulla release GitHub |
 | SBOM CycloneDX dei pacchetti npm distribuiti al browser | `openedge-X.Y.Z-web-ui-npm.cdx.json` sulla release GitHub |
-| `SHA256SUMS` degli SBOM, e la sua firma keyless | `SHA256SUMS`, `SHA256SUMS.sigstore.json` sulla release GitHub |
+| Licenze dei moduli Go e dei pacchetti npm, con il loro testo | `THIRD_PARTY_NOTICES.txt` sulla release GitHub; nelle immagini: `/app/THIRD_PARTY_NOTICES.txt` in core-api (i moduli Go di tutti i servizi) e `/third-party-notices.txt` servito da web-ui (i pacchetti del bundle) |
+| `SHA256SUMS` degli SBOM e delle licenze, e la sua firma keyless | `SHA256SUMS`, `SHA256SUMS.sigstore.json` sulla release GitHub |
 
 <a id="verifying-a-release"></a>
 

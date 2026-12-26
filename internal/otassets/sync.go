@@ -11,7 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/otident"
+	"github.com/ralph/industrial-edge-middleware/internal/tagaddr"
 )
 
 // What OpenEdge already knows (docs/modules/OT_ASSETS.md, "Discovery"): every
@@ -65,37 +67,18 @@ func cfgString(m map[string]interface{}, keys ...string) string {
 	return ""
 }
 
-// GatewayEndpoint answers the device address and port of a gateway's
-// configuration (never its credentials).
+// GatewayEndpoint is where a gateway's device is, "" when it has no address on
+// the network. A connection that is not complete yet has none.
 func GatewayEndpoint(driverType string, cfg map[string]interface{}) (host string, port int) {
-	info := drivers[driverType]
-	port = info.port
-	if ep := cfgString(cfg, "endpoint"); ep != "" && driverType == "OPC_UA" {
-		if u, err := url.Parse(ep); err == nil {
-			host = u.Hostname()
-			if p, err := strconv.Atoi(u.Port()); err == nil {
-				port = p
-			}
-		}
-		return host, port
+	at, err := tagaddr.Locate(driverType, models.DeviceConnection(cfg, false))
+	if err != nil || at.Network == "serial" {
+		return "", 0
 	}
-	if driverType == "MODBUS_TCP" {
-		if t := strings.ToLower(cfgString(cfg, "transport", "mode")); t == "rtu" {
-			return "", 0
-		}
+	host, p, err := net.SplitHostPort(at.Address)
+	if err != nil {
+		return at.Address, drivers[driverType].port
 	}
-	host = cfgString(cfg, "host", "ip", "ip_address", "address")
-	if h, p, err := net.SplitHostPort(host); err == nil {
-		host = h
-		if n, err := strconv.Atoi(p); err == nil {
-			port = n
-		}
-	}
-	if p := cfgString(cfg, "port"); p != "" {
-		if n, err := strconv.Atoi(p); err == nil && n > 0 {
-			port = n
-		}
-	}
+	port, _ = strconv.Atoi(p)
 	return host, port
 }
 
@@ -171,7 +154,7 @@ func (s *Store) GatewayObservations(ctx context.Context, org int) ([]ApplyInput,
 			Data:   map[string]interface{}{"gateway": g.name, "driver": g.driver, "host": host}}
 		if g.driver == "MODBUS_TCP" && host == "" {
 			o.Protocols = []string{"modbus-rtu"}
-			o.Data["serial"] = cfgString(g.cfg, "device", "serial_port")
+			o.Data["serial"] = cfgString(g.cfg, "device")
 		}
 		if o.Fields["ip"] == "" && host != "" {
 			o.Fields["hostname"] = host

@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
 // Settings are an organization's servers.
@@ -235,7 +236,7 @@ func LoadPoints(ctx context.Context, db *sql.DB, orgID int) ([]Point, error) {
 	rows, err := db.QueryContext(ctx, `
 		SELECT p.id, p.tag_id, p.bacnet_enabled, p.bacnet_type, p.bacnet_instance, p.bacnet_name,
 		       p.opcua_enabled, p.opcua_path, p.writable, p.units, p.cov_increment, p.description,
-		       t.alias, t.data_type, COALESCE(t.value_labels::text, '')
+		       t.alias, `+models.ShownTypeSQL+`, COALESCE(t.value_labels::text, '')
 		FROM protocol_server_points p
 		JOIN tags t ON t.id = p.tag_id
 		JOIN gateways g ON g.id = t.gateway_id

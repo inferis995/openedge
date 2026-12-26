@@ -206,7 +206,7 @@
       "enter_values": "Enter values",
       "values_of": "Values of {{name}}",
       "values_in": "One day per line, in {{unit}}",
-      "bad_line": "This line cannot be read: \"{{line}}\". It takes a day like 2026-01-31 and a number.",
+      "bad_line": "This line cannot be read: \"{{line}}\". It takes a day like 2026-01-31 and a number, with a point before the decimals and nothing between the thousands.",
       "no_lines": "Write at least one line.",
       "new_enpi": "New EnPI",
       "edit_enpi": "Edit EnPI",

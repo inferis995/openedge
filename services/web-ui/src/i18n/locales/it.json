@@ -287,8 +287,6 @@
     "delete_site": "Eliminare il sito «{{name}}»?",
     "delete_org": "Eliminare l'organizzazione?",
     "delete_org_desc": "Si può eliminare solo se non ha più siti. L'operazione non si può annullare.",
-    "delete_tag": "Eliminare il tag?",
-    "delete_tag_desc": "Il tag smette di essere letto dal PLC.",
     "delete_tags_one": "Eliminare {{count}} tag?",
     "delete_tags_other": "Eliminare {{count}} tag?",
     "delete_user": "Eliminare l'utente «{{name}}»?",
@@ -308,16 +306,6 @@
     "restart_edge_desc": "Tutti i servizi della scatola ripartono: per qualche decina di secondi i PLC di quell'impianto non vengono letti.",
     "delete_webhook": "Eliminare questo webhook?"
   },
-  "tags": {
-    "export_failed": "Esportazione non riuscita",
-    "pick_gateway": "Scegli prima un gateway: il tag appartiene a un PLC preciso.",
-    "overlap_title": "Indirizzo già usato da un altro tag",
-    "overlap_proceed": "Salva comunque",
-    "reorder_failed": "Non è stato possibile cambiare l'ordine dei tag",
-    "write_sent": "Valore inviato al PLC",
-    "write_failed": "Scrittura non riuscita",
-    "write_not_a_number": "Il valore non è un numero valido per il tipo {{type}}."
-  },
   "errors": {
     "title": "Operazione non riuscita",
     "network": "Il server non risponde: controlla la connessione di rete.",
@@ -336,6 +324,7 @@
     "status_other": "Richiesta fallita (codice {{status}}).",
     "not_signed": "Operazione non firmata: non è stata eseguita.",
     "code": {
+      "accounts_limited_to_it": "Questi account vedono solo questo elemento e nient'altro: {{accounts}}. Eliminandolo vedrebbero tutto. Prima cambia che cosa possono vedere, in Utenti.",
       "assessment_read_only": "Può farlo solo un amministratore o chi cura l'assessment.",
       "ot_read_only": "Può farlo solo un amministratore o chi cura la sicurezza OT.",
       "encryption_key_missing": "Sul server manca ENCRYPTION_KEY: senza, le password non si possono salvare.",
@@ -378,10 +367,8 @@
     "create_area_failed": "Impossibile creare l'area",
     "update_area_failed": "Impossibile salvare l'area",
     "delete_area_failed": "Impossibile eliminare l'area",
-    "create_gateway_failed": "Impossibile creare il gateway",
     "update_gateway_failed": "Impossibile salvare il gateway",
     "delete_gateway_failed": "Impossibile eliminare il gateway",
-    "create_tag_failed": "Impossibile creare il tag",
     "update_tag_failed": "Impossibile salvare il tag",
     "delete_tag_failed": "Impossibile eliminare il tag",
     "create_org_failed": "Impossibile creare l'organizzazione",

@@ -19,6 +19,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/batch"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -503,6 +504,7 @@ func (h *BatchHandler) CreateBatch(c *gin.Context) {
 	if !batchBind(c, &in) {
 		return
 	}
+	in.Plant = plantscope.From(c)
 	b, err := h.Store.CreateBatch(c.Request.Context(), org, &in, batchActor(c))
 	if err != nil {
 		batchError(c, err)

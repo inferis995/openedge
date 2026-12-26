@@ -220,6 +220,7 @@ func (s *HistorianService) stop() {
 		defer close(done)
 		<-s.eventsDone
 		s.shards.close()
+		s.stopLive()
 		// What else stores rows, or tells Redis of them.
 		s.keepers.Wait()
 		s.addAll(s.base.all())

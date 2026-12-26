@@ -41,14 +41,14 @@ describe('widgets of earlier releases', () => {
 describe('pinned synoptics', () => {
     it('fills in the value a label is bound to', async () => {
         vi.spyOn(synopticsApi, 'get').mockResolvedValue(page(11, [widget({ label: 'Now {{value}}', config: { tagBinding: 7 } })]));
-        vi.spyOn(tagsApi, 'getShadowBatch').mockResolvedValue([{ tag_id: 7, value: 42, quality: 0, ts: '2026-01-01T00:00:00Z' }] as never);
+        vi.spyOn(tagsApi, 'getShadows').mockResolvedValue([{ tag_id: 7, value: 42, quality: 0, ts: '2026-01-01T00:00:00Z' }] as never);
         show(<PinnedSynopticCard synopticId={11} />);
         expect(await screen.findByText(/Now 42/)).toBeTruthy();
     });
 
     it('on a wall screen any page is one tap away, and the way out is the dashboard', async () => {
         const get = vi.spyOn(synopticsApi, 'get').mockImplementation(async (id) => page(id, []));
-        vi.spyOn(tagsApi, 'getShadowBatch').mockResolvedValue([]);
+        vi.spyOn(tagsApi, 'getShadows').mockResolvedValue([]);
         show(<TvSynopticsPage />);
         const third = i18n.t('tvSynoptics.page', { n: 3 });
         screen.getByRole('button', { name: third }).click();

@@ -16,7 +16,10 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
 
 // Calculated tags (internal/calc, docs/modules/CALCULATED_TAGS.md): a tag whose value
@@ -25,8 +28,8 @@ import (
 // (made the first time), so its topic, history, trend, synoptics, forwards,
 // i3X and alarm rules are those of any tag. engine-historian evaluates it.
 
-// CurrentValues reads a tag's live value (realtime:{id} in Redis), for the
-// test of an expression. ok false: no value.
+// CurrentValues reads a tag's live value, for the test of an expression. ok
+// false: no value.
 type CurrentValues func(tagID int) (calc.Sample, bool)
 
 // CalcHandler serves the calculated tags and the rules.
@@ -42,44 +45,19 @@ func NewCalcHandler(db *sql.DB, mqtt MQTTClient, current CurrentValues) *CalcHan
 	return &CalcHandler{db: db, mqtt: mqtt, current: current}
 }
 
-// RedisCurrentValues reads realtime:{id} through get.
-func RedisCurrentValues(get func(key string) (string, error)) CurrentValues {
+// RedisCurrentValues reads the live values.
+func RedisCurrentValues(rdb livevalue.Reader) CurrentValues {
 	return func(tagID int) (calc.Sample, bool) {
-		raw, err := get(fmt.Sprintf("realtime:%d", tagID))
-		if err != nil || raw == "" {
-			return calc.Sample{}, false
-		}
-		var v struct {
-			V  interface{} `json:"v"`
-			Ts int64       `json:"ts"`
-			Q  int         `json:"q"`
-		}
-		if json.Unmarshal([]byte(raw), &v) != nil {
-			return calc.Sample{}, false
-		}
-		f, ok := calcFloat(v.V)
-		q := v.Q
+		p, ok := livevalue.One(rdb, tagID)
 		if !ok {
-			q = calc.Bad
+			return calc.Sample{}, false
 		}
-		return calc.Sample{Ts: v.Ts, V: f, Q: q}, true
-	}
-}
-
-func calcFloat(v interface{}) (float64, bool) {
-	switch x := v.(type) {
-	case float64:
-		return x, true
-	case bool:
-		if x {
-			return 1, true
+		s := calc.Sample{Ts: p.Timestamp, Q: p.Quality}
+		if s.V, ok = models.Number(p.Value); !ok {
+			s.Q = calc.Bad
 		}
-		return 0, true
-	case string:
-		f, err := strconv.ParseFloat(x, 64)
-		return f, err == nil
+		return s, true
 	}
-	return 0, false
 }
 
 // calcOrg is the organization the request acts on; it answers false (and
@@ -145,7 +123,7 @@ const calcSelect = `
 	SELECT c.tag_id, t.alias, COALESCE(t.eu_unit, ''), COALESCE(t.eu_decimals, 2), COALESCE(t.historize, false),
 	       COALESCE(t.historize_deadband, 0), g.id, a.id, a.name, s.name,
 	       (SELECT at.asset_id FROM asset_tags at WHERE at.tag_id = c.tag_id ORDER BY at.asset_id LIMIT 1),
-	       c.expression, c.inputs, c.trigger, c.period_ms, c.enabled, c.description, c.updated_at,
+	       c.expression, c.inputs, c.trigger, c.period_ms, c.enabled, COALESCE(t.description, ''), c.updated_at,
 	       st.last_value, st.last_quality, st.last_eval_at, COALESCE(st.last_error, ''), COALESCE(st.evaluations, 0)
 	FROM calculated_tags c
 	JOIN tags t ON t.id = c.tag_id
@@ -320,21 +298,39 @@ func respondError(c *gin.Context, err error) {
 	calcError(c, err)
 }
 
-// CalcRequest creates or changes a calculated tag; settle fills what it
-// leaves out.
+// CalcRequest is a calculated tag as it is asked for. A request is read over
+// NewCalcRequest, or over the tag as it is: what it does not say keeps that
+// value. The tag's other properties (value labels, storing mode, limits) are
+// changed as any tag's.
 type CalcRequest struct {
-	Alias       string   `json:"alias"`
-	AreaID      int      `json:"area_id"`
-	AssetID     *int     `json:"asset_id"`
-	Unit        *string  `json:"unit"`
-	Decimals    *int     `json:"decimals"`
-	Historize   *bool    `json:"historize"`
-	Deadband    *float64 `json:"deadband"`
-	Expression  string   `json:"expression"`
-	Trigger     string   `json:"trigger"`
-	PeriodMs    int64    `json:"period_ms"`
-	Enabled     *bool    `json:"enabled"`
-	Description *string  `json:"description"`
+	Alias       string  `json:"alias"`
+	AreaID      int     `json:"area_id"`
+	AssetID     *int    `json:"asset_id"` // nil leaves it where it is, 0 takes it out of its machine
+	Unit        string  `json:"unit"`
+	Decimals    int     `json:"decimals"`
+	Historize   bool    `json:"historize"`
+	Deadband    float64 `json:"deadband"`
+	Expression  string  `json:"expression"`
+	Trigger     string  `json:"trigger"`
+	PeriodMs    int64   `json:"period_ms"`
+	Enabled     bool    `json:"enabled"`
+	Description string  `json:"description"`
+}
+
+// NewCalcRequest is a calculated tag with the usual choices.
+func NewCalcRequest() CalcRequest {
+	return CalcRequest{Decimals: 2, Historize: true, Enabled: true, Trigger: calc.OnChange}
+}
+
+func (t *CalcTag) request() CalcRequest {
+	return CalcRequest{Alias: t.Alias, AreaID: t.AreaID, Unit: t.Unit, Decimals: t.Decimals, Historize: t.Historize, Deadband: t.Deadband,
+		Expression: t.Expression, Trigger: t.Trigger, PeriodMs: t.PeriodMs, Enabled: t.Enabled, Description: t.Description}
+}
+
+// onto sets on a tag what the request says of it.
+func (r *CalcRequest) onto(t *models.Tag) {
+	t.Alias, t.Description, t.EuUnit, t.EuDecimals = r.Alias, r.Description, r.Unit, r.Decimals
+	t.Historize, t.HistorizeDeadband = r.Historize, r.Deadband
 }
 
 // calcError answers an expression or definition error: 400 with a code the
@@ -363,45 +359,13 @@ func (h *CalcHandler) compileFor(ctx context.Context, org int, expression string
 
 func (r *CalcRequest) normalize() error {
 	r.Alias = strings.TrimSpace(r.Alias)
-	if r.Alias == "" || len(r.Alias) > 100 {
-		return fmt.Errorf("alias is required (at most 100 characters)")
-	}
 	if r.Trigger == "" {
 		r.Trigger = calc.OnChange
 	}
-	if err := calc.ValidateTrigger(r.Trigger, r.PeriodMs); err != nil {
-		return err
+	if r.Trigger == calc.OnChange {
+		r.PeriodMs = 0
 	}
-	if r.Decimals != nil && (*r.Decimals < 0 || *r.Decimals > 10) {
-		return fmt.Errorf("decimals is between 0 and 10")
-	}
-	if r.Deadband != nil && *r.Deadband < 0 {
-		return fmt.Errorf("deadband cannot be negative")
-	}
-	if r.Unit != nil && len(*r.Unit) > 32 || r.Description != nil && len(*r.Description) > 1000 {
-		return fmt.Errorf("unit (32) or description (1000) too long")
-	}
-	return nil
-}
-
-// settle fills what the request leaves out: from the tag being changed, or
-// the defaults of a new one.
-func (r *CalcRequest) settle(old *CalcTag) {
-	if old == nil {
-		old = &CalcTag{Decimals: 2, Historize: true, Enabled: true}
-	}
-	fill(&r.Unit, old.Unit)
-	fill(&r.Decimals, old.Decimals)
-	fill(&r.Historize, old.Historize)
-	fill(&r.Deadband, old.Deadband)
-	fill(&r.Enabled, old.Enabled)
-	fill(&r.Description, old.Description)
-}
-
-func fill[T any](p **T, v T) {
-	if *p == nil {
-		*p = &v
-	}
+	return calc.ValidateTrigger(r.Trigger, r.PeriodMs)
 }
 
 func int64s(a []int) []int64 {
@@ -410,6 +374,17 @@ func int64s(a []int) []int64 {
 		out[i] = int64(x)
 	}
 	return out
+}
+
+// author is who asks for a change, and through what.
+type author struct {
+	id           interface{}
+	name, source string
+}
+
+func calcAuthor(c *gin.Context) author {
+	name, _ := middleware.GetUsername(c)
+	return author{id: userOf(c), name: name, source: changeSource(c)}
 }
 
 func userOf(c *gin.Context) interface{} {
@@ -425,13 +400,13 @@ func (h *CalcHandler) CreateCalculated(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req CalcRequest
+	req := NewCalcRequest()
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 	ctx := c.Request.Context()
-	tagID, prog, err := h.create(ctx, org, &req, userOf(c))
+	tagID, prog, err := h.create(ctx, org, &req, calcAuthor(c))
 	if err != nil {
 		respondError(c, err)
 		return
@@ -446,7 +421,7 @@ func (h *CalcHandler) CreateCalculated(c *gin.Context) {
 // create checks a new calculated tag and stores it: its tag on the area's
 // gateway of calculated tags (made the first time), its definition, its
 // machine.
-func (h *CalcHandler) create(ctx context.Context, org int, req *CalcRequest, by interface{}) (int, *calc.Program, error) {
+func (h *CalcHandler) create(ctx context.Context, org int, req *CalcRequest, by author) (int, *calc.Program, error) {
 	if err := req.normalize(); err != nil {
 		return 0, nil, err
 	}
@@ -467,27 +442,24 @@ func (h *CalcHandler) create(ctx context.Context, org int, req *CalcRequest, by 
 		return 0, nil, failure(http.StatusInternalServerError, "failed to start")
 	}
 	defer func() { _ = tx.Rollback() }()
-	gw, err := calcGateway(ctx, tx, req.AreaID)
+	gw, err := calc.Gateway(ctx, tx, req.AreaID)
 	if err != nil {
 		return 0, nil, failure(http.StatusInternalServerError, "failed to prepare the area's calculated gateway")
 	}
-	if err = aliasFree(ctx, tx, gw, req.Alias, 0); err != nil {
-		return 0, nil, err
+	if err = tagstore.As(ctx, tx, by.name, by.source); err != nil {
+		return 0, nil, failure(http.StatusInternalServerError, "failed to start")
 	}
-	req.settle(nil)
-	var tagID int
-	if err = tx.QueryRowContext(ctx, `
-		INSERT INTO tags (gateway_id, code, alias, data_type, historize, historize_deadband, eu_unit, eu_decimals)
-		VALUES ($1, 'calc', $2, 'REAL', $3, $4, $5, $6) RETURNING id`,
-		gw, req.Alias, *req.Historize, *req.Deadband, *req.Unit, *req.Decimals).Scan(&tagID); err != nil {
-		return 0, nil, failure(http.StatusInternalServerError, "failed to create the tag")
+	tag := models.NewTag(gw, "calc", "", "LREAL")
+	req.onto(&tag)
+	if err = tagstore.Insert(ctx, tx, &tag); err != nil {
+		return 0, nil, calcTagError(err)
 	}
+	tagID := tag.ID
 	bindings, _ := json.Marshal(prog.Bindings)
 	if _, err = tx.ExecContext(ctx, `
-		INSERT INTO calculated_tags (tag_id, org_id, expression, inputs, bindings, trigger, period_ms, enabled, description, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-		tagID, org, prog.Source, pq.Array(int64s(prog.Inputs)), bindings, req.Trigger, req.PeriodMs, *req.Enabled,
-		*req.Description, by); err != nil {
+		INSERT INTO calculated_tags (tag_id, org_id, expression, inputs, bindings, trigger, period_ms, enabled, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		tagID, org, prog.Source, pq.Array(int64s(prog.Inputs)), bindings, req.Trigger, req.PeriodMs, req.Enabled, by.id); err != nil {
 		return 0, nil, failure(http.StatusInternalServerError, "failed to store the definition")
 	}
 	if err = bindMachine(ctx, tx, tagID, req.AssetID); err != nil {
@@ -502,7 +474,7 @@ func (h *CalcHandler) create(ctx context.Context, org int, req *CalcRequest, by 
 // CreateFor makes a calculated tag for a vertical pack (a district's net
 // inflow, a pump's kWh/m³): the same checks and storage as the API, then
 // the engine reloads.
-func (h *CalcHandler) CreateFor(ctx context.Context, org int, req *CalcRequest, by interface{}) (int, error) {
+func (h *CalcHandler) CreateFor(ctx context.Context, org int, req *CalcRequest, by author) (int, error) {
 	id, _, err := h.create(ctx, org, req, by)
 	if err == nil {
 		h.reload()
@@ -510,35 +482,13 @@ func (h *CalcHandler) CreateFor(ctx context.Context, org int, req *CalcRequest, 
 	return id, err
 }
 
-// calcGateway is the area's gateway of calculated tags, made the first time;
-// an advisory lock keeps two creations at once from making two.
-func calcGateway(ctx context.Context, tx *sql.Tx, areaID int) (int, error) {
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('calc-gateway'), $1)`, areaID); err != nil {
-		return 0, err
+// calcTagError answers what tagstore refuses of the tag itself.
+func calcTagError(err error) error {
+	var invalid tagstore.InvalidError
+	if errors.As(err, &invalid) {
+		return invalid
 	}
-	var gw int
-	err := tx.QueryRowContext(ctx, `SELECT id FROM gateways WHERE area_id = $1 AND driver_type = $2 ORDER BY id LIMIT 1`,
-		areaID, calc.DriverType).Scan(&gw)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = tx.QueryRowContext(ctx, `
-			INSERT INTO gateways (area_id, name, driver_type, connection_config, scan_rate_ms, enabled)
-			VALUES ($1, 'calculated', $2, '{}', 1000, true) RETURNING id`, areaID, calc.DriverType).Scan(&gw)
-	}
-	return gw, err
-}
-
-// aliasFree refuses an alias another tag of the gateway has (but self).
-func aliasFree(ctx context.Context, q calc.Querier, gw int, alias string, self int) error {
-	rows, err := q.QueryContext(ctx, `SELECT 1 FROM tags WHERE gateway_id = $1 AND lower(alias) = lower($2) AND id <> $3`,
-		gw, alias, self)
-	if err != nil {
-		return failure(http.StatusInternalServerError, "failed to check the alias")
-	}
-	defer func() { _ = rows.Close() }()
-	if rows.Next() {
-		return failure(http.StatusConflict, fmt.Sprintf("the area already has a calculated tag named %q", alias))
-	}
-	return nil
+	return failure(http.StatusInternalServerError, "failed to save the tag")
 }
 
 // bindMachine puts the tag in its machine (its topic goes under it): asset
@@ -570,18 +520,18 @@ func (h *CalcHandler) UpdateCalculated(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req CalcRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
 	ctx := c.Request.Context()
 	cur, err := h.queryCalcs(ctx, org, " AND c.tag_id = $2", id)
 	if err != nil || len(cur) == 0 {
 		respondOne(c, http.StatusOK, cur, err, "calculated tag")
 		return
 	}
-	prog, err := h.update(ctx, org, &cur[0], &req)
+	req := cur[0].request()
+	if err = c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	prog, err := h.update(ctx, org, &cur[0], &req, calcAuthor(c))
 	if err != nil {
 		respondError(c, err)
 		return
@@ -595,16 +545,7 @@ func (h *CalcHandler) UpdateCalculated(c *gin.Context) {
 
 // update checks the change of a calculated tag (its expression may not make
 // a cycle) and stores it.
-func (h *CalcHandler) update(ctx context.Context, org int, old *CalcTag, req *CalcRequest) (*calc.Program, error) {
-	if req.Alias == "" {
-		req.Alias = old.Alias
-	}
-	if req.Expression == "" {
-		req.Expression = old.Expression
-	}
-	if req.Trigger == "" {
-		req.Trigger, req.PeriodMs = old.Trigger, old.PeriodMs
-	}
+func (h *CalcHandler) update(ctx context.Context, org int, old *CalcTag, req *CalcRequest, by author) (*calc.Program, error) {
 	if err := req.normalize(); err != nil {
 		return nil, err
 	}
@@ -632,22 +573,24 @@ func (h *CalcHandler) update(ctx context.Context, org int, old *CalcTag, req *Ca
 	if err = calc.CheckDefinition(deps, old.TagID, prog.Inputs); err != nil {
 		return nil, err
 	}
-	if err = aliasFree(ctx, tx, old.GatewayID, req.Alias, old.TagID); err != nil {
-		return nil, err
+	if err = tagstore.As(ctx, tx, by.name, by.source); err != nil {
+		return nil, failure(http.StatusInternalServerError, "failed to start")
 	}
-	req.settle(old)
-	if _, err = tx.ExecContext(ctx, `
-		UPDATE tags SET alias = $2, historize = $3, historize_deadband = $4, eu_unit = $5, eu_decimals = $6 WHERE id = $1`,
-		old.TagID, req.Alias, *req.Historize, *req.Deadband, *req.Unit, *req.Decimals); err != nil {
-		return nil, failure(http.StatusInternalServerError, "failed to update the tag")
+	was, err := tagstore.GetForUpdate(ctx, tx, old.TagID)
+	if err != nil {
+		return nil, calcTagError(err)
+	}
+	tag := *was
+	req.onto(&tag)
+	if err = tagstore.Update(ctx, tx, was, &tag); err != nil {
+		return nil, calcTagError(err)
 	}
 	bindings, _ := json.Marshal(prog.Bindings)
 	if _, err = tx.ExecContext(ctx, `
 		UPDATE calculated_tags SET expression = $3, inputs = $4, bindings = $5, trigger = $6, period_ms = $7,
-			enabled = $8, description = $9, updated_at = now()
+			enabled = $8, updated_at = now()
 		WHERE tag_id = $1 AND org_id = $2`,
-		old.TagID, org, prog.Source, pq.Array(int64s(prog.Inputs)), bindings, req.Trigger, req.PeriodMs, *req.Enabled,
-		*req.Description); err != nil {
+		old.TagID, org, prog.Source, pq.Array(int64s(prog.Inputs)), bindings, req.Trigger, req.PeriodMs, req.Enabled); err != nil {
 		return nil, failure(http.StatusInternalServerError, "failed to update the definition")
 	}
 	if err = bindMachine(ctx, tx, old.TagID, req.AssetID); err != nil {
@@ -711,8 +654,17 @@ func (h *CalcHandler) DeleteCalculated(c *gin.Context) {
 			"code": "in_use", "readers": readers})
 		return
 	}
-	if _, err := h.db.ExecContext(ctx, `DELETE FROM tags WHERE id = $1 AND gateway_id = $2`, id, gw); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete"})
+	tx, err := signedTx(c, h.db)
+	if err == nil {
+		defer func() { _ = tx.Rollback() }()
+		if _, err = tx.ExecContext(ctx, `DELETE FROM tags WHERE id = $1 AND gateway_id = $2`, id, gw); err == nil {
+			err = tx.Commit()
+		}
+	}
+	if err != nil {
+		if !heldBack(c, err) {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete"})
+		}
 		return
 	}
 	// The area's calculated gateway goes with its last tag.

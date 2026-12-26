@@ -1,6 +1,9 @@
 package models
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // AlarmDefinition represents a configured alarm rule for a tag
 type AlarmDefinition struct {
@@ -34,6 +37,18 @@ type AlarmDefinition struct {
 	// rule (internal/calc) is active.
 	SuppressWhenNotRunning bool `json:"suppress_when_not_running,omitempty"`
 	SuppressRuleID         *int `json:"suppress_rule_id,omitempty"`
+}
+
+// UnmarshalJSON takes an alarm that does not say whether it is enabled as
+// enabled: who defines one wants it to ring.
+func (d *AlarmDefinition) UnmarshalJSON(b []byte) error {
+	type plain AlarmDefinition
+	p := plain{Enabled: true}
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	*d = AlarmDefinition(p)
+	return nil
 }
 
 // AlarmEvent represents an active or historical alarm instance

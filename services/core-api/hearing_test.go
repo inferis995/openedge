@@ -13,6 +13,14 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
+// listeningFor is a server that has heard the plant for d.
+func listeningFor(d time.Duration) *hearing {
+	h := &hearing{}
+	h.note(true)
+	h.since = h.since.Add(-d)
+	return h
+}
+
 func TestHearing(t *testing.T) {
 	h := &hearing{}
 	if h.forAtLeast(0) {

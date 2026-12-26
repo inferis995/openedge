@@ -15,6 +15,13 @@ export function formatLiveValue(value: unknown, decimals?: number, lang: string 
     return value.toLocaleString(lang, { maximumFractionDigits: 2 });
 }
 
+/** The name of a value from a tag's value labels: true/false read as 1/0. */
+export function valueLabel(labels: Record<string, string> | null | undefined, value: unknown): string | null {
+    if (!labels || value === null || value === undefined) return null;
+    const key = typeof value === 'boolean' ? (value ? '1' : '0') : String(value);
+    return labels[key] ?? null;
+}
+
 const oneDecimal = (n: number) => n.toLocaleString(i18n.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /** A size in bytes the way a person reads it: 2,0 KB. */

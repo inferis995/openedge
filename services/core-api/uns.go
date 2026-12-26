@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -17,6 +16,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
@@ -36,8 +36,8 @@ var unsPublisher *keptPublisher
 
 // handleUNSMessage routes one message of the namespace: values to the live
 // workers, write requests to the commands' one.
-func handleUNSMessage(topic string, payload []byte, retained bool, live, commands *realtimeShards,
-	redisClient *redis.Client, db *sql.DB, mqttClient *mqtt.Client) {
+func handleUNSMessage(topic string, payload []byte, retained bool, values, commands *realtimeShards,
+	db *sql.DB, mqttClient *mqtt.Client) {
 	a, ok := topics.ParseUNS(topic)
 	if !ok || len(payload) == 0 {
 		// Not of the namespace's shapes, or an empty retained message
@@ -47,37 +47,10 @@ func handleUNSMessage(topic string, payload []byte, retained bool, live, command
 	namespaceCheckNow.onMessage(&a, topic, payload, retained)
 	switch a.Kind {
 	case topics.KindValue:
-		live.offer(topic, func() {
-			// Once, for everything that uses the value.
-			if !valueOfItsTag(topic, payload) {
-				rejectedLive.Add(1)
-				return
-			}
-			handleDataUpdate(topic, payload, retained, redisClient)
-			machineEventsNow().onValue(topic, payload)
-			mesOnValue(topic, payload, retained)
-			soeObserve(payload, retained)
-		})
+		values.offer(topic, func() { takeValue(topic, payload, retained) })
 	case topics.KindSet:
 		commands.run("", func() { handleUNSSet(&a, topic, payload, retained, db, mqttClient) })
 	}
-}
-
-// valueOfItsTag answers whether a value names the tag that lives on its
-// topic. The payload is the publisher's word, the topic is what the broker
-// let it publish on: a value that does not agree is nobody's reading.
-func valueOfItsTag(topic string, payload []byte) bool {
-	var v struct {
-		TagID int `json:"tag_id"`
-	}
-	if json.Unmarshal(payload, &v) != nil || v.TagID <= 0 {
-		return false
-	}
-	if owners == nil {
-		return true
-	}
-	_, ok := owners.Check(v.TagID, topic)
-	return ok
 }
 
 // handleUNSSet carries out a write request: …/{measure}/_set.
@@ -132,51 +105,24 @@ func handleUNSSet(a *topics.Address, topic string, payload []byte, retained bool
 		value, issuedAt, "uns", t.OrgID, topic)
 }
 
-// parseSetPayload reads a write request: {"value": x, "ts": ms} (also "v",
-// "timestamp"), or the bare value (42, true, "text").
-func parseSetPayload(payload []byte) (interface{}, int64, error) {
-	payload = bytes.TrimSpace(payload)
-	if len(payload) > 0 && payload[0] == '{' {
-		var req struct {
-			Value     interface{} `json:"value"`
-			V         interface{} `json:"v"`
-			Timestamp int64       `json:"timestamp"`
-			Ts        int64       `json:"ts"`
-		}
-		if err := json.Unmarshal(payload, &req); err != nil {
-			return nil, 0, fmt.Errorf("unreadable request: %w", err)
-		}
-		v := req.Value
-		if v == nil {
-			v = req.V
-		}
-		if v == nil {
-			return nil, 0, fmt.Errorf("the request carries no value")
-		}
-		ts := req.Ts
-		if ts <= 0 {
-			ts = req.Timestamp
-		}
-		return v, ts, nil
-	}
-	var v interface{}
-	if err := json.Unmarshal(payload, &v); err != nil || v == nil {
-		return nil, 0, fmt.Errorf("the request is neither a value nor {\"value\": …}")
-	}
-	return v, 0, nil
-}
-
-// startUNSSync starts the sync of the namespace's retained part.
-func startUNSSync(db *sql.DB, mqttClient *mqtt.Client, redisClient *redis.Client) {
+// prepareUNSSync makes what keeps the namespace's retained part in step: before
+// the values arrive, for they say which topics are left behind.
+func prepareUNSSync(db *sql.DB, mqttClient *mqtt.Client, redisClient *redis.Client) {
 	unsPublisher = newKeptPublisher(mqttClient)
 	unsSyncer = &uns.Syncer{
 		DB:   db,
 		MQTT: syncPublisher{Client: mqttClient, kept: unsPublisher},
 		LastValue: func(tagID int) string {
+			// One that came a moment ago is not in Redis yet.
+			if p, ok := live.Waiting(tagID); ok {
+				if raw, err := json.Marshal(p); err == nil {
+					return string(raw)
+				}
+			}
 			if redisClient == nil {
 				return ""
 			}
-			v, err := redisClient.Get(fmt.Sprintf("realtime:%d", tagID))
+			v, err := redisClient.Get(livevalue.Key(tagID))
 			if err != nil {
 				return ""
 			}
@@ -188,6 +134,11 @@ func startUNSSync(db *sql.DB, mqttClient *mqtt.Client, redisClient *redis.Client
 			}
 		},
 	}
+	owners.Vacated = unsSyncer.Stray
+}
+
+// startUNSSync starts the sync of the namespace's retained part.
+func startUNSSync(mqttClient *mqtt.Client) {
 	bg.Loop(context.Background(), "namespace sync", unsSyncer.Run)
 	mqttClient.BeforeSubscribing(namespaceCheckNow.start)
 	mqttClient.OnConnected(func() {

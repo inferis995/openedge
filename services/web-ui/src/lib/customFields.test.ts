@@ -49,6 +49,7 @@ describe('custom fields on the client', () => {
 
     it('reads numbers, keys, defaults and sections', () => {
         expect(parseNumber('1.234,5')).toBe(1234.5);
+        expect(parseNumber('1,234.5')).toBe(1234.5);
         expect(parseNumber('12.5')).toBe(12.5);
         expect(parseNumber('abc')).toBeNull();
         expect(keyFromLabel('Data di scadenza')).toBe('data_di_scadenza');

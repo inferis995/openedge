@@ -85,7 +85,7 @@ func (s *Service) CompleteMFAEnrollment(ctx context.Context, setupToken, code, i
 	if lockErr := s.checkLockout(ctx, user, lockedUntil, ipAddress, userAgent, "mfa_enroll"); lockErr != nil {
 		return nil, lockErr
 	}
-	ok, counter := validateTOTPWithCounter(secret.String, code)
+	ok, counter := validateTOTPWithCounter(openTOTP(user.ID, secret.String), code)
 	if !ok {
 		newCount := s.registerFailedLogin(ctx, user, failedLoginCount, ipAddress)
 		s.logAudit(&user.ID, user.Username, "mfa_enroll", ipAddress, userAgent, map[string]interface{}{

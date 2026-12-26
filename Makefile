@@ -1,5 +1,5 @@
 .PHONY: forecast-up forecast-down forecast-status forecast-logs forecast-import-model
-.PHONY: build up start down restart logs clean help setup-env install-service uninstall-service onprem-tls onprem-tls-down backup-now backup-to-usb backup-full restore restore-test restore-undo restore-list restore-drop-previous restore-full update-rollback export-root-ca update update-check kiosk-linux lint lint-go lint-frontend test test-go test-frontend test-coverage swagger hooks-install version upgrade-test vps-up vps-compose-file vps-up-edge vps-down vps-logs vps-status preflight preflight-monitoring preflight-vps preflight-vps-monitoring coolify-build coolify-up coolify-down monitoring-up monitoring-down monitoring-logs build-cli install-cli monitoring-test-alert monitoring-check vps-up-monitoring
+.PHONY: build up start down restart logs clean help setup-env install-service uninstall-service onprem-tls onprem-tls-down backup-now backup-to-usb backup-full restore restore-test restore-undo restore-list restore-drop-previous restore-full update-rollback offline-bundle export-root-ca update update-check kiosk-linux lint lint-go lint-frontend test test-go test-frontend test-coverage swagger hooks-install version upgrade-test vps-up vps-compose-file vps-up-edge vps-down vps-logs vps-status preflight preflight-monitoring preflight-vps preflight-vps-monitoring coolify-build coolify-up coolify-down monitoring-up monitoring-down monitoring-logs build-cli install-cli monitoring-test-alert monitoring-check vps-up-monitoring
 
 # ── Version (docs/development/RELEASES.md) ───────────────────────────────────────────────
 # SemVer from the nearest vX.Y.Z tag; an untagged commit reads 3.20.1-315-gabc1234.
@@ -20,49 +20,9 @@ COMPOSE_VPS_MON      = docker compose -f docker-compose.yml -f docker-compose.vp
 COMPOSE_COOLIFY = docker compose -f docker-compose.coolify.yml
 COMPOSE_MONITORING = $(COMPOSE) --profile monitoring
 
-## Create .env from example if missing; auto-generate JWT_SECRET if unset or placeholder
+## Create .env if missing and generate its secrets; what is set is never changed
 setup-env:
-	@if [ ! -f .env ]; then \
-		cp .env.example .env; chmod 600 .env; \
-		echo "[setup] Created .env from .env.example"; \
-	fi
-	@if ! grep -q "^JWT_SECRET=" .env || grep -q "^JWT_SECRET=CHANGE_ME" .env; then \
-		SECRET=$$(openssl rand -hex 32); \
-		grep -v "^JWT_SECRET=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
-		printf "JWT_SECRET=$$SECRET\n" >> .env; \
-		echo "[setup] Generated JWT_SECRET"; \
-	fi
-	@if grep -q "^POSTGRES_PASSWORD=CHANGE_ME" .env; then \
-		PG_PASS=$$(openssl rand -hex 16); \
-		grep -v "^POSTGRES_PASSWORD=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
-		printf "POSTGRES_PASSWORD=$$PG_PASS\n" >> .env; \
-		echo "[setup] Generated POSTGRES_PASSWORD"; \
-	fi
-	@if grep -q "^MQTT_ADMIN_PASSWORD=CHANGE_ME" .env; then \
-		MQTT_PASS=$$(openssl rand -hex 16); \
-		grep -v "^MQTT_ADMIN_PASSWORD=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
-		printf "MQTT_ADMIN_PASSWORD=$$MQTT_PASS\n" >> .env; \
-		echo "[setup] Generated MQTT_ADMIN_PASSWORD"; \
-	fi
-	@if ! grep -q "^GRAFANA_ADMIN_PASSWORD=" .env || grep -q "^GRAFANA_ADMIN_PASSWORD=CHANGE_ME" .env; then \
-		GF_PASS=$$(openssl rand -hex 12); \
-		grep -v "^GRAFANA_ADMIN_PASSWORD=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
-		printf "GRAFANA_ADMIN_PASSWORD=$$GF_PASS\n" >> .env; \
-		echo "[setup] Generated GRAFANA_ADMIN_PASSWORD"; \
-	fi
-	@if ! grep -q "^ENCRYPTION_KEY=" .env || grep -q "^ENCRYPTION_KEY=CHANGE_ME" .env; then \
-		ENC_KEY=$$(openssl rand -hex 16); \
-		grep -v "^ENCRYPTION_KEY=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
-		printf "ENCRYPTION_KEY=$$ENC_KEY\n" >> .env; \
-		echo "[setup] Generated ENCRYPTION_KEY (AES-256, exactly 32 bytes)"; \
-	fi
-	@if ! grep -q "^OPENEDGE_INITIAL_ADMIN_PASSWORD=" .env || grep -q "^OPENEDGE_INITIAL_ADMIN_PASSWORD=CHANGE_ME" .env; then \
-		ADMIN_PASS=$$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20); \
-		grep -v "^OPENEDGE_INITIAL_ADMIN_PASSWORD=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
-		printf "OPENEDGE_INITIAL_ADMIN_PASSWORD=$$ADMIN_PASS\n" >> .env; \
-		echo "[setup] Generated the initial admin password (shown by 'make start')"; \
-	fi
-	@echo "[setup] .env ready — all secrets auto-generated"
+	@./scripts/setup-env.sh
 
 ## Build all images — core services + all drivers (modbus/s7/opcua/mqtt/redis/lorawan)
 build: setup-env
@@ -193,6 +153,11 @@ update:
 ## Show what an update would change, without changing anything.
 update-check:
 	./scripts/update-onprem.sh --check $(if $(TO),--to "$(TO)")
+
+## One file with a release's images and files, for a server without internet:
+##   make offline-bundle RELEASE=4.0.0 [DRIVERS="modbus s7"] [WITH="forecast"] [OUTPUT=/media/usb]
+offline-bundle:
+	./scripts/offline-bundle.sh $(if $(DRIVERS),--drivers "$(DRIVERS)") $(if $(WITH),--with "$(WITH)") $(if $(OUTPUT),--output "$(OUTPUT)") "$(RELEASE)"
 
 ## Go back to the version of before the last update.
 update-rollback:
@@ -345,9 +310,9 @@ forecast-import-model:
 	@echo "Now set TIMESTRAL_MODEL=/models/$(notdir $(abspath $(DIR))) and HF_HUB_OFFLINE=1 in .env, then make forecast-up"
 
 # ── Observability (Prometheus + Grafana + Loki) ──────────────────────────────
-MONITORING_SERVICES = prometheus grafana alertmanager loki alloy postgres-exporter redis-exporter node-exporter mosquitto-exporter
+MONITORING_SERVICES = prometheus grafana alertmanager loki alloy postgres-exporter redis-exporter node-exporter
 
-## Start full stack + monitoring (Prometheus, Grafana, Alertmanager, Loki, Alloy + 4 exporters)
+## Start full stack + monitoring (Prometheus, Grafana, Alertmanager, Loki, Alloy + 3 exporters)
 monitoring-up: setup-env
 	$(COMPOSE) --profile drivers --profile monitoring build
 	$(COMPOSE_MONITORING) up -d
@@ -393,7 +358,7 @@ test: test-go test-frontend
 
 ## Run Go tests with race detector
 test-go:
-	JWT_SECRET=local-test-secret-key-minimum-32-chars go test -race ./internal/... ./services/...
+	JWT_SECRET=local-test-secret-key-minimum-32-chars go test -race ./internal/... ./services/... ./scripts/...
 
 ## Run end-to-end acceptance tests against a RUNNING stack.
 ## Start it first (make start), then: make test-e2e

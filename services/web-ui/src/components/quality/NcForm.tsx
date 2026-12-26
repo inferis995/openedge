@@ -16,6 +16,7 @@ import { MachineSelect } from '@/components/mes/common';
 import { CustomFieldsForm } from '@/components/custom-fields/CustomFieldsForm';
 import { useCustomForm } from '@/components/custom-fields/useCustomForm';
 import { showApiError } from '@/lib/api-error-handler';
+import { numberError, numberOrNull } from '@/lib/numbers';
 import { cn } from '@/lib/utils';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { PersonSelect } from './common';
@@ -30,9 +31,6 @@ export interface NcDefaults {
     source?: NcSource;
     title?: string;
 }
-
-/** A number written with a comma or a point. */
-const num = (s: string) => Number(s.trim().replace(',', '.')) || 0;
 
 /**
  * Opening an NC: what is wrong, where (machine, order, lot), how many, the
@@ -63,7 +61,7 @@ export function NcForm({ defaults = {}, onClose, compact }: { defaults?: NcDefau
         mutationFn: () => qualityApi.create({
             title, description, source, severity, asset_id: asset || null, lot_code: lot.trim() || undefined,
             order_id: defaults.order_id ?? null, operation_id: defaults.operation_id ?? null,
-            qty_affected: num(qty) || defectTotal, unit_cost: num(unitCost), supplier: supplier.trim() || undefined,
+            qty_affected: numberOrNull(qty) || defectTotal, unit_cost: numberOrNull(unitCost) ?? 0, supplier: supplier.trim() || undefined,
             customer: customer.trim() || undefined, owner_id: owner || null,
             defects: Object.entries(defects).filter(([, n]) => n > 0).map(([id, n]) => ({ defect_id: Number(id), qty: n })),
             custom: cf.payload(),
@@ -112,10 +110,10 @@ export function NcForm({ defaults = {}, onClose, compact }: { defaults?: NcDefau
                     <Field label={t('qnc.lot_code')} htmlFor="nc-lot" hint={t('qnc.lot_placeholder')} optional>
                         <Input id="nc-lot" className={big} value={lot} onChange={(e) => setLot(e.target.value)} />
                     </Field>
-                    <Field label={t('qnc.qty_affected')} htmlFor="nc-qty" hint={defectTotal > 0 && !qty ? t('qnc.qty_from_defects') : undefined}>
+                    <Field label={t('qnc.qty_affected')} htmlFor="nc-qty" error={numberError(t, qty)} hint={defectTotal > 0 && !qty ? t('qnc.qty_from_defects') : undefined}>
                         <Input id="nc-qty" className={big} inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder={defectTotal ? String(defectTotal) : '0'} />
                     </Field>
-                    <Field label={t('qnc.unit_cost')} htmlFor="nc-unit" optional>
+                    <Field label={t('qnc.unit_cost')} htmlFor="nc-unit" optional error={numberError(t, unitCost)}>
                         <Input id="nc-unit" className={big} inputMode="decimal" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} />
                     </Field>
                     <Field label={t('qnc.description')} htmlFor="nc-desc" optional className="sm:col-span-2">
@@ -148,7 +146,7 @@ export function NcForm({ defaults = {}, onClose, compact }: { defaults?: NcDefau
                 {cf.has && <div className="border-t pt-4"><CustomFieldsForm {...cf.formProps} idPrefix="nc-cf" /></div>}
                 <DialogFooter>
                     <Button variant="outline" className={big} onClick={() => onClose()}>{t('common.cancel')}</Button>
-                    <Button className={big} disabled={!title.trim() || save.isPending} onClick={() => { if (cf.validate()) save.mutate(); }}>{t('qnc.open_nc')}</Button>
+                    <Button className={big} disabled={!title.trim() || !!numberError(t, qty) || !!numberError(t, unitCost) || save.isPending} onClick={() => { if (cf.validate()) save.mutate(); }}>{t('qnc.open_nc')}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

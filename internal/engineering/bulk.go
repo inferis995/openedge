@@ -11,7 +11,9 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/tagsheet"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
 
 // Bulk operations on what exists: rename (find and replace on tag names or
@@ -213,8 +215,45 @@ func PlanRename(ctx context.Context, db *sql.DB, org int, r *Rename) (*RenamePla
 		p.Gateways = append(p.Gateways, g)
 	}
 	sort.Ints(p.Gateways)
-	return p, nil
+	err = p.checkNames(ctx, db)
+	return p, err
 }
+
+// checkNames refuses the names another tag of the gateway has, or would get.
+func (p *RenamePlan) checkNames(ctx context.Context, db *sql.DB) error {
+	if len(p.Gateways) == 0 {
+		return nil
+	}
+	tags, err := tagstore.List(ctx, db, `WHERE t.gateway_id = ANY($1)`, pq.Array(p.Gateways))
+	if err != nil {
+		return err
+	}
+	before := make([]*models.Tag, len(tags))
+	byID := map[int]*models.Tag{}
+	for i := range tags {
+		before[i] = &tags[i]
+		byID[tags[i].ID] = before[i]
+	}
+	after := make([]*models.Tag, len(p.Rows))
+	for i := range p.Rows {
+		if r := &p.Rows[i]; r.Kind == "tag" && r.Action == ActUpdate && byID[r.ID] != nil {
+			t := *byID[r.ID]
+			t.Alias = r.After
+			after[i] = &t
+		}
+	}
+	for i, other := range tagsheet.SameName(before, after) {
+		r := &p.Rows[i]
+		r.Problems = append(r.Problems, Problem{Field: "alias", Code: tagsheet.CodeDuplicateName, Value: other})
+		r.Action = ActInvalid
+		p.Update--
+		p.Invalid++
+	}
+	return nil
+}
+
+// maxAlias is the longest name a tag can have (models.Tag.Validate).
+const maxAlias = 100
 
 // renameTag is one tag's row of a rename; keep is false for a tag a machine
 // rename leaves alone.
@@ -228,8 +267,8 @@ func renameTag(t *SelTag, r *Rename, replace func(string) string) (RenameRow, bo
 	switch {
 	case strings.TrimSpace(row.After) == "":
 		row.Problems = append(row.Problems, Problem{Field: "alias", Code: "required"})
-	case len([]rune(row.After)) > tagsheet.MaxAlias:
-		row.Problems = append(row.Problems, Problem{Field: "alias", Code: "too_long", Value: fmt.Sprint(tagsheet.MaxAlias)})
+	case len([]rune(row.After)) > maxAlias:
+		row.Problems = append(row.Problems, Problem{Field: "alias", Code: "too_long", Value: fmt.Sprint(maxAlias)})
 	}
 	switch {
 	case row.After == row.Before && !row.markersCh:
@@ -339,6 +378,10 @@ func ApplyRename(ctx context.Context, db *sql.DB, org int, p *RenamePlan, user s
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err = tagstore.As(ctx, tx, user, "engineering"); err != nil {
+		return err
+	}
+	tags := tagstore.NewBatch(tx)
 	for i := range p.Rows {
 		row := &p.Rows[i]
 		if row.Action != ActUpdate {
@@ -349,7 +392,12 @@ func ApplyRename(ctx context.Context, db *sql.DB, org int, p *RenamePlan, user s
 			_, err = tx.ExecContext(ctx, `UPDATE assets SET name = $1, updated_at = NOW() WHERE id = $2 AND org_id = $3`, row.After, row.ID, org)
 		default:
 			if row.After != row.Before {
-				_, err = tx.ExecContext(ctx, `UPDATE tags SET alias = $1 WHERE id = $2`, row.After, row.ID)
+				var old *models.Tag
+				if old, err = tags.Get(ctx, row.ID); err == nil {
+					t := *old
+					t.Alias = row.After
+					err = tags.Update(ctx, old, &t)
+				}
 			}
 			if err == nil && row.markersCh {
 				_, err = tx.ExecContext(ctx, `INSERT INTO eng_points (tag_id, org_id, haystack) VALUES ($1, $2, $3)
@@ -359,6 +407,9 @@ func ApplyRename(ctx context.Context, db *sql.DB, org int, p *RenamePlan, user s
 		if err != nil {
 			return fmt.Errorf("%s %d: %w", row.Kind, row.ID, err)
 		}
+	}
+	if err = tags.Done(ctx); err != nil {
+		return err
 	}
 	if p.RunID, err = recordRun(ctx, tx, org, "rename", map[string]int{"update": p.Update, "selected": p.Selected}, user); err != nil {
 		return err

@@ -15,6 +15,9 @@ describe('what a refusal says', () => {
         expect(formatApiError(refused(409, { error: 'the unit of UP1 is running batch B7', code: 'unit_busy' })).message)
             .toBe("L'unità sta già eseguendo un altro batch.");
     });
+    it('puts in the sentence what the answer names', () => {
+        expect(formatApiError(refused(409, { error: 'x', code: 'accounts_limited_to_it', accounts: ['anna', "d'ora"] })).message).toContain(": anna, d'ora.");
+    });
     it("keeps the server's own sentence for a code it does not know, or none", () => {
         expect(formatApiError(refused(409, { error: 'the site still has areas' })).message).toBe('the site still has areas');
         expect(formatApiError(refused(409, { error: 'in use: it has sub-meters', code: 'in_use' })).message).toBe('in use: it has sub-meters');

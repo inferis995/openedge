@@ -135,6 +135,7 @@ const ScopeSelector = ({
         <>
             <ScopeList title={t('usersPage.scope_sites')} all={t('usersPage.scope_all_sites')} loading={loadingSites && t('usersPage.loading_sites')}
                 empty={t('usersPage.no_sites')} items={sites} selected={selectedSiteIds} onToggle={toggleSite} />
+            {selectedSiteIds.length > 0 && <p className="text-xs text-muted-foreground">{t('plantScope.user_hint')}</p>}
             {selectedSiteIds.length > 0 && (
                 <ScopeList title={t('usersPage.scope_areas')} all={t('usersPage.scope_all_areas')} loading={loadingAreas && t('usersPage.loading_areas')}
                     empty={t('usersPage.no_areas')} items={areas} selected={selectedAreaIds} onToggle={toggleArea} />
@@ -423,6 +424,22 @@ const UsersPage = () => {
         }
     };
 
+    const handleResetMfa = async (user: User) => {
+        if (!(await confirmAction({
+            title: t('settingsUx.users.reset_mfa_title', { name: user.username }),
+            description: t('settingsUx.users.reset_mfa_desc'),
+            confirmLabel: t('settingsUx.users.reset_mfa'),
+            destructive: true,
+        }))) return;
+        try {
+            await usersApi.resetMfa(user.id);
+            toast.success(t('settingsUx.users.mfa_was_reset', { name: user.username }));
+            void refresh();
+        } catch (err) {
+            showApiError(err);
+        }
+    };
+
     const scopeText = (user: User) => {
         const parts: string[] = [];
         if (user.site_ids?.length > 0) parts.push(t('usersPage.site_count', { count: user.site_ids.length }));
@@ -434,6 +451,7 @@ const UsersPage = () => {
         ...(isLocked(user) ? [{ id: 'unlock', label: t('settingsUx.users.unlock'), primary: true, onSelect: () => void handleUnlock(user) }] : []),
         { id: 'edit', label: t('common.edit'), onSelect: () => setEditor({ user }) },
         ...(user.role !== 'admin' ? [{ id: 'permissions', label: t('usersPage.manage_permissions'), onSelect: () => void openPermsDialog(user) }] : []),
+        ...(user.mfa_enabled && user.id !== currentUser?.id ? [{ id: 'reset-mfa', label: t('settingsUx.users.reset_mfa'), onSelect: () => void handleResetMfa(user) }] : []),
         { id: 'delete', label: t('common.delete'), destructive: true, separatorBefore: true, disabled: user.id === currentUser?.id, onSelect: () => void handleDelete(user) },
     ];
     const create = <Button onClick={() => setEditor({ user: null })}><Plus size={16} aria-hidden /> {t('usersPage.add')}</Button>;

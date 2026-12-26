@@ -50,7 +50,6 @@ func MigrateEngineering(ctx context.Context, db Execer) {
 			template    TEXT NOT NULL DEFAULT '',
 			source      TEXT NOT NULL DEFAULT '',
 			writable    BOOLEAN NOT NULL DEFAULT FALSE,
-			description TEXT NOT NULL DEFAULT '',
 			haystack    TEXT[] NOT NULL DEFAULT '{}',
 			updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 		)`,

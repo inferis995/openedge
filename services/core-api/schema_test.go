@@ -17,6 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/dbtest"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 )
 
@@ -146,7 +147,8 @@ func TestIncompleteSchema(t *testing.T) {
 	port, _ := strconv.Atoi(u.Port())
 	pass, _ := u.User.Password()
 	// An empty database: nothing this release needs is in it.
-	conn, err := db.Connect(db.Config{Host: u.Hostname(), Port: port, User: u.User.Username(), Password: pass, Database: name})
+	cfg := db.Config{Host: u.Hostname(), Port: port, User: u.User.Username(), Password: pass, Database: name}
+	conn, err := db.Connect(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,5 +174,18 @@ func TestIncompleteSchema(t *testing.T) {
 	}
 	if refuseIncomplete("mqtt") == nil || refuseIncomplete("rule") != nil {
 		t.Error("the commands from outside are the ones to refuse")
+	}
+
+	// With the schema complete they are accepted, here as for the tests after.
+	if err = dbtest.Open(t).QueryRowContext(t.Context(), `SELECT current_database()`).Scan(&cfg.Database); err != nil {
+		t.Fatal(err)
+	}
+	whole, err := db.Connect(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = whole.Close() }()
+	if code, body := get(router, "POST", "/api/tags"); code != 201 || refuseIncomplete("mqtt") != nil {
+		t.Errorf("a change is still refused: %d %s", code, body)
 	}
 }

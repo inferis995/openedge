@@ -20,9 +20,12 @@ func TestMapDataType(t *testing.T) {
 		{"DINT", i3x.DataTypeInt32},
 		{"REAL", i3x.DataTypeFloat},
 		{"STRING", i3x.DataTypeString},
-		{"", i3x.DataTypeString},      // unknown → String
-		{"WORD", i3x.DataTypeString},  // unknown → String
-		{"FLOAT", i3x.DataTypeString}, // "FLOAT" is not "REAL" — maps to String
+		{"UINT", i3x.DataTypeInt32},
+		{"UDINT", i3x.DataTypeInt64}, // 4000000000 is no Int32
+		{"LINT", i3x.DataTypeInt64},
+		{"ULINT", i3x.DataTypeInt64},
+		{"LREAL", i3x.DataTypeFloat},
+		{"", i3x.DataTypeString},
 	}
 	for _, c := range cases {
 		if got := i3x.MapDataType(c.internal); got != c.want {

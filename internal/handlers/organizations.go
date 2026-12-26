@@ -61,11 +61,6 @@ func (h *OrganizationsHandler) Create(c *gin.Context) {
 		return
 	}
 
-	if err := checkTopicNames(c.Request.Context(), h.db, 0, req.Name, nil); err != nil {
-		respondTopicNameError(c, err)
-		return
-	}
-
 	tx, err := h.db.BeginTx(c.Request.Context(), nil)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to begin transaction"})
@@ -78,6 +73,10 @@ func (h *OrganizationsHandler) Create(c *gin.Context) {
 		"INSERT INTO organizations (name) VALUES ($1) RETURNING id, name, created_at",
 		req.Name,
 	).Scan(&org.ID, &org.Name, &org.CreatedAt); err != nil {
+		if seqDuplicate(err) {
+			c.JSON(http.StatusConflict, gin.H{"error": "there is already an organization with this name"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create organization"})
 		return
 	}
@@ -106,19 +105,24 @@ func (h *OrganizationsHandler) Create(c *gin.Context) {
 		// The credentials are stored whether or not the broker takes them now:
 		// an organization created while the broker is down gets its logins from
 		// the MQTTRoleReconciler as soon as it is back.
-		scope := mqtt.TenantScope{OrgID: org.ID, OrgName: org.Name}
+		scope := mqtt.TenantScope{OrgID: org.ID}
 		if dynsecErr := h.dynsecClient.CreateOrgUser(scope, mqttUser, mqttPass); dynsecErr != nil {
 			log.Printf("[ORG] MQTT login of organization %d not on the broker yet: %v", org.ID, dynsecErr)
 		} else if viewerErr := h.dynsecClient.EnsureOrgViewer(scope, uiUser, uiPass); viewerErr != nil {
 			log.Printf("[ORG] MQTT login of organization %d's web UI not on the broker yet: %v", org.ID, viewerErr)
 		}
 
+		sealed, sealErr := sealAll(mqttPass, uiPass)
+		if sealErr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store the organization's MQTT credentials"})
+			return
+		}
 		// Store credentials so edge manager can pull them via the config API
 		if _, err := tx.ExecContext(c.Request.Context(),
 			`INSERT INTO org_mqtt_credentials (org_id, username, password, ui_username, ui_password)
 			 VALUES ($1, $2, $3, $4, $5)
 			 ON CONFLICT (org_id) DO UPDATE SET username = $2, password = $3, ui_username = $4, ui_password = $5`,
-			org.ID, mqttUser, mqttPass, uiUser, uiPass,
+			org.ID, mqttUser, sealed[0], uiUser, sealed[1],
 		); err != nil {
 			log.Printf("[ORG] failed to store the MQTT credentials of organization %d: %v", org.ID, err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store the organization's MQTT credentials"})
@@ -305,17 +309,6 @@ func (h *OrganizationsHandler) Update(c *gin.Context) {
 		timezone = tz
 	}
 
-	if orgIDInt, convErr := strconv.Atoi(id); convErr == nil {
-		sites, siteErr := orgSiteNames(c.Request.Context(), h.db, orgIDInt)
-		if siteErr == nil {
-			siteErr = checkTopicNames(c.Request.Context(), h.db, orgIDInt, req.Name, sites)
-		}
-		if siteErr != nil {
-			respondTopicNameError(c, siteErr)
-			return
-		}
-	}
-
 	var org models.Organization
 	err := h.db.QueryRow(
 		`UPDATE organizations SET name = $1,
@@ -330,17 +323,13 @@ func (h *OrganizationsHandler) Update(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Organization not found"})
 			return
 		}
+		if seqDuplicate(err) {
+			c.JSON(http.StatusConflict, gin.H{"error": "there is already an organization with this name"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update organization"})
 		return
 	}
-
-	// Update MQTT ACL topic prefix to match the new org name.
-	//
-	// Through refreshOrgMQTTRoles, so the org's sites are loaded and the
-	// Sparkplug group level stays pinned. Calling UpdateOrgRole directly — which
-	// is what this did — rebuilt the grant with no sites and quietly widened it
-	// back to the cross-tenant wildcard on every rename.
-	refreshOrgMQTTRoles(c.Request.Context(), h.db, h.dynsecClient, org.ID)
 
 	// Trigger reload for all gateways in this organization to update topic names
 	if h.mqttClient != nil {
@@ -382,6 +371,17 @@ func (h *OrganizationsHandler) getGatewayIDsForOrg(orgID int) ([]int, error) {
 		return nil, err
 	}
 	return ids, nil
+}
+
+// organizationFirst is deleted before the rest of an organization ($1).
+var organizationFirst = []string{
+	`DELETE FROM quality_nc_defects d USING quality_nc n WHERE n.id = d.nc_id AND n.org_id = $1`,
+	`DELETE FROM cmms_wo_parts p USING cmms_work_orders w WHERE w.id = p.wo_id AND w.org_id = $1`,
+	`DELETE FROM labor_entries WHERE org_id = $1`,
+	`DELETE FROM batches WHERE org_id = $1`,
+	`DELETE FROM retention_policies WHERE org_id = $1`,
+	`DELETE FROM tenant_statements WHERE org_id = $1`,
+	`DELETE FROM users WHERE org_id = $1`,
 }
 
 // Delete handles DELETE /api/organizations/{id}
@@ -468,8 +468,15 @@ func (h *OrganizationsHandler) Delete(c *gin.Context) {
 	}
 	defer tx.Rollback()
 
-	// 1. Alarms table was removed in migration 004, so skipping relevant deletion step if code wasn't updated.
-	// We proceed directly to deleting dependent entities in order.
+	// 1. What points at something else of the organization without letting go
+	// of it (no ON DELETE), and the accounts: they end with their organization.
+	for _, q := range organizationFirst {
+		if _, err = tx.ExecContext(c.Request.Context(), q, idInt); err != nil {
+			log.Printf("[ORG] deleting organization %d: %v (%s)", idInt, err, q)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete the organization's records"})
+			return
+		}
+	}
 
 	// What refers to a row of the organization without going away with it: the
 	// cascade of the last step stops on these, in the order it happens to take.
@@ -502,7 +509,9 @@ func (h *OrganizationsHandler) Delete(c *gin.Context) {
 			WHERE s.org_id = $1
 		)`, id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete related tags"})
+		if !heldBack(c, err) {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete related tags"})
+		}
 		return
 	}
 

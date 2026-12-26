@@ -157,4 +157,5 @@ I contributi sono benvenuti: vedere [CONTRIBUTING.md](CONTRIBUTING.md) e il
 
 ## Licenza
 
-[MIT](LICENSE)
+[MIT](LICENSE). Le licenze di ciò che OpenEdge contiene e non ha scritto escono
+con ogni rilascio, in `THIRD_PARTY_NOTICES.txt`.

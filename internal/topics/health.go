@@ -40,6 +40,27 @@ func Health(orgID, gatewayID int) string {
 	return fmt.Sprintf("sys/health/%d/%d", orgID, gatewayID)
 }
 
+// GatewayStatus is the retained topic a driver publishes its diagnostics on
+// (internal/fielddriver.Status): what it reads, how long it takes, which
+// points do not answer and why.
+func GatewayStatus(orgID, gatewayID int) string {
+	return fmt.Sprintf("sys/edge/%d/gateway/%d/status", orgID, gatewayID)
+}
+
+// GatewayStatusFilter receives the diagnostics of every gateway.
+const GatewayStatusFilter = "sys/edge/+/gateway/+/status"
+
+// ParseGatewayStatus reads a GatewayStatus topic.
+func ParseGatewayStatus(topic string) (orgID, gatewayID int, ok bool) {
+	p := strings.Split(topic, "/")
+	if len(p) != 6 || p[0] != "sys" || p[1] != "edge" || p[3] != "gateway" || p[5] != "status" {
+		return 0, 0, false
+	}
+	org, err1 := strconv.Atoi(p[2])
+	gw, err2 := strconv.Atoi(p[4])
+	return org, gw, err1 == nil && err2 == nil && org > 0 && gw > 0
+}
+
 // ParseHealth reads a gateway health topic in either shape.
 //
 // Both are accepted on purpose and for a while. Drivers are updated one

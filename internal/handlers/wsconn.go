@@ -1,9 +1,8 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
-	"io"
+	"encoding/json"
 	"log"
 	"sync"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/ralph/industrial-edge-middleware/internal/bg"
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
 	"github.com/ralph/industrial-edge-middleware/internal/telemetry"
 )
 
@@ -26,37 +26,49 @@ type wsTimings struct {
 	ping  time.Duration // a ping this often
 	pong  time.Duration // without an answer for this long the client is gone
 	write time.Duration // as long as a client may keep a write waiting
+	check time.Duration // the session and the limits of who opened it are looked at again this often
 }
 
-var wsDefaults = wsTimings{ping: 30 * time.Second, pong: 75 * time.Second /* two pings missed */, write: 10 * time.Second}
+var wsDefaults = wsTimings{ping: 30 * time.Second, pong: 75 * time.Second /* two pings missed */, write: 10 * time.Second,
+	check: 30 * time.Second}
 
-// wsMaxEvents is how many messages that are not values (alarm transitions)
-// may wait for one client. They cannot be summarized like values: a client
+// wsMaxEvents is how many events (alarm transitions) may wait for one client. They cannot be summarized like values: a client
 // this far behind is closed, reconnects, and reads the current state again.
 const wsMaxEvents = 1000
 
-// wsConn sends to one client. send never blocks: what the client has not
-// taken yet waits in the outbox.
+// wsMaxAsk is the longest message a client may send: a list of 100,000 tags.
+const wsMaxAsk = 1 << 20
+
+// wsConn sends to one client: what the client has not taken yet waits in the
+// outbox.
 type wsConn struct {
 	conn    *websocket.Conn
 	out     wsOutbox
 	timings wsTimings
+	limits  *feedLimits      // what its account may see
+	tags    map[int]struct{} // the tags it shows, nil for all; the feed's to use
 }
 
-// send queues a message; false when the client is too far behind to be
-// worth keeping.
-func (w *wsConn) send(msg []byte) bool { return w.out.put(msg) }
+// shows says whether the client gets the values of a tag.
+func (w *wsConn) shows(tag int) bool {
+	if w.tags != nil {
+		if _, ok := w.tags[tag]; !ok {
+			return false
+		}
+	}
+	return w.limits.see(tag)
+}
 
-// run writes to the client until ctx ends or the client is gone, and closes
-// the connection. cancel is called on the way out, so that whoever feeds the
-// connection stops too.
-func (w *wsConn) run(ctx context.Context, cancel context.CancelFunc) {
+// run writes to the client, and gives said what the client sends, until ctx
+// ends or the client is gone; it closes the connection.
+func (w *wsConn) run(ctx context.Context, said func(ctx context.Context, w *wsConn, msg []byte)) {
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer func() { _ = w.conn.Close() }() // also ends the reader
 
-	// The client is not expected to say anything, but reading is how a
-	// closed or vanished one is noticed: pongs, close frames, errors.
-	w.conn.SetReadLimit(4096)
+	// Reading is also how a closed or vanished client is noticed: pongs,
+	// close frames, errors.
+	w.conn.SetReadLimit(wsMaxAsk)
 	_ = w.conn.SetReadDeadline(time.Now().Add(w.timings.pong))
 	w.conn.SetPongHandler(func(string) error {
 		return w.conn.SetReadDeadline(time.Now().Add(w.timings.pong))
@@ -64,14 +76,12 @@ func (w *wsConn) run(ctx context.Context, cancel context.CancelFunc) {
 	bg.Go("websocket reader", func() {
 		defer cancel()
 		for {
-			_, r, err := w.conn.NextReader()
+			_, msg, err := w.conn.ReadMessage()
 			if err != nil {
 				return
 			}
-			if _, err := io.Copy(io.Discard, r); err != nil {
-				return
-			}
 			_ = w.conn.SetReadDeadline(time.Now().Add(w.timings.pong))
+			said(ctx, w, msg)
 		}
 	})
 
@@ -120,82 +130,92 @@ func (w *wsConn) write(kind int, msg []byte) error {
 
 // wsOutbox is what waits for one client: for each tag only its latest value
 // (a screen shows the last one, whatever it missed in between), and every
-// other message. So a slow client costs at most one message per tag.
+// event. So a slow client costs at most one value per tag.
 type wsOutbox struct {
 	mu     sync.Mutex
 	order  []wsItem
-	latest map[string][]byte // waiting values, by tag
+	latest map[int]json.RawMessage // waiting values, by tag
 	events int
 	signal chan struct{}
 }
 
 type wsItem struct {
-	tag string // of a value; empty for any other message
-	msg []byte // of any other message
+	tag   int    // of a value
+	event []byte // or an event
+}
+
+type wsValue struct {
+	tag int
+	raw json.RawMessage
 }
 
 func newWSOutbox() wsOutbox {
-	return wsOutbox{latest: map[string][]byte{}, signal: make(chan struct{}, 1)}
+	return wsOutbox{latest: map[int]json.RawMessage{}, signal: make(chan struct{}, 1)}
 }
 
 func (o *wsOutbox) wake() <-chan struct{} { return o.signal }
 
-func (o *wsOutbox) put(msg []byte) bool {
+// putValues queues the values of the tags wanted.
+func (o *wsOutbox) putValues(values []wsValue, wanted func(tag int) bool) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if tag := wsTagOf(msg); tag != "" {
-		if _, waiting := o.latest[tag]; waiting {
+	for _, v := range values {
+		if !wanted(v.tag) {
+			continue
+		}
+		if _, waiting := o.latest[v.tag]; waiting {
 			telemetry.WebSocketMessagesDropped.Inc()
 		} else {
-			o.order = append(o.order, wsItem{tag: tag})
+			o.order = append(o.order, wsItem{tag: v.tag})
 		}
-		o.latest[tag] = msg
-	} else {
-		if o.events >= wsMaxEvents {
-			return false
-		}
-		o.events++
-		o.order = append(o.order, wsItem{msg: msg})
+		o.latest[v.tag] = v.raw
 	}
+	if len(o.order) > 0 {
+		o.ring()
+	}
+}
+
+// putEvent queues a message that is not of values; false when too many wait.
+func (o *wsOutbox) putEvent(msg []byte) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.events >= wsMaxEvents {
+		return false
+	}
+	o.events++
+	o.order = append(o.order, wsItem{event: msg})
+	o.ring()
+	return true
+}
+
+func (o *wsOutbox) ring() {
 	select {
 	case o.signal <- struct{}{}:
 	default:
 	}
-	return true
 }
 
+// take is the next message to send: an event, or the values up to the next
+// one.
 func (o *wsOutbox) take() ([]byte, bool) {
+	const atMost = 1000 // values in a message
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if len(o.order) == 0 {
 		o.order = nil
 		return nil, false
 	}
-	it := o.order[0]
-	o.order[0] = wsItem{}
-	o.order = o.order[1:]
-	if it.tag == "" {
+	if e := o.order[0].event; e != nil {
+		o.order = o.order[1:]
 		o.events--
-		return it.msg, true
+		return e, true
 	}
-	msg := o.latest[it.tag]
-	delete(o.latest, it.tag)
-	return msg, true
-}
-
-var wsValuePrefix = []byte(`{"tag_id":`)
-
-// wsTagOf is the tag of a live value (models.TagPayload, whose first field
-// it is), "" for anything else. Not a full parse: this runs for every value
-// and every connected screen.
-func wsTagOf(msg []byte) string {
-	if !bytes.HasPrefix(msg, wsValuePrefix) || bytes.Contains(msg, []byte(`"kind":`)) {
-		return ""
+	var values []json.RawMessage
+	for len(o.order) > 0 && o.order[0].event == nil && len(values) < atMost {
+		tag := o.order[0].tag
+		values = append(values, o.latest[tag])
+		delete(o.latest, tag)
+		o.order = o.order[1:]
 	}
-	rest := msg[len(wsValuePrefix):]
-	end := bytes.IndexByte(rest, ',')
-	if end <= 0 || end > 20 {
-		return ""
-	}
-	return string(rest[:end])
+	return livevalue.Message(values), true
 }

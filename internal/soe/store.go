@@ -145,7 +145,9 @@ func Tags(ctx context.Context, db *sql.DB, org int, flagged bool) ([]Tag, error)
 }
 
 // SetFlag flags (or unflags) a tag of the organization as soe.
-func SetFlag(ctx context.Context, db *sql.DB, org, tagID int, on bool) error {
+func SetFlag(ctx context.Context, db interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}, org, tagID int, on bool) error {
 	res, err := db.ExecContext(ctx, `UPDATE tags SET soe = $3 WHERE id = $2 AND gateway_id IN (
 		SELECT g.id FROM gateways g JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id WHERE s.org_id = $1)`, org, tagID, on)
 	if err != nil {

@@ -14,10 +14,12 @@ import (
 type Config struct {
 	// LocalAddr is the UDP address to bind, ":47808" by default. Devices
 	// answer a broadcast Who-Is with a broadcast I-Am to port 47808, so a
-	// client that discovers by broadcast must own that port on the host.
+	// client that discovers by broadcast must own that port on the host. With
+	// an IP address the client is only on the interface that has it.
 	LocalAddr string
 	// BroadcastAddr is where a Who-Is is broadcast, "192.168.1.255:47808"
-	// for instance. Empty: the broadcast address of every IPv4 interface.
+	// for instance. Empty: the broadcast address of every IPv4 interface, or
+	// of the one LocalAddr names.
 	BroadcastAddr string
 	// BBMD makes the client a foreign device of that BBMD (ip[:port]): it
 	// registers, and broadcasts through it. For a client outside the
@@ -28,10 +30,22 @@ type Config struct {
 	// Retries how many times it is sent again.
 	Timeout time.Duration
 	Retries int
-	// MaxOutstanding caps the requests in flight at once.
-	MaxOutstanding int
-	Logf           func(format string, args ...interface{})
+	Logf    func(format string, args ...interface{})
 }
+
+const (
+	// inFlight is how many devices can be asked at once: more answers than
+	// that would not fit the socket's buffer. A device that has not answered
+	// for slotTime does not count any more: the silent ones do not hold back
+	// the others.
+	inFlight = 64
+	slotTime = time.Second
+	// bbmdRetry is how soon a BBMD that did not take the registration is asked
+	// again.
+	bbmdRetry = 15 * time.Second
+	// iamTime is how long after a Who-Is a device can still be answering it.
+	iamTime = 10 * time.Second
+)
 
 // Device is a device that answered a Who-Is.
 type Device struct {
@@ -41,9 +55,6 @@ type Device struct {
 	Segmentation uint32 // 0 both, 1 transmit, 2 receive, 3 none
 	VendorID     uint32
 }
-
-// CanSendSegmented reports whether the device can send a segmented answer.
-func (d Device) CanSendSegmented() bool { return d.Segmentation == 0 || d.Segmentation == 1 }
 
 // Error is a BACnet Error answer: the device understood and refused.
 type Error struct{ Class, Code uint32 }
@@ -57,8 +68,24 @@ const (
 	ErrorClassServices = 5
 	CodeUnknownObject  = 31
 	CodeUnknownProp    = 32
+	CodeInvalidIndex   = 42 // invalid-array-index
+	CodeNoSubscription = 43 // cov-subscription-failed: of that object
 	CodeNotArray       = 50 // property-is-not-an-array
 )
+
+// IsMissing reports whether the device says that it has no such object,
+// property or array element: asking again will not help.
+func IsMissing(err error) bool {
+	var e *Error
+	if !errors.As(err, &e) {
+		return false
+	}
+	switch e.Code {
+	case CodeUnknownObject, CodeUnknownProp, CodeInvalidIndex, CodeNotArray:
+		return true
+	}
+	return false
+}
 
 // RejectError is a Reject: the request was not understood (an unsupported
 // service, for one).
@@ -89,26 +116,28 @@ func IsUnsupported(err error) bool {
 		return true
 	}
 	var e *Error
-	return errors.As(err, &e) && e.Class == ErrorClassServices
+	return errors.As(err, &e) && e.Class == ErrorClassServices && e.Code != CodeNoSubscription
 }
 
 // ErrTimeout: no answer.
 var ErrTimeout = errors.New("BACnet: no answer from the device")
 
-// Client is a BACnet/IP client on one UDP socket.
+// Client is a BACnet/IP client on one UDP port.
 type Client struct {
 	cfg       Config
 	conn      *net.UDPConn
+	extra     []*net.UDPConn // where broadcasts arrive, when conn is on one address
 	broadcast []*net.UDPAddr
 	bbmd      *net.UDPAddr
 
-	mu      sync.Mutex
-	pending map[byte]*transaction
-	nextID  byte
-	slots   chan struct{}
+	mu    sync.Mutex
+	nodes map[string]*node // by address
+	slots chan struct{}
 
 	whoisMu  sync.Mutex
 	iamSinks map[chan Device]struct{}
+	onIAm    func(dev Device, asked bool)
+	lastAsk  time.Time // when somebody last asked who is there
 
 	covMu sync.RWMutex
 	onCOV func(COVNotification)
@@ -116,15 +145,28 @@ type Client struct {
 	eventHooks
 
 	bbmdResult chan int
+	bbmdFirst  chan struct{} // closed when the first registration has an outcome
+	bbmdErr    error         // of the last registration; under mu
 	closed     chan struct{}
+	closing    sync.Once
 	wg         sync.WaitGroup
 }
 
+// node is a device the client speaks with. It is asked one thing at a time:
+// small controllers, and the routers in front of them, drop what comes while
+// they are busy.
+type node struct {
+	turn     chan struct{}
+	lastID   byte
+	pending  *transaction
+	multiple int // what it makes of ReadPropertyMultiple
+}
+
 type transaction struct {
-	dst      Address
-	service  byte
+	id       byte
 	segments []byte
 	nextSeq  byte
+	arriving chan struct{} // a segment of the answer has arrived
 	done     chan result
 }
 
@@ -145,9 +187,6 @@ func NewClient(cfgIn *Config) (*Client, error) {
 	if cfg.Retries < 0 {
 		cfg.Retries = 0
 	}
-	if cfg.MaxOutstanding <= 0 || cfg.MaxOutstanding > 200 {
-		cfg.MaxOutstanding = 32
-	}
 	if cfg.BBMDTTL <= 0 {
 		cfg.BBMDTTL = 10 * time.Minute
 	}
@@ -165,12 +204,14 @@ func NewClient(cfgIn *Config) (*Client, error) {
 	c := &Client{
 		cfg:        cfg,
 		conn:       conn,
-		pending:    map[byte]*transaction{},
-		slots:      make(chan struct{}, cfg.MaxOutstanding),
+		nodes:      map[string]*node{},
+		slots:      make(chan struct{}, inFlight),
 		iamSinks:   map[chan Device]struct{}{},
 		bbmdResult: make(chan int, 1),
+		bbmdFirst:  make(chan struct{}),
 		closed:     make(chan struct{}),
 	}
+	c.broadcast = interfaceBroadcasts(laddr.IP)
 	if cfg.BroadcastAddr != "" {
 		b, err := ParseAddress(cfg.BroadcastAddr)
 		if err != nil {
@@ -178,8 +219,6 @@ func NewClient(cfgIn *Config) (*Client, error) {
 			return nil, err
 		}
 		c.broadcast = []*net.UDPAddr{b.IP}
-	} else {
-		c.broadcast = interfaceBroadcasts()
 	}
 	if cfg.BBMD != "" {
 		b, err := ParseAddress(cfg.BBMD)
@@ -189,11 +228,24 @@ func NewClient(cfgIn *Config) (*Client, error) {
 		}
 		c.bbmd = b.IP
 	}
-	c.wg.Add(1)
-	go c.receive()
+	// A socket on one address does not get what is sent to the broadcast one,
+	// and that is where devices announce themselves.
+	if laddr.IP != nil && !laddr.IP.IsUnspecified() {
+		port := c.LocalAddr().Port
+		for _, b := range c.broadcast {
+			extra, err := net.ListenUDP("udp4", &net.UDPAddr{IP: b.IP, Port: port})
+			if err != nil {
+				cfg.Logf("BACnet: the broadcasts to %s are not received: %v", b.IP, err)
+				continue
+			}
+			c.extra = append(c.extra, extra)
+		}
+	}
+	for _, conn := range append([]*net.UDPConn{conn}, c.extra...) {
+		c.wg.Go(func() { c.receive(conn) })
+	}
 	if c.bbmd != nil {
-		c.wg.Add(1)
-		go c.keepRegistered()
+		c.wg.Go(c.keepRegistered)
 	}
 	return c, nil
 }
@@ -203,20 +255,23 @@ func (c *Client) LocalAddr() *net.UDPAddr { return c.conn.LocalAddr().(*net.UDPA
 
 // Close stops the client; requests in flight fail.
 func (c *Client) Close() error {
-	select {
-	case <-c.closed:
-		return nil
-	default:
-	}
-	close(c.closed)
-	err := c.conn.Close()
+	var err error
+	c.closing.Do(func() {
+		close(c.closed)
+		err = c.conn.Close()
+		for _, e := range c.extra {
+			_ = e.Close()
+		}
+	})
 	c.wg.Wait()
 	return err
 }
 
 // interfaceBroadcasts is the directed broadcast of every up IPv4 interface
-// that has one, on the BACnet port.
-func interfaceBroadcasts() []*net.UDPAddr {
+// that has one, on the BACnet port: only of the interface with the address
+// local, when that is one.
+func interfaceBroadcasts(local net.IP) []*net.UDPAddr {
+	every := local == nil || local.IsUnspecified()
 	var out []*net.UDPAddr
 	ifs, _ := net.Interfaces()
 	for _, ifc := range ifs {
@@ -226,7 +281,7 @@ func interfaceBroadcasts() []*net.UDPAddr {
 		addrs, _ := ifc.Addrs()
 		for _, a := range addrs {
 			ipn, ok := a.(*net.IPNet)
-			if !ok || ipn.IP.To4() == nil {
+			if !ok || ipn.IP.To4() == nil || (!every && !ipn.IP.Equal(local)) {
 				continue
 			}
 			ip := ipn.IP.To4()
@@ -241,37 +296,88 @@ func interfaceBroadcasts() []*net.UDPAddr {
 			out = append(out, &net.UDPAddr{IP: bc, Port: DefaultPort})
 		}
 	}
-	if len(out) == 0 {
+	if len(out) == 0 && every {
 		out = append(out, &net.UDPAddr{IP: net.IPv4bcast, Port: DefaultPort})
 	}
 	return out
 }
 
-// keepRegistered registers with the BBMD and renews before the TTL runs out.
+// keepRegistered registers with the BBMD, renews before the TTL runs out, and
+// tries again soon when the BBMD does not take it.
 func (c *Client) keepRegistered() {
-	defer c.wg.Done()
-	ttl := uint16(c.cfg.BBMDTTL / time.Second)
+	first := sync.OnceFunc(func() { close(c.bbmdFirst) })
 	for {
-		pkt := []byte{bvlcType, bvlcRegisterForeignDevice, 0, 6, byte(ttl >> 8), byte(ttl)}
-		if _, err := c.conn.WriteToUDP(pkt, c.bbmd); err != nil {
-			c.cfg.Logf("[BACNET] foreign device registration with %s: %v", c.bbmd, err)
+		err := c.register()
+		c.mu.Lock()
+		news := err != nil && (c.bbmdErr == nil || c.bbmdErr.Error() != err.Error())
+		c.bbmdErr = err
+		c.mu.Unlock()
+		first()
+		wait := c.cfg.BBMDTTL / 2
+		if err != nil {
+			wait = min(wait, bbmdRetry)
+		}
+		if news {
+			c.cfg.Logf("%v; again in %s", err, wait)
 		}
 		select {
+		case <-time.After(wait):
 		case code := <-c.bbmdResult:
+			// It refused a broadcast: it has restarted, and forgotten us. Not
+			// at once, should it refuse this too.
 			if code != 0 {
-				c.cfg.Logf("[BACNET] the BBMD %s refused the foreign device registration (result 0x%02x)", c.bbmd, code)
+				c.cfg.Logf("BACnet: the BBMD %s has lost the registration (result 0x%02x)", c.bbmd, code)
 			}
-		case <-time.After(c.cfg.Timeout):
-			c.cfg.Logf("[BACNET] no answer from the BBMD %s to the foreign device registration", c.bbmd)
-		case <-c.closed:
-			return
-		}
-		select {
-		case <-time.After(c.cfg.BBMDTTL / 2):
+			select {
+			case <-time.After(time.Second):
+			case <-c.closed:
+				return
+			}
 		case <-c.closed:
 			return
 		}
 	}
+}
+
+// register asks the BBMD once to take the client as a foreign device.
+func (c *Client) register() error {
+	select {
+	case <-c.bbmdResult: // of something before
+	default:
+	}
+	ttl := uint16(c.cfg.BBMDTTL / time.Second)
+	if _, err := c.conn.WriteToUDP([]byte{bvlcType, bvlcRegisterForeignDevice, 0, 6, byte(ttl >> 8), byte(ttl)}, c.bbmd); err != nil {
+		return fmt.Errorf("BACnet: registering with the BBMD %s: %w", c.bbmd, err)
+	}
+	select {
+	case code := <-c.bbmdResult:
+		if code != 0 {
+			return fmt.Errorf("BACnet: the BBMD %s refuses this client as a foreign device (result 0x%02x): allow it in the BBMD's settings", c.bbmd, code)
+		}
+		return nil
+	case <-time.After(c.cfg.Timeout):
+		return fmt.Errorf("BACnet: the BBMD %s does not answer the registration", c.bbmd)
+	case <-c.closed:
+		return net.ErrClosed
+	}
+}
+
+// registered waits for the first registration with the BBMD and says how the
+// last one went; nil without a BBMD.
+func (c *Client) registered(ctx context.Context) error {
+	if c.bbmd == nil {
+		return nil
+	}
+	select {
+	case <-c.bbmdFirst:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.closed:
+		return net.ErrClosed
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.bbmdErr
 }
 
 func (c *Client) send(dst Address, expectReply bool, apdu []byte) error {
@@ -289,36 +395,40 @@ func (c *Client) sendTo(to *net.UDPAddr, function byte, n []byte) error {
 // broadcastAPDU sends an unconfirmed request to every device: through the
 // BBMD when registered with one, else on the local broadcast. Global
 // network, so routers pass it on to the networks behind them.
-func (c *Client) broadcastAPDU(apdu []byte) error {
+func (c *Client) broadcastAPDU(ctx context.Context, apdu []byte) error {
 	n := npdu(globalNetwork, nil, false, apdu)
 	if c.bbmd != nil {
+		if err := c.registered(ctx); err != nil {
+			return err
+		}
 		return c.sendTo(c.bbmd, bvlcDistributeBroadcast, n)
 	}
-	var first error
-	for _, b := range c.broadcast {
-		if err := c.sendTo(b, bvlcOriginalBroadcastNPDU, n); err != nil && first == nil {
+	first := errors.New("BACnet: no interface to broadcast on: write the addresses of the devices in discovery_targets")
+	sent := false
+	for i, b := range c.broadcast {
+		err := c.sendTo(b, bvlcOriginalBroadcastNPDU, n)
+		sent = sent || err == nil
+		if i == 0 {
 			first = err
 		}
+	}
+	if sent {
+		return nil
 	}
 	return first
 }
 
-func (c *Client) receive() {
-	defer c.wg.Done()
+func (c *Client) receive(conn *net.UDPConn) {
 	buf := make([]byte, 2048)
 	for {
-		n, from, err := c.conn.ReadFromUDP(buf)
+		n, from, err := conn.ReadFromUDP(buf)
 		if err != nil {
 			select {
 			case <-c.closed:
 				return
 			default:
 			}
-			var ne net.Error
-			if errors.As(err, &ne) && ne.Timeout() {
-				continue
-			}
-			c.cfg.Logf("[BACNET] receive: %v", err)
+			c.cfg.Logf("BACnet: receiving: %v", err)
 			time.Sleep(100 * time.Millisecond)
 			continue
 		}
@@ -349,8 +459,14 @@ func (c *Client) dispatch(p *packet) {
 					default:
 					}
 				}
+				hook, asked := c.onIAm, time.Since(c.lastAsk) < iamTime
 				c.whoisMu.Unlock()
+				if hook != nil {
+					hook(d, asked)
+				}
 			}
+		case serviceWhoIs:
+			c.asked()
 		case serviceUnconfirmedCOVNotification:
 			c.deliverCOV(a.data)
 		case serviceUnconfirmedEventNotification:
@@ -375,25 +491,19 @@ func (c *Client) dispatch(p *packet) {
 	}
 }
 
-// sameNode reports whether an answer came from the node a request went to.
-func sameNode(a, b Address) bool {
-	return a.IP != nil && b.IP != nil && a.IP.IP.Equal(b.IP.IP) && a.IP.Port == b.IP.Port && a.Net == b.Net
-}
-
 func (c *Client) answer(src Address, a apdu) {
 	c.mu.Lock()
-	t, ok := c.pending[a.invokeID]
-	if !ok || !sameNode(t.dst, src) {
+	n := c.nodes[src.String()]
+	if n == nil || n.pending == nil || n.pending.id != a.invokeID {
 		c.mu.Unlock()
 		return
 	}
-	var r *result
+	t := n.pending
+	var r result
 	switch a.kind {
-	case pduSimpleACK:
-		r = &result{}
 	case pduComplexACK:
+		r.data = a.data
 		if !a.segmented {
-			r = &result{data: a.data}
 			break
 		}
 		if a.seq != t.nextSeq {
@@ -405,98 +515,117 @@ func (c *Client) answer(src Address, a apdu) {
 		}
 		t.segments = append(t.segments, a.data...)
 		t.nextSeq++
+		r.data = t.segments
 		if len(t.segments) > 4<<20 {
-			r = &result{err: fmt.Errorf("BACnet: segmented answer over 4 MB")}
+			r = result{err: errors.New("BACnet: segmented answer over 4 MB")}
 			break
 		}
-		c.mu.Unlock()
-		_ = c.send(src, false, segmentACK(a.invokeID, a.seq, false))
 		if a.more {
+			c.mu.Unlock()
+			select {
+			case t.arriving <- struct{}{}:
+			default:
+			}
+			_ = c.send(src, false, segmentACK(a.invokeID, a.seq, false))
 			return
 		}
-		c.mu.Lock()
-		r = &result{data: t.segments}
 	case pduError:
-		r = &result{err: &Error{Class: a.errClass, Code: a.errCode}}
+		r.err = &Error{Class: a.errClass, Code: a.errCode}
 	case pduReject:
-		r = &result{err: &RejectError{Reason: a.reason}}
+		r.err = &RejectError{Reason: a.reason}
 	case pduAbort:
-		r = &result{err: &AbortError{Reason: a.reason}}
+		r.err = &AbortError{Reason: a.reason}
 	}
-	delete(c.pending, a.invokeID)
+	n.pending = nil
 	c.mu.Unlock()
-	t.done <- *r
+	if a.segmented {
+		_ = c.send(src, false, segmentACK(a.invokeID, a.seq, false))
+	}
+	t.done <- r
 }
 
 // request sends a confirmed request and waits for its answer, sending it
 // again on silence.
 func (c *Client) request(ctx context.Context, dst Address, service byte, params []byte) ([]byte, error) {
-	if dst.IP == nil {
-		return nil, fmt.Errorf("BACnet: no address")
-	}
-	select {
-	case c.slots <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-c.closed:
-		return nil, net.ErrClosed
-	}
-	defer func() { <-c.slots }()
+	return c.ask(ctx, dst, service, params, c.cfg.Retries)
+}
 
-	t := &transaction{dst: dst, service: service, done: make(chan result, 1)}
-	c.mu.Lock()
-	id, ok := c.allocID()
-	if !ok {
-		c.mu.Unlock()
-		return nil, fmt.Errorf("BACnet: too many requests in flight")
+func (c *Client) ask(ctx context.Context, dst Address, service byte, params []byte, retries int) ([]byte, error) {
+	if dst.IP == nil {
+		return nil, errors.New("BACnet: no address")
 	}
-	c.pending[id] = t
+	n := c.node(dst)
+	if err := c.enter(ctx, n.turn); err != nil {
+		return nil, err
+	}
+	defer func() { <-n.turn }()
+	if err := c.enter(ctx, c.slots); err != nil {
+		return nil, err
+	}
+	leave := sync.OnceFunc(func() { <-c.slots })
+	defer leave()
+	defer time.AfterFunc(slotTime, leave).Stop()
+
+	t := &transaction{arriving: make(chan struct{}, 1), done: make(chan result, 1)}
+	c.mu.Lock()
+	n.lastID++
+	t.id, n.pending = n.lastID, t
 	c.mu.Unlock()
 	defer func() {
 		c.mu.Lock()
-		if c.pending[id] == t {
-			delete(c.pending, id)
-		}
+		n.pending = nil
 		c.mu.Unlock()
 	}()
 
-	pdu := append(confirmedHeader(id, service), params...)
-	for attempt := 0; attempt <= c.cfg.Retries; attempt++ {
+	pdu := append(confirmedHeader(t.id, service), params...)
+	timer := time.NewTimer(c.cfg.Timeout)
+	defer timer.Stop()
+	for attempt := 0; attempt <= retries; attempt++ {
 		if err := c.send(dst, true, pdu); err != nil {
 			return nil, err
 		}
-		timer := time.NewTimer(c.cfg.Timeout)
-		select {
-		case r := <-t.done:
-			timer.Stop()
-			return r.data, r.err
-		case <-timer.C:
-			c.mu.Lock()
-			inSegments := len(t.segments) > 0
-			c.mu.Unlock()
-			if inSegments {
-				return nil, fmt.Errorf("%w (segmented answer interrupted)", ErrTimeout)
+		timer.Reset(c.cfg.Timeout)
+		for waiting := true; waiting; {
+			select {
+			case r := <-t.done:
+				return r.data, r.err
+			case <-t.arriving:
+				timer.Reset(c.cfg.Timeout)
+				attempt = retries // what has begun to arrive is not asked again
+			case <-timer.C:
+				waiting = false
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-c.closed:
+				return nil, net.ErrClosed
 			}
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, ctx.Err()
-		case <-c.closed:
-			timer.Stop()
-			return nil, net.ErrClosed
 		}
 	}
 	return nil, ErrTimeout
 }
 
-func (c *Client) allocID() (byte, bool) {
-	for i := 0; i < 256; i++ {
-		id := c.nextID
-		c.nextID++
-		if _, busy := c.pending[id]; !busy {
-			return id, true
-		}
+// enter waits for a place in a queue.
+func (c *Client) enter(ctx context.Context, queue chan<- struct{}) error {
+	select {
+	case queue <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.closed:
+		return net.ErrClosed
 	}
-	return 0, false
+}
+
+func (c *Client) node(a Address) *node {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	key := a.String()
+	n := c.nodes[key]
+	if n == nil {
+		n = &node{turn: make(chan struct{}, 1)}
+		c.nodes[key] = n
+	}
+	return n
 }
 
 // ---------------------------------------------------------------------------
@@ -533,10 +662,24 @@ func whoIsAPDU(low, high int64) []byte {
 	return e.b
 }
 
+// OnIAm sets the function that hears every device that announces itself. asked
+// is false when nobody has asked who is there: the device has just started.
+func (c *Client) OnIAm(f func(dev Device, asked bool)) {
+	c.whoisMu.Lock()
+	c.onIAm = f
+	c.whoisMu.Unlock()
+}
+
+func (c *Client) asked() {
+	c.whoisMu.Lock()
+	c.lastAsk = time.Now()
+	c.whoisMu.Unlock()
+}
+
 // WhoIs asks devices in the instance range [low, high] (low < 0: all) to
 // announce themselves and collects the answers for wait. The question is
-// broadcast, and also sent to each of targets directly: a device in another
-// subnet, or behind NAT, is reached that way.
+// broadcast, and also sent to each of targets directly, for it and for the
+// networks behind it: a device in another subnet is reached that way.
 func (c *Client) WhoIs(ctx context.Context, low, high int64, targets []Address, wait time.Duration) ([]Device, error) {
 	sink := make(chan Device, 1024)
 	c.whoisMu.Lock()
@@ -548,15 +691,19 @@ func (c *Client) WhoIs(ctx context.Context, low, high int64, targets []Address, 
 		c.whoisMu.Unlock()
 	}()
 
+	c.asked()
 	apdu := whoIsAPDU(low, high)
-	var sendErr error
-	if len(targets) == 0 || c.bbmd != nil {
-		sendErr = c.broadcastAPDU(apdu)
-	}
+	sendErr := c.broadcastAPDU(ctx, apdu)
 	for _, t := range targets {
-		if err := c.send(t, false, apdu); err != nil && sendErr == nil {
-			sendErr = err
+		if t.Net == 0 {
+			t.Net = globalNetwork
 		}
+		if err := c.send(t, false, apdu); err == nil {
+			sendErr = nil
+		}
+	}
+	if sendErr != nil {
+		return nil, sendErr
 	}
 
 	found := map[uint32]Device{}
@@ -568,6 +715,9 @@ func (c *Client) WhoIs(ctx context.Context, low, high int64, targets []Address, 
 			if low >= 0 && (int64(d.Instance) < low || int64(d.Instance) > high) {
 				continue
 			}
+			if other, twice := found[d.Instance]; twice && other.Addr.String() != d.Addr.String() {
+				c.cfg.Logf("BACnet: two devices say they are number %d, %s and %s: change the instance number of one", d.Instance, other.Addr, d.Addr)
+			}
 			found[d.Instance] = d
 			if low >= 0 && low == high {
 				return []Device{d}, nil
@@ -576,9 +726,6 @@ func (c *Client) WhoIs(ctx context.Context, low, high int64, targets []Address, 
 			out := make([]Device, 0, len(found))
 			for _, d := range found {
 				out = append(out, d)
-			}
-			if len(out) == 0 && sendErr != nil {
-				return nil, sendErr
 			}
 			return out, nil
 		case <-ctx.Done():
@@ -725,8 +872,11 @@ func decodeRPMResult(d *decoder, obj ObjectID) (PropertyResult, error) {
 	return r, fmt.Errorf("%w: RPM result", ErrMalformed)
 }
 
+// maxObjects bounds what a device can say its object list holds.
+const maxObjects = 100000
+
 // ObjectList reads a device's object list: in one piece when the answer
-// fits or the device can segment it, else element by element.
+// fits or the device can segment it, else by its elements.
 func (c *Client) ObjectList(ctx context.Context, dev Device) ([]ObjectID, error) {
 	devObj := ObjectID{Type: ObjectDevice, Instance: dev.Instance}
 	v, err := c.ReadProperty(ctx, dev.Addr, devObj, PropObjectList, nil)
@@ -745,19 +895,23 @@ func (c *Client) ObjectList(ctx context.Context, dev Device) ([]ObjectID, error)
 		return nil, err
 	}
 	n, ok := nv.(uint64)
-	if !ok {
-		return nil, fmt.Errorf("BACnet: device %d object-list length is %T", dev.Instance, nv)
+	if !ok || n > maxObjects {
+		return nil, fmt.Errorf("BACnet: device %d says its object-list is %v long", dev.Instance, nv)
+	}
+	refs := make([]PointRef, n)
+	for i := range refs {
+		idx := uint32(i + 1)
+		refs[i] = PointRef{Object: devObj, Property: PropObjectList, Index: &idx}
+	}
+	res, err := c.Read(ctx, dev, NewPlan(dev, refs))
+	if err != nil {
+		return nil, err
 	}
 	out := make([]ObjectID, 0, n)
-	for i := uint32(1); uint64(i) <= n; i++ {
-		idx := i
-		ov, err := c.ReadProperty(ctx, dev.Addr, devObj, PropObjectList, &idx)
-		if err != nil {
-			return nil, fmt.Errorf("object-list[%d]: %w", i, err)
-		}
-		oid, ok := ov.(ObjectID)
+	for i := range res {
+		oid, ok := res[i].Value.(ObjectID)
 		if !ok {
-			return nil, fmt.Errorf("BACnet: object-list[%d] is %T", i, ov)
+			return nil, fmt.Errorf("BACnet: object-list[%d] of device %d is %v (%v)", i+1, dev.Instance, res[i].Value, res[i].Err)
 		}
 		out = append(out, oid)
 	}
@@ -892,111 +1046,4 @@ func (c *Client) SubscribeCOV(ctx context.Context, dst Address, processID uint32
 	}
 	_, err := c.request(ctx, dst, serviceSubscribeCOV, e.b)
 	return err
-}
-
-// ---------------------------------------------------------------------------
-// Reading many points
-// ---------------------------------------------------------------------------
-
-// requestSize is the encoded size of one object's part of an RPM request.
-func requestSize(r ReadRequest) int {
-	n := 5 + 2 // object identifier, opening and closing tags
-	for _, p := range r.Properties {
-		n += 1 + len(unsignedBytes(p.Property))
-		if p.Index != nil {
-			n += 1 + len(unsignedBytes(*p.Index))
-		}
-	}
-	return n
-}
-
-// ReadMany reads every property asked of a device in as few requests as it
-// allows: ReadPropertyMultiple in batches that fit the device's maximum
-// APDU, halved when an answer does not fit, and ReadProperty one by one for
-// a device that has no ReadPropertyMultiple (rpm false, or found out here:
-// the returned rpm says which to use next time).
-func (c *Client) ReadMany(ctx context.Context, dev Device, reqs []ReadRequest, rpm bool) ([]PropertyResult, bool, error) {
-	if !rpm {
-		return c.readOneByOne(ctx, dev, reqs), false, nil
-	}
-	limit := int(dev.MaxAPDU)
-	if limit <= 0 || limit > 1476 {
-		limit = 1476
-	}
-	limit -= 8 // the confirmed request header
-	var out []PropertyResult
-	var batch []ReadRequest
-	size := 0
-	flush := func() error {
-		if len(batch) == 0 {
-			return nil
-		}
-		res, err := c.readBatch(ctx, dev, batch)
-		batch, size = nil, 0
-		if err != nil {
-			return err
-		}
-		out = append(out, res...)
-		return nil
-	}
-	for _, r := range reqs {
-		n := requestSize(r)
-		if size+n > limit {
-			if err := flush(); err != nil {
-				if IsUnsupported(err) {
-					return c.readOneByOne(ctx, dev, reqs), false, nil
-				}
-				return out, true, err
-			}
-		}
-		batch = append(batch, r)
-		size += n
-	}
-	if err := flush(); err != nil {
-		if IsUnsupported(err) {
-			return c.readOneByOne(ctx, dev, reqs), false, nil
-		}
-		return out, true, err
-	}
-	return out, true, nil
-}
-
-// readBatch reads one RPM batch, splitting it while the answer is too big.
-func (c *Client) readBatch(ctx context.Context, dev Device, batch []ReadRequest) ([]PropertyResult, error) {
-	res, err := c.ReadPropertyMultiple(ctx, dev.Addr, batch)
-	if err == nil || !IsTooBig(err) {
-		return res, err
-	}
-	if len(batch) == 1 {
-		if len(batch[0].Properties) == 1 {
-			return c.readOneByOne(ctx, dev, batch), nil
-		}
-		var out []PropertyResult
-		for _, p := range batch[0].Properties {
-			r, perr := c.readBatch(ctx, dev, []ReadRequest{{Object: batch[0].Object, Properties: []PropertyRef{p}}})
-			if perr != nil {
-				return out, perr
-			}
-			out = append(out, r...)
-		}
-		return out, nil
-	}
-	half := len(batch) / 2
-	a, err := c.readBatch(ctx, dev, batch[:half])
-	if err != nil {
-		return a, err
-	}
-	b, err := c.readBatch(ctx, dev, batch[half:])
-	return append(a, b...), err
-}
-
-func (c *Client) readOneByOne(ctx context.Context, dev Device, reqs []ReadRequest) []PropertyResult {
-	var out []PropertyResult
-	for _, r := range reqs {
-		for _, p := range r.Properties {
-			v, err := c.ReadProperty(ctx, dev.Addr, r.Object, p.Property, p.Index)
-			out = append(out, PropertyResult{Object: r.Object, Property: p.Property, Index: p.Index, Value: v, Err: err})
-		}
-	}
-	return out
 }

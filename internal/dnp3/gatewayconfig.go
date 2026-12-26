@@ -1,42 +1,38 @@
 // Package dnp3 is what driver-dnp3 and core-api share about DNP3 (IEEE
-// 1815-2012) over TCP: a gateway's settings, tag codes, the data link
-// layer (FT3 frames, CRC-16/DNP), the transport function, the application
-// layer (requests, responses, object headers and the objects of binary,
-// double-bit, counter, frozen counter and analog points, outputs and
-// their events, CROB and analog output blocks, time), and the master:
-// integrity poll, class 1/2/3 event polls, unsolicited responses with
-// their confirmation, time synchronization, select-before-operate and
-// direct operate.
+// 1815-2012) over TCP: a gateway's settings, the tags' addresses, the data link
+// layer (FT3 frames, CRC-16/DNP), the transport function, the application layer
+// (requests, responses and the objects they carry), and the client: the master,
+// with polls, unsolicited responses, time synchronization and commands.
 //
-// Written from the standard, in pure Go: the maintained DNP3 stacks are a
-// C++ library (opendnp3, archived) and a Rust one reached through C
-// bindings, and the product builds without CGO.
+// Written from the standard, in pure Go: the maintained DNP3 stacks are a C++
+// library (opendnp3, archived) and a Rust one reached through C bindings, and
+// the product builds without CGO.
 package dnp3
 
 import (
+	"errors"
 	"fmt"
-	"net"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/connconfig"
 )
 
 // GatewayConfig is a DNP3 gateway's connection_config:
 //
 //	host, port              the outstation (20000)
-//	master_address          the master's link address (1)
-//	outstation_address      the outstation's link address (10)
-//	integrity_interval_s    a class 0123 poll every … seconds, and always after a connection or a restart (3600; 0: only then)
-//	event_poll_s            a class 1, 2, 3 poll every … seconds (5; 0: unsolicited responses only)
-//	unsolicited             enable unsolicited responses (true)
-//	time_sync               "lan" (record current time, write g50v3), "nonlan" (delay measurement, write g50v1) or "none" ("lan"), when the outstation asks (NEED_TIME)
-//	response_timeout_s      wait for a response (5)
-//	select_before_operate   commands select, then operate (true); false: direct operate
-//	pulse_ms                a pulse's on time (1000)
-//	writes_enabled          commands allowed (false)
+//	master_address          the link address of the master (1)
+//	outstation_address      the link address of the outstation (10)
+//	integrity_interval_s    everything is read again every so many seconds (3600; 0: only at the connection and when the outstation restarts or loses events)
+//	event_poll_s            the events are asked for every so many seconds (5; 0: the outstation sends them by itself)
+//	unsolicited             the outstation may send its events by itself (true)
+//	time_sync               how its clock is set when it asks: "lan", "nonlan" (it measures the delay of the line) or "none" ("lan")
+//	response_timeout_s      how long the outstation has to answer (5)
+//	select_before_operate   commands select, then operate (true)
+//	pulse_ms                how long a pulse lasts (1000)
+//	writes_enabled          commands are allowed (false)
 type GatewayConfig struct {
-	Host              string
-	Port              int
+	Address           string // host:port
 	MasterAddress     uint16
 	OutstationAddress uint16
 	IntegrityInterval time.Duration
@@ -49,123 +45,48 @@ type GatewayConfig struct {
 	WritesEnabled     bool
 }
 
-func cfgStr(m map[string]interface{}, k string) string {
-	switch v := m[k].(type) {
-	case string:
-		return strings.TrimSpace(v)
-	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64)
-	}
-	return ""
-}
-
-func cfgNum(m map[string]interface{}, k string) (float64, bool) {
-	switch v := m[k].(type) {
-	case float64:
-		return v, true
-	case int:
-		return float64(v), true
-	case string:
-		f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-		return f, err == nil && strings.TrimSpace(v) != ""
-	}
-	return 0, false
-}
-
-func cfgFlag(m map[string]interface{}, k string, def bool) bool {
-	switch v := m[k].(type) {
-	case bool:
-		return v
-	case string:
-		if b, err := strconv.ParseBool(v); err == nil {
-			return b
-		}
-	case float64:
-		return v != 0
-	}
-	return def
-}
-
-func cfgInt(m map[string]interface{}, k string, lo, hi, def int) (int, error) {
-	v, ok := cfgNum(m, k)
-	if !ok {
-		return def, nil
-	}
-	if v != float64(int(v)) || int(v) < lo || int(v) > hi {
-		return def, fmt.Errorf("%s %v: %d-%d", k, v, lo, hi)
-	}
-	return int(v), nil
-}
+// maxAddress is the last link address of a device: the ones after it are
+// reserved, or call every outstation.
+const maxAddress = 65519
 
 // ParseGatewayConfig reads and checks a DNP3 gateway's settings.
 func ParseGatewayConfig(m map[string]interface{}) (GatewayConfig, error) {
-	c := GatewayConfig{Port: 20000, MasterAddress: 1, OutstationAddress: 10, IntegrityInterval: time.Hour,
-		EventPoll: 5 * time.Second, Unsolicited: true, TimeSync: "lan", ResponseTimeout: 5 * time.Second,
-		SBO: true, PulseMs: 1000}
-	c.Host = cfgStr(m, "host")
-	if c.Host == "" {
-		c.Host = cfgStr(m, "ip_address")
+	r := connconfig.Reader{Map: m}
+	seconds := func(key string, def, lo, hi int) time.Duration {
+		return time.Duration(r.Number(key, def, lo, hi)) * time.Second
 	}
-	if c.Host == "" || strings.ContainsAny(c.Host, " /") {
-		return c, fmt.Errorf("host is required: the outstation's address")
+	unlessOff := func(key string) bool { return m[key] == nil || r.Flag(key) }
+	c := GatewayConfig{
+		Address:           r.Address(20000),
+		MasterAddress:     uint16(r.Number("master_address", 1, 0, maxAddress)),
+		OutstationAddress: uint16(r.Number("outstation_address", 10, 0, maxAddress)),
+		IntegrityInterval: seconds("integrity_interval_s", 3600, 0, 604800),
+		EventPoll:         seconds("event_poll_s", 5, 0, 86400),
+		Unsolicited:       unlessOff("unsolicited"),
+		TimeSync:          strings.ToLower(strings.TrimSpace(r.Text("time_sync"))),
+		ResponseTimeout:   seconds("response_timeout_s", 5, 1, 120),
+		SBO:               unlessOff("select_before_operate"),
+		PulseMs:           uint32(r.Number("pulse_ms", 1000, 1, 3600000)),
+		WritesEnabled:     r.Flag("writes_enabled"),
 	}
-	var err error
-	if c.Port, err = cfgInt(m, "port", 1, 65535, 20000); err != nil {
-		return c, err
+	if c.TimeSync == "" {
+		c.TimeSync = "lan"
 	}
-	ma, err := cfgInt(m, "master_address", 0, 65519, 1)
-	if err != nil {
-		return c, err
+	switch {
+	case r.Err != nil:
+		return c, r.Err
+	case c.Address == "":
+		return c, errors.New("host is missing: the address of the outstation")
+	case strings.Contains(c.Address, " "):
+		return c, fmt.Errorf("host is the name or the address of the outstation, not %q", m["host"])
+	case c.MasterAddress == c.OutstationAddress:
+		return c, fmt.Errorf("master_address and outstation_address are both %d: each end of the link has its own", c.MasterAddress)
+	case c.IntegrityInterval > 0 && c.IntegrityInterval < 10*time.Second:
+		return c, fmt.Errorf("integrity_interval_s is 0 (only at the connection) or at least 10, not %.0f", c.IntegrityInterval.Seconds())
+	case c.EventPoll == 0 && !c.Unsolicited:
+		return c, errors.New("with event_poll_s at 0 and unsolicited off no change would ever arrive: set one of them")
+	case c.TimeSync != "lan" && c.TimeSync != "nonlan" && c.TimeSync != "none":
+		return c, fmt.Errorf("time_sync is lan, nonlan or none, not %q", c.TimeSync)
 	}
-	oa, err := cfgInt(m, "outstation_address", 0, 65519, 10)
-	if err != nil {
-		return c, err
-	}
-	if ma == oa {
-		return c, fmt.Errorf("master_address and outstation_address are both %d", ma)
-	}
-	c.MasterAddress, c.OutstationAddress = uint16(ma), uint16(oa)
-	iv, err := cfgInt(m, "integrity_interval_s", 0, 604800, 3600)
-	if err != nil {
-		return c, err
-	}
-	if iv > 0 && iv < 10 {
-		return c, fmt.Errorf("integrity_interval_s %d: 0 (only at connection) or 10 and more", iv)
-	}
-	c.IntegrityInterval = time.Duration(iv) * time.Second
-	ev, err := cfgInt(m, "event_poll_s", 0, 86400, 5)
-	if err != nil {
-		return c, err
-	}
-	c.EventPoll = time.Duration(ev) * time.Second
-	c.Unsolicited = cfgFlag(m, "unsolicited", true)
-	if ev == 0 && !c.Unsolicited {
-		return c, fmt.Errorf("with event_poll_s 0 and unsolicited off no event would ever be read")
-	}
-	if ts := strings.ToLower(cfgStr(m, "time_sync")); ts != "" {
-		switch ts {
-		case "lan", "nonlan", "none":
-			c.TimeSync = ts
-		default:
-			return c, fmt.Errorf("time_sync %q: lan, nonlan or none", ts)
-		}
-	}
-	rt, err := cfgInt(m, "response_timeout_s", 1, 120, 5)
-	if err != nil {
-		return c, err
-	}
-	c.ResponseTimeout = time.Duration(rt) * time.Second
-	pm, err := cfgInt(m, "pulse_ms", 1, 3600000, 1000)
-	if err != nil {
-		return c, err
-	}
-	c.PulseMs = uint32(pm)
-	c.SBO = cfgFlag(m, "select_before_operate", true)
-	c.WritesEnabled = cfgFlag(m, "writes_enabled", false)
 	return c, nil
-}
-
-// Address is host:port.
-func (c *GatewayConfig) Address() string {
-	return net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
 }

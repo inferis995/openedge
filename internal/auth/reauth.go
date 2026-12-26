@@ -69,7 +69,7 @@ func (s *Service) Reauthenticate(ctx context.Context, userID int, password, totp
 			// Not a failure: the dialog asks for the code.
 			return nil, ErrReauthMFARequired
 		}
-		ok, counter := validateTOTPWithCounter(totpSecret.String, totpCode)
+		ok, counter := validateTOTPWithCounter(openTOTP(user.ID, totpSecret.String), totpCode)
 		if !ok || (lastCounter.Valid && counter <= lastCounter.Int64) {
 			return fail("invalid_mfa_code", ErrReauthMFA)
 		}

@@ -1,6 +1,7 @@
 package equipment
 
 import (
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"regexp"
 	"sort"
 	"strings"
@@ -102,7 +103,7 @@ func Score(r *Role, c *Candidate) int {
 
 func kindFits(r *Role, c *Candidate) bool {
 	for _, k := range r.Kinds {
-		if k == c.Kind() || (k == MultiState && c.Kind() == Analog && strings.EqualFold(c.DataType, "DINT")) {
+		if k == c.Kind() || (k == MultiState && c.Kind() == Analog && models.ShownType(c.DataType, false).Integer()) {
 			return true
 		}
 	}

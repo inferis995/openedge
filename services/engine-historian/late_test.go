@@ -140,6 +140,16 @@ func TestASourceThatSendsOnlyChanges(t *testing.T) {
 	held := tag()
 	held.Linear = false
 	play(t, held).read(0, 40, 0).read(hour, 80, 0).is("0:40 3600:80")
+	// A tag read once a minute was not silent in between, whatever the rate of
+	// its gateway; and one with a deadband of its own goes by steps of that.
+	s := historian(t, nil)
+	s.sources = map[int]source{1: {scanMs: 1000, polled: true}}
+	slow := &TagInfo{Linear: true, GatewayID: 1, OwnScanMs: 60_000}
+	s.sourced(slow, "mqtt")
+	play(t, slow).read(0, 10, 0).read(60, 20, 0).read(120, 30, 0).is("0:10 60:20 120:30")
+	steps := &TagInfo{Linear: true, GatewayID: 1, PublishDeadband: 5}
+	s.sourced(steps, "mqtt")
+	play(t, steps).read(0, 10, 0).read(100, 16, 0).read(200, 40, 0).is("0:10 100:16 199:16 200:40")
 }
 
 // A driver reads every second and sends what is a change to it: at each of its

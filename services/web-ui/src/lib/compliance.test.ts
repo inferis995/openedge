@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseReading, withinLimits } from './haccp';
+import { withinLimits } from './haccp';
 import { RETRY_CODES, useSignatureStore, withSignature } from './signature';
 
 describe('HACCP helpers', () => {
@@ -9,13 +9,6 @@ describe('HACCP helpers', () => {
         expect(withinLimits({ limit_max: 4 }, 4.01)).toBe(false);
         expect(withinLimits({ limit_min: 75 }, 74.9)).toBe(false);
         expect(withinLimits({ limit_min: 0, limit_max: 4 }, 0)).toBe(true);
-    });
-    it('reads an operator’s number with a comma or a dot', () => {
-        expect(parseReading('3,5')).toBe(3.5);
-        expect(parseReading(' -18.2 ')).toBe(-18.2);
-        expect(parseReading('')).toBeNull();
-        expect(parseReading('3,5,1')).toBeNull();
-        expect(parseReading('abc')).toBeNull();
     });
 });
 

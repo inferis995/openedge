@@ -1,8 +1,8 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico pesato nel tempo (medie, statistiche, contatori, esportazioni CSV/Excel, viste del trend, note, impostazioni di salvataggio), anomalie, previsioni (Timestral), quando arriva a un valore e cosa è in arrivo, salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 348 tool, campi personalizzati (i campi dell'azienda su ordini, fasi, lotti, macchine, articoli, cespiti, ordini di lavoro, fermi e campioni: tipi, regole, ruoli, blocchi per stato, modelli per settore; in moduli, elenchi, CSV, report, namespace, ERP), pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), risorse prenotate (sale, banchine di carico, laboratori…: prenotazioni a mano, da CSV, REST o API, accensione prima e spegnimento dopo, servizi addebitati al cliente, risparmio e KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), assessment di sicurezza OT NIS2 / IEC 62443 (cataloghi versionati, intervista, SL-A per zona, carenze e piano di rientro, firma con istantanea a catena di hash, rapporti; l'agente non firma), incidenti NIS2 (scadenze 24 h / 72 h / un mese dalla presa di conoscenza, avvisi ai referenti, aiuto alla significatività, bozze delle notifiche in italiano e inglese, incidente da allarme, azioni, esercitazioni, indicatori; l'agente non registra invii né decide la significatività), esportazione SIEM (syslog RFC 5424, CEF, LEEF, JSON, Splunk HEC, Elastic; coda persistente, stato per destinazione), inventario asset OT con vulnerabilità (scoperta da gateway e driver, identità lette dai dispositivi su richiesta, CSV/XLSX e log Zeek/ICSNPP, valori corretti a mano mai sovrascritti, advisory CSAF abbinati con conferma, KEV, esposizione, azioni di rientro) e zone e condotti IEC 62443-3-2 (diagramma, flussi non conformi, SL-T con gli assessment), monitoraggio passivo OT (sensore opzionale su porta mirror che non invia pacchetti, Modbus/S7/EtherNet-IP/BACnet/DNP3/IEC 104/OPC UA, comportamento atteso appreso, rilevamenti di nuovi dispositivi, comunicazioni, comandi di scrittura/arresto/firmware inattesi, flussi tra zone e scansioni come allarmi ISA-18.2, «aggiungi al comportamento atteso»), analisi del rischio IEC 62443-3-2 (minacce OT, probabilità e impatto, contromisure verificate, rischio residuo, SL-T suggerito, mappa di calore, accettazione solo da una persona), non conformità e CAPA (NC da SPC, campioni e lotti in quarantena, una per causa, disposizione firmata che muove il lotto, 8D con 5 perché e Ishikawa, costo della non qualità), ore operatore (timbrature su ordini e fasi da pannello, telefono e badge, fine turno, correzioni motivate, efficienza standard/effettivo, ore sulle conferme ERP), pianificazione a capacità finita (Gantt, regole EDD/priorità/attrezzaggio, scenari, pubblicazione, ripianificazione dal vivo), batch ISA-88 (ricette master con procedura, formula e classi di apparecchiature, versioni approvate con firma, batch eseguiti fase per fase sulle unità con hold/restart/abort, deviazioni e lotti, record di batch elettronico a catena di hash e PDF), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), addebito dei consumi agli inquilini (regole per quota, superficie e consumi, contatori virtuali, F1/F2/F3, rendiconti bloccati e note; anteprima via MCP, l'agente non emette), occupazione degli spazi (stato, persone, prenotazioni, utilizzo e mappa di calore) e sistemi speciali (incendio, intrusione, accessi, TVCC, ascensori, emergenza, altri impianti: cruscotto ed eventi in sola lettura), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, interblocchi di supervisione e sequenze di avvio/arresto (l'agente avvia e interrompe una sequenza, non fa reset né bypass di un interblocco), giornale di turno (lettura, note e rettifiche scritte dall'agente e marcate come tali; consegna e presa visione solo degli operatori) e sequenza eventi SOE al millisecondo con l'ora del dispositivo e il first-out (sola lettura), Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico pesato nel tempo (medie, statistiche, contatori, esportazioni CSV/Excel, viste del trend, note, impostazioni di salvataggio), anomalie, previsioni (Timestral), quando arriva a un valore e cosa è in arrivo, salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 361 tool, campi personalizzati (i campi dell'azienda su ordini, fasi, lotti, macchine, articoli, cespiti, ordini di lavoro, fermi e campioni: tipi, regole, ruoli, blocchi per stato, modelli per settore; in moduli, elenchi, CSV, report, namespace, ERP), pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), risorse prenotate (sale, banchine di carico, laboratori…: prenotazioni a mano, da CSV, REST o API, accensione prima e spegnimento dopo, servizi addebitati al cliente, risparmio e KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), assessment di sicurezza OT NIS2 / IEC 62443 (cataloghi versionati, intervista, SL-A per zona, carenze e piano di rientro, firma con istantanea a catena di hash, rapporti; l'agente non firma), incidenti NIS2 (scadenze 24 h / 72 h / un mese dalla presa di conoscenza, avvisi ai referenti, aiuto alla significatività, bozze delle notifiche in italiano e inglese, incidente da allarme, azioni, esercitazioni, indicatori; l'agente non registra invii né decide la significatività), esportazione SIEM (syslog RFC 5424, CEF, LEEF, JSON, Splunk HEC, Elastic; coda persistente, stato per destinazione), inventario asset OT con vulnerabilità (scoperta da gateway e driver, identità lette dai dispositivi su richiesta, CSV/XLSX e log Zeek/ICSNPP, valori corretti a mano mai sovrascritti, advisory CSAF abbinati con conferma, KEV, esposizione, azioni di rientro) e zone e condotti IEC 62443-3-2 (diagramma, flussi non conformi, SL-T con gli assessment), monitoraggio passivo OT (sensore opzionale su porta mirror che non invia pacchetti, Modbus/S7/EtherNet-IP/BACnet/DNP3/IEC 104/OPC UA, comportamento atteso appreso, rilevamenti di nuovi dispositivi, comunicazioni, comandi di scrittura/arresto/firmware inattesi, flussi tra zone e scansioni come allarmi ISA-18.2, «aggiungi al comportamento atteso»), analisi del rischio IEC 62443-3-2 (minacce OT, probabilità e impatto, contromisure verificate, rischio residuo, SL-T suggerito, mappa di calore, accettazione solo da una persona), non conformità e CAPA (NC da SPC, campioni e lotti in quarantena, una per causa, disposizione firmata che muove il lotto, 8D con 5 perché e Ishikawa, costo della non qualità), ore operatore (timbrature su ordini e fasi da pannello, telefono e badge, fine turno, correzioni motivate, efficienza standard/effettivo, ore sulle conferme ERP), pianificazione a capacità finita (Gantt, regole EDD/priorità/attrezzaggio, scenari, pubblicazione, ripianificazione dal vivo), batch ISA-88 (ricette master con procedura, formula e classi di apparecchiature, versioni approvate con firma, batch eseguiti fase per fase sulle unità con hold/restart/abort, deviazioni e lotti, record di batch elettronico a catena di hash e PDF), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), addebito dei consumi agli inquilini (regole per quota, superficie e consumi, contatori virtuali, F1/F2/F3, rendiconti bloccati e note; anteprima via MCP, l'agente non emette), occupazione degli spazi (stato, persone, prenotazioni, utilizzo e mappa di calore) e sistemi speciali (incendio, intrusione, accessi, TVCC, ascensori, emergenza: cruscotto ed eventi in sola lettura), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, interblocchi di supervisione e sequenze di avvio/arresto (l'agente avvia e interrompe una sequenza, non fa reset né bypass di un interblocco), giornale di turno (lettura, note e rettifiche scritte dall'agente e marcate come tali; consegna e presa visione solo degli operatori) e sequenza eventi SOE al millisecondo con l'ora del dispositivo e il first-out (sola lettura), Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 8.0.0
-tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, snmp, ethernet-ip, wmbus, iec104, dnp3, utility, water, photovoltaic, sunspec, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
+tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, snmp, ethernet-ip, wmbus, iec104, dnp3, utility, water, photovoltaic, sunspec, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
 
 # OpenEdge — Skill di monitoraggio e controllo
@@ -123,30 +123,44 @@ Risposta: CPU%, RAM%, disco%, ping DB, ping Redis, versioni servizi.
 
 ## 3. Gateway
 
-### Lista gateway con stato
-
 ```
-GET /api/gateways
-X-Organization-ID: {OPENEDGE_ORG_ID}
+GET /api/gateways[?area_id=7]            # con stato e tag buoni
+GET /api/gateways/{id}                   # più la connessione (i segreti sono ********)
+GET /api/gateways/{id}/diagnostics       # che cosa dice il driver
+POST /api/gateways/{id}/test             # (admin) il server prova a raggiungere il dispositivo
 ```
 
-Risposta:
 ```json
-[
-  {
-    "id": 2,
-    "name": "PLC-Serbatoio1",
-    "area_id": 7,
-    "driver_type": "MODBUS_TCP",
-    "connection_config": {"ip_address": "192.168.1.10", "port": 502},
-    "scan_rate_ms": 1000,
-    "enabled": true,
-    "connection_status": "online"
-  }
-]
+{
+  "id": 2, "area_id": 7, "name": "PLC-Serbatoio1", "driver_type": "MODBUS_TCP",
+  "connection_config": {"host": "192.168.1.10", "port": 502, "slave_id": 1},
+  "scan_rate_ms": 1000, "enabled": true,
+  "connection_status": "error", "state": "error", "state_error": "dial tcp 192.168.1.10:502: connect: no route to host",
+  "tag_counts": {"total": 40, "good": 0, "uncertain": 0, "bad": 40, "waiting": 0, "disabled": 0, "forced": 0}
+}
 ```
 
-`connection_status`: `"online"` | `"offline"` | `"unknown"`
+`connection_status`:
+
+| Valore | Significato |
+|--------|-------------|
+| `online` | il driver gira e il dispositivo risponde |
+| `error` | il driver gira, il dispositivo non risponde o la configurazione è sbagliata: `state_error` dice che cosa |
+| `offline` | il driver non gira |
+| `unknown` | non si può dire (Redis non risponde) |
+
+`state` è la parola del driver mentre gira: `online`, `error`, `starting`, `simulated`
+(valori generati, nessun dispositivo). Un gateway `simulated` risulta `online`: prima di
+parlare dei suoi valori come di misure vere guarda `state`. Con `enabled: false` il
+gateway è spento apposta e risulta `offline`.
+
+**La diagnostica è il primo posto dove guardare** quando un valore non è buono. Il
+campo `driver` ha: stato, errore e da quando; quante cadute (`drops`); quale
+dispositivo di una coppia ridondata (`device`: `primary` o `backup`); i tag per qualità;
+i tempi di lettura per ogni ritmo e le letture saltate (`scans[].overruns`); le scritture
+riuscite e rifiutate; quanto aspetta il broker (`backlog_bytes`); i tag con problemi, fino
+a 200, ciascuno con `reason` e le parole del dispositivo in `message`. Con `current: false`
+il driver non gira e quello che si legge è l'ultima cosa che ha detto.
 
 ### Stato edge (online/offline dell'edge agent remoto)
 
@@ -164,60 +178,136 @@ Se mancano più di 90s → `"online": false`.
 
 ---
 
-## 4. Tag e valori real-time
+## 4. Tag e valori real-time (docs/modules/TAGS.md)
 
-### Lista tag
+### Cercare i tag
 
 ```
-GET /api/tags?gateway_id={gw_id}      # senza gateway_id: tutti i tag dell'organizzazione
-GET /api/tags/{tag_id}                # un tag
+GET /api/tags?q=portata&gateway_id=2&area_id=7&data_type=REAL&enabled=true&forced=true&limit=100&offset=0
+GET /api/tags/{id}
 ```
 
-Risposta (i campi che servono a leggere):
+`q` cerca in nome, indirizzo e descrizione. Le pagine sono al massimo di 1000 tag; quanti
+sono in tutto è nell'header `X-Total-Count`. Un tag porta tutta la sua configurazione:
+`alias`, `code` (l'indirizzo), `data_type` (il tipo sul dispositivo), `eu_unit`,
+`value_labels` (i testi degli stati), `write_access`, `forced_value`, `rev`.
+
+### Leggere i valori
+
+| Strada | Quando |
+|--------|--------|
+| `GET /api/tags/{id}/current` | un valore: `{"v":42.5,"ts":1766570400000,"q":0}`, con `qr` se non è buono |
+| `GET /api/tags/{id}/shadow` | un valore con la sua fonte |
+| `GET /api/tags/shadows?ids=1,2,3` oppure `?gateway_id=2` | molti valori insieme |
+
 ```json
 [
-  {
-    "id": 1,
-    "gateway_id": 1,
-    "code": "40001",
-    "alias": "temperatura",
-    "data_type": "REAL",
-    "eu_unit": "°C",
-    "eu_decimals": 1,
-    "value_labels": null,
-    "historize": true,
-    "historize_mode": "change",
-    "historize_deadband": 0,
-    "historize_min_interval_ms": 0,
-    "historize_max_interval_s": null,
-    "trend_line": "auto"
-  }
+  {"tag_id": 42, "value": 41.2, "quality": 0, "ts": 1766570400000, "source": "live"},
+  {"tag_id": 43, "value": 21.3, "quality": 2, "reason": "comm_failure", "ts": 1766570390000, "source": "live"}
 ]
 ```
 
-`code` è l'indirizzo sul dispositivo, `alias` il nome. `value_labels`
-(`{"0": "Ferma", "1": "In marcia"}`) dà un nome ai valori di uno stato: a una
-persona si dice il nome, non il numero.
+`ts` è in millisecondi. `source`: `live` è l'ultimo valore mandato dal driver, `historic`
+l'ultimo dello storico, quando quello corrente non c'è, `unknown` nessuno. I valori sono già in unità
+ingegneristiche: non riscalarli.
 
-### Valore corrente di un tag
+### La qualità: prima il motivo, poi il numero
+
+`quality` (`q` sui topic): `0` buono, `1` incerto, `2` cattivo. i3X usa la sua scala: `192`,
+`64`, `0`. **Un valore cattivo porta con sé l'ultimo valore buono**: il numero non è di
+adesso. Va detto così: «la pressione non è buona, il dispositivo non risponde; l'ultima
+buona era 21,3 bar». Mai presentarlo come attuale, mai usarlo in un conto. Il motivo c'è
+quando il valore non è buono, o quando è buono ma non è del dispositivo (`manual`).
+
+| Motivo (`reason`, `qr`) | Che cosa è successo | Da dove si comincia |
+|---|---|---|
+| `comm_failure` | il dispositivo non risponde | rete, alimentazione, `state_error` del gateway |
+| `device_error` | risponde, e rifiuta il punto o dice che il suo valore non è valido | il `message` nella diagnostica |
+| `sensor_failure` | la lettura non può venire da un sensore sano | filo, sonda, convertitore |
+| `out_of_range` | oltre il campo configurato, il valore è fermato all'estremo | lo scaling del tag, o il processo |
+| `config_error` | l'indirizzo o il tipo non vanno bene per il dispositivo | correggere il tag: da solo non passa |
+| `stale` | la sorgente tace da più del tempo ammesso | il dispositivo o la rete che pubblica |
+| `no_data` | dall'avvio non è arrivato nulla | indirizzo o topic, dispositivo spento |
+| `disabled` | il tag o il gateway è spento apposta | chi l'ha spento (revisioni) |
+| `manual` | valore messo a mano: in OpenEdge (qualità buona, `tags get` dice chi, perché e fino a quando) o sul controllore BACnet (incerta) | chi l'ha messo |
+| `simulated` | valore generato, non c'è un dispositivo | il gateway è in simulazione |
+| `input_not_good` | calcolato da ingressi non buoni | i tag da cui dipende |
+
+Molti tag `comm_failure` insieme sullo stesso gateway sono un guasto solo.
+
+```bash
+openedge tags values --gateway 2        # valori con unità, qualità e motivo
+openedge tags values --not-good         # solo quelli da guardare, di tutta l'organizzazione
+openedge gateways diagnostics 2
+```
+
+MCP: `get_tag_values` (`tag_ids`, oppure filtri e `not_good`), `get_tag`, `get_gateway`.
+
+### Scrivere un valore
 
 ```
-GET /api/tags/{tag_id}/current        → {"v": 52.406, "ts": 1798108075970, "q": 0}
-GET /api/tags/{tag_id}/shadow         → {"tag_id": 1, "value": 52.406, "quality": 0, "ts": 1798108075970, "source": "live"}
+POST /api/tags/{id}/write   {"value": 50}      # in unità ingegneristiche
 ```
 
-`ts` è in millisecondi dall'epoca. Un tag da cui non è mai arrivato nulla
-risponde a `/current` con `{"v": null, "ts": 0, "q": 0}`: è **nessun valore**,
-non zero. Preferire `/shadow` (§16), che dice anche se il valore è ancora vivo.
+Aspetta la conferma del dispositivo, fino a 20 secondi. **La risposta va letta**: una
+scrittura accettata dall'API non è una scrittura arrivata.
 
-**Qualità**, una scala sola in tutte le API: `0` buona, `1` incerta (il valore
-si usa, ma chi lo manda non lo garantisce o non è più vivo), `2` cattiva
-(nessun valore). Solo l'i3X usa i codici del suo standard: `192` buona, `64`
-incerta, `0` cattiva.
+| Risposta | Che cosa dire | CLI |
+|---|---|---|
+| `200` `confirmed: true`, `read_back` | scritto: il dispositivo ha il valore riletto. `message` sono le parole del driver («written at priority 10 and read back») | 0 |
+| `202` `not_confirmed` | mandato, senza conferma in tempo: può essere arrivato. Rileggere il tag, **non riscrivere** | 3 |
+| `400` `invalid_value` | fuori dai limiti di scrittura, dal campo o dal tipo | 4 |
+| `403` `write_admin_only`, `signature_required` o senza permesso | non a questa persona, o serve una firma dall'interfaccia web | 4 |
+| `409` `read_only`, `not_writable`, `write_failed`, interblocco | non si può, e `message` dice perché | 4 |
+| `503` | non è partito nulla | 4 |
 
-Guardare sempre l'età del valore: un tag salvato o letto al cambiamento può
-essere fermo da ore ed essere giusto (`analisi_8h` arriva ogni otto ore), un
-tag di un gateway scollegato no.
+L'ultima colonna è il codice di uscita di `openedge tags write`; 1 è ogni altro errore, 2 un comando scritto male.
+
+Chi può scrivere: serve il permesso `can_write_tags` (gli admin ce l'hanno), e il tag dice la
+sua con `write_access`: `operate` (chi ha il permesso), `admin` (solo amministratori), `none`
+(nessuno). Un ingresso analogico, un contatore o un tag calcolato non si scrivono mai. Ogni
+scrittura è nell'audit trail con il valore riletto.
+
+**Prima di scrivere** l'agente dice tag, valore attuale, valore nuovo e unità, e aspetta il sì.
+
+```bash
+openedge tags write 43 1
+openedge tags write 43 -- -5            # un valore negativo va dopo --
+```
+
+### Forzare un valore
+
+Per una sonda in manutenzione: il valore messo a mano gira ovunque al posto di quello
+letto, con qualità buona e motivo `manual`. Allarmi, regole e calcoli lo usano come una
+misura vera, quindi quando ne parli di' sempre che è forzato. Il dispositivo **non viene
+scritto**. Solo admin.
+
+```
+PUT    /api/tags/{id}/force   {"value": 21.5, "minutes": 120, "reason": "sonda in taratura"}
+DELETE /api/tags/{id}/force
+```
+
+`reason` è obbligatorio. Senza `minutes` resta finché qualcuno la toglie: proponi sempre una
+scadenza. `openedge tags force 42 21.5 --minutes 120 --reason "..."`, `tags unforce 42`,
+`tags list --forced` per vedere quelle in corso. MCP: `force_tag_value` (`lift: true` la toglie).
+
+### Chi usa un tag, chi lo ha cambiato
+
+```
+GET  /api/tags/{id}/usage                      # sinottici, allarmi, ricette, regole, calcoli, OEE...
+GET  /api/tags/{id}/revisions                  # chi, quando, da dove, che cosa
+POST /api/tags/{id}/revisions/{rev}/restore    # (admin) torna a com'era
+```
+
+Prima di spegnere, cambiare o cancellare un tag guarda `usage`. Cancellarne uno in uso
+risponde `409 tag_in_use` con l'elenco (`used_by`): mostralo, e usa `force` solo se la persona
+conferma dopo averlo visto. Chi salva una modifica può mandare la `rev` che aveva letto: se
+nel frattempo il tag è cambiato riceve `409 tag_changed`, rilegge e riprova.
+
+CLI: `openedge tags usage|revisions|restore`. MCP: `get_tag` con
+`include: ["usage","revisions","alarms"]`, `restore_tag_revision`.
+
+Cambiare la configurazione di gateway e tag: skill `openedge-ops`, Commissioning.
 
 ### WebSocket real-time
 
@@ -225,15 +315,17 @@ tag di un gateway scollegato no.
 wss://{OPENEDGE_HOST}/api/ws/realtime?organization_id={OPENEDGE_ORG_ID}
 ```
 
-Autenticazione: l'header `Authorization: Bearer {TOKEN}`, oppure, da un
-browser, il token come secondo sottoprotocollo
-(`new WebSocket(url, ["bearer", token])`). L'organizzazione è quella del
-token; il parametro serve solo a un amministratore globale.
+Il token va nell'header `Authorization`, o da un browser come secondo
+sottoprotocollo (`new WebSocket(url, ["bearer", token])`). L'organizzazione è
+quella del token; il parametro serve solo a un amministratore globale. Messaggi:
 
-Un messaggio per ogni valore che arriva da un tag dell'organizzazione:
 ```json
-{"tag_id": 6, "org_id": 1, "v": 1.0647, "ts": 1798108339337, "q": 0}
+{"kind": "values", "values": [{"tag_id": 42, "org_id": 1, "v": 43.1, "ts": 1766570400000, "q": 0}]}
+{"kind": "alarm", "...": "..."}
 ```
+
+Arrivano tutti i valori dell'organizzazione finché il client non dice quali mostra, con
+`{"tags": [1, 2, 3]}`: da lì riceve i loro valori correnti e poi solo i loro cambiamenti.
 
 ### Unified Namespace e Sparkplug B
 
@@ -721,14 +813,15 @@ Risposta:
 }
 ```
 
-### Write value (richiede i3x_write=true o role=admin)
+### Write value (permesso di scrittura e i3x_write, oppure role=admin)
 
 ```
 PUT /api/i3x/v1/properties/tag-43/value
 {"value": 1}
-
-→ {"message": "Write command sent"}
 ```
+
+Stessi controlli, stessa attesa e stessa risposta di `POST /api/tags/{id}/write`
+(sezione 4), con i codici in maiuscolo (`NOT_CONFIRMED`, `READ_ONLY`...).
 
 ### Allarmi i3X
 
@@ -838,6 +931,52 @@ con `availability`, `performance`, `quality` (stessa formula della pagina OEE),
 `produced`, `good`, `planned_hours` (tempo pianificato del periodo), `missing`
 (ingressi senza previsione affidabile, lasciati fuori dal calcolo: dirlo;
 `planned_time` = niente in programma, nessun OEE).
+
+**Settimane e mesi avanti**: due domande su un tag o un contatore di energia,
+senza scegliere un modello. `reach` = quando arriva a un valore (serbatoio
+vuoto, filtro intasato, 10.000 ore); `total` = quanto farà in un periodo, e se
+supera un limite.
+
+```
+GET    /api/forecast/upcoming                          # cosa è in arrivo, dal più vicino (niente da configurare)
+GET    /api/forecast/questions/suggestions?tag_id=42   # (o meter_id) cosa si può chiedere, con valori già pronti
+GET    /api/forecast/questions/preview?kind=reach&tag_id=42&target=10   # la risposta, senza salvare (basta la sola lettura)
+GET    /api/forecast/questions                         # domande salvate con l'ultima risposta
+POST   /api/forecast/questions                         # salva: {"kind":"reach","tag_id":42,"target":10,"notify":true,"notify_days":5}
+PUT    /api/forecast/questions/7                       # sostituisce (autore o admin)
+DELETE /api/forecast/questions/7
+```
+
+Totale: `{"kind":"total","meter_id":3,"metric":"cost","period":"month","target":2000}`;
+`period` = `week`, `month`, `quarter`, `year` o `custom` con `from`/`to`
+(passato o futuro, entro un anno da oggi). Di un periodo concluso `current` è il
+totale definitivo (`at` = `period_end`).
+
+`upcoming` unisce soglie d'allarme che si avvicinano, manutenzioni a ore o
+cicli, ricambi verso la scorta minima, fine degli ordini in corso
+(`facts.late_hours` = ritardo sul piano), energia e costo a fine mese, domande
+salvate con qualcosa in arrivo (tutte: `GET /api/forecast/questions`).
+`attention: true` = c'è da fare qualcosa.
+
+Come presentare `answer`:
+
+| state | cosa dire |
+|---|---|
+| `expected` | la data `p50`, con la fascia `p10`–`p90` (8 volte su 10) |
+| `unlikely` | «N probabilità su 10» (`probability`), non una data |
+| `not_expected` | perché: `reason` = `stable`, `away`, `beyond` |
+| `recurrent` | «ci arriva ogni `every_days` giorni»: nessuna data |
+| `reached` | c'è già; per un totale, limite già superato |
+| `estimated` | il totale `q50`, tra `q10` e `q90` |
+| `learning` | **non** è una previsione. `reason`: `short_history` = servono `needed_days` giorni di storia in tutto e ce ne sono `history_days`; `stale` = le letture si sono fermate (`at`): aspettare non serve, controllare dispositivo o gateway; `no_data` = storico vuoto, o nessuna lettura in un periodo concluso (non è zero); `changed` = il tag è cambiato, domanda da rifare |
+
+Dire sempre la fiducia (`trust`: `high`, `medium`, `low`) e, se c'è,
+`typical_error`: è l'errore misurato sul passato. Con `low` la data è solo
+indicativa. `reason: paused` (ordine in pausa, con qualsiasi stato): la data vale
+se riparte adesso. `skipped` = salti esclusi (rabbocchi, azzeramenti): «vale se non ce
+ne sono altri». `partial` = in parte del periodo mancano le letture: il totale
+vero è più alto. Non conosce festivi e chiusure, e non dà probabilità di guasto:
+non inventarle.
 
 **Settimane e mesi avanti**: due domande su un tag o un contatore di energia,
 senza scegliere un modello. `reach` = quando arriva a un valore (serbatoio
@@ -1685,7 +1824,7 @@ GET  /api/edge/update-check       # l'edge controlla se ci sono aggiornamenti ap
 
 ## 15. LoRaWAN
 
-### Lista dispositivi auto-scoperti
+### Dispositivi sentiti
 
 ```
 GET /api/gateways/{gw_id}/lorawan/devices
@@ -1695,28 +1834,23 @@ Risposta:
 ```json
 [
   {
-    "id": 1,
     "device_id": "eui-0123456789abcdef",
     "dev_eui": "0123456789ABCDEF",
     "last_seen": "2026-06-20T10:00:00Z",
     "last_rssi": -85.0,
     "last_snr": 7.2,
-    "last_f_port": 1,
     "uplink_count": 142,
-    "available_fields": {
-      "temperature": "23.4",
-      "humidity": "61.5",
-      "battery": "3.2"
-    },
+    "available_fields": {"temperature": "23.4", "humidity": "61.5", "@rssi": "-85"},
+    "field_types": {"temperature": "REAL", "humidity": "REAL", "@rssi": "INT"},
     "existing_tags": ["eui-0123456789abcdef/temperature"]
   }
 ]
 ```
 
-I dispositivi vengono auto-scoperti dal driver LoRaWAN al primo uplink ricevuto.
-`existing_tags` contiene i codici già importati come tag in OpenEdge.
+Un dispositivo entra nell'elenco al primo messaggio che manda. `existing_tags` sono i
+codici che hanno già un tag; i campi con `@` sono i dati della radio.
 
-### Import tag da dispositivi LoRaWAN (admin)
+### Creare i tag (admin)
 
 ```
 POST /api/gateways/{gw_id}/lorawan/devices/import
@@ -1733,27 +1867,22 @@ POST /api/gateways/{gw_id}/lorawan/devices/import
 }
 ```
 
-Risposta:
-```json
-{"created": 2, "skipped": 0, "message": "2 tag(s) created, 0 already existed"}
-```
+Risposta: `{"created": 2, "skipped": 0, "errors": null, "message": "2 tag(s) created, 0 already existed"}`.
+Un campo rifiutato non ferma gli altri: leggere `errors`. Il codice del tag è
+`{device_id}/{campo}`. Da CLI: `openedge gateways lorawan 2`, poi
+`openedge gateways lorawan import 2` per tutti i campi senza tag, o con
+`--device` e `--field` per scegliere.
 
-I tag vengono creati con codice `{device_id}/{field_name}`.
-Tipi supportati: `REAL`, `INT`, `BOOL`, `STRING`.
-
-### Downlink LoRaWAN (admin)
+### Downlink (admin)
 
 ```
 POST /api/gateways/{gw_id}/lorawan/downlink
-{
-  "device_id": "eui-0123456789abcdef",
-  "f_port": 2,
-  "payload_hex": "0102FF",
-  "confirmed": false
-}
+{"device_id": "eui-0123456789abcdef", "f_port": 2, "payload_hex": "0102FF", "confirmed": false}
 ```
 
-Il payload viene inoltrato via MQTT al driver LoRaWAN che lo trasmette al LNS (TTN v3 o ChirpStack v4).
+Il driver passa il messaggio al server di rete (TTN v3 o ChirpStack v4), che lo manda quando
+può: molti dispositivi ascoltano solo dopo aver parlato. Serve `dev_eui` solo per un
+dispositivo mai sentito. CLI: `openedge gateways lorawan downlink 2 eui-0123456789abcdef 0102FF --port 2`.
 
 ---
 
@@ -1775,7 +1904,8 @@ Notification Class; senza, gli allarmi arrivano comunque dalla lettura periodica
 **Comandi** (spenti finché `writes_enabled: true`): `write_tag_value` scrive il present-value a
 `write_priority` (8–16, default 10, sotto l'operatore manuale 8 di Desigo); il risultato legge
 l'array di priorità e dice se una priorità più alta tiene il punto. `release_bacnet_command`
-(`POST /api/tags/{id}/release`) libera lo slot. Solo uscite e valori (AO AV BO BV MSO MSV…): mai
+(`POST /api/tags/{id}/release`) libera lo slot; dove le scritture chiedono la firma elettronica la
+chiede anche il rilascio, e lo fa una persona. Solo uscite e valori (AO AV BO BV MSO MSV…): mai
 ingressi né antincendio (409).
 
 Codice tag: `dispositivo/tipo:istanza[/proprietà]`, es. `1001/AI:3`, `1001/BV:7`,
@@ -1896,47 +2026,7 @@ l'agente non li fa. CLI: `openedge interlocks list|show|events|reset|bypass|unby
 
 ---
 
-## 16. Tag Shadows (Digital Twin)
-
-Il shadow è l'ultimo valore noto di un tag — disponibile anche quando l'edge è offline.
-Fonte: `"live"` = l'ultimo valore arrivato; `"historic"` = non arriva più nulla, il valore
-viene dallo storico.
-
-### Shadow di un singolo tag
-
-```
-GET /api/tags/{tag_id}/shadow
-```
-
-Risposta:
-```json
-{"tag_id": 42, "value": 41.2, "quality": 0, "ts": 1798108367924, "source": "live"}
-```
-
-`ts` in millisecondi; `quality` 0 buona, 1 incerta, 2 cattiva (§4). Un valore
-`historic` non è mai buono: è l'ultimo che si conosce, e `ts` dice da quando.
-`value` è un numero, o il testo di un tag STRING.
-
-### Shadow batch (tutti i tag di un gateway)
-
-```
-GET /api/tags/shadows?gateway_id=2        # senza gateway_id: tutta l'organizzazione
-```
-
-Risposta:
-```json
-[
-  {"tag_id": 42, "value": 41.2, "quality": 0, "ts": 1798108367924, "source": "live"},
-  {"tag_id": 43, "value": 1, "quality": 1, "ts": 1797812506000, "source": "historic"}
-]
-```
-
-`source: "unknown"`, con `value: null` e `ts: 0`: il tag non ha mai avuto un valore
-(la `quality` 0 di quella riga non dice niente).
-
----
-
-## 17. Fleet Management (OTA)
+## 16. Fleet Management (OTA)
 
 ### Stato fleet (global admin)
 
@@ -1977,7 +2067,7 @@ Pubblica `sys/update/{org_id}` → il driver-manager fa `docker pull` + `docker 
 
 ---
 
-## 18. SSO / OpenID Connect (docs/modules/SSO.md)
+## 17. SSO / OpenID Connect (docs/modules/SSO.md)
 
 Un provider OpenID Connect per organizzazione (Keycloak, Microsoft Entra ID,
 Google Workspace, Okta, Authentik, Auth0): discovery, PKCE, state e nonce, ID
@@ -2015,7 +2105,7 @@ esistono più; le configurazioni Google/Azure sono state migrate (stesso redirec
 
 ---
 
-## 19. RBAC Granulare
+## 18. RBAC Granulare
 
 Permessi aggiuntivi rispetto ai ruoli base (admin/user):
 
@@ -2046,9 +2136,20 @@ PUT /api/users/{user_id}/permissions
 }
 ```
 
+### Account limitati ad alcuni siti o aree
+
+`site_ids` e `area_ids` di un utente limitano tutto ciò che fa, anche attraverso
+CLI, i3X e MCP: riceve solo i tag, i valori, gli allarmi e i sinottici della sua
+parte. Se le risposte sembrano incomplete può essere questo. Un oggetto di altre
+aree risponde 404; ciò che riguarda l'organizzazione intera (utenti, rapporti,
+regole, inventario) o tocca anche altre aree risponde 403 con `"code":
+"plant_scope"`: dire all'utente che il suo account non arriva lì, non che i dati
+mancano, e non cercare un'altra strada. I documenti dell'organizzazione (ordini,
+manutenzione, qualità, turni, registri) restano visibili a tutti.
+
 ---
 
-## 19b. Moduli (core e pacchetti verticali)
+## 18b. Moduli (core e pacchetti verticali)
 
 Il core è sempre attivo; i pacchetti verticali — Produzione (`oee`,
 `shifts`, `recipes`, `maintenance`, `kpis`), Edifici/BMS (`equipment`,
@@ -2067,7 +2168,7 @@ Tool MCP: `list_module_catalog`, `get_org_modules`, `set_org_modules`.
 CLI: `openedge modules catalog`, `openedge orgs modules <id> [--enable|--disable chiavi] [--apply]`.
 Dettagli in `docs/reference/MODULES.md`.
 
-## 20. OpenEdge CLI
+## 19. OpenEdge CLI
 
 Il CLI `openedge` è il modo più diretto per interagire con la piattaforma da terminale o da script.
 
@@ -2099,10 +2200,13 @@ openedge orgs get 1
 openedge orgs invite 1 --email user@example.com [--role admin]
 
 # Gateway
-openedge gateways list [--org 1]
+openedge gateways list [--area 7] [--driver S7]   # stato e tag buoni
 openedge gateways get 2
-openedge gateways test 2           # testa la connessione
-openedge gateways lorawan 2        # lista dispositivi LoRaWAN
+openedge gateways diagnostics 2                   # che cosa dice il driver, tag con problemi
+openedge gateways test 2                          # il server prova a raggiungere il dispositivo
+# creare, cambiare, copiare, accendere e spegnere gateway: skill openedge-ops
+openedge gateways browse 5 [ns=2;s=Linea1]        # nodi di un server OPC UA
+openedge gateways lorawan 2                       # dispositivi LoRaWAN sentiti
 openedge gateways bacnet scan 7 --wait            # scansiona la rete BACnet
 openedge gateways bacnet devices 7 [1001] [--filter AHU]
 openedge gateways bacnet import 7 --device 1001 [--point 1002/AI:3]
@@ -2110,10 +2214,16 @@ openedge gateways bacnet alarms 7 [--all]
 openedge tags release 42                          # rilascia un comando BACnet
 
 # Tag
-openedge tags list [--gateway 2]
-openedge tags get temperatura                     # per nome, numero o percorso ("Sede / Reparto / plc1 / temperatura")
-openedge tags write 43 1
-openedge tags shadows [--gateway 2]
+openedge tags list [--gateway 2] [--driver S7] [-q portata] [--forced] [--historized] [--with-alarms] [--in-alarm] [--limit 100 --offset 100]
+openedge tags get temperatura                     # valore adesso e configurazione; per nome, numero o percorso ("Sede / Reparto / plc1 / temperatura")
+openedge tags values 42 43                        # o --gateway 2, --not-good
+openedge tags write 43 1                          # codici di uscita: 0 confermato, 3 senza conferma, 4 non scritto, 1 altro errore
+openedge tags force 42 21.5 --minutes 120 --reason "sonda in taratura"
+openedge tags unforce 42
+openedge tags usage 42                            # chi lo usa
+openedge tags revisions 42                        # chi lo ha cambiato
+openedge tags alarms 42
+# creare, cambiare, cancellare, esportare e importare tag: skill openedge-ops
 
 # Storico (§5)
 openedge history query temperatura --start today --interval 1h --functions average,max,percent_good
@@ -2181,6 +2291,9 @@ openedge forecast machines from-gateways                        # una macchina p
 # Health / diagnostics
 openedge health
 openedge diagnostics
+openedge api-keys list           # chiavi delle macchine (calendari, centrali, scatole edge): cosa aprono, scadenza, ultimo uso
+openedge api-keys create "Calendario sale" --scope occupancy --expires 365d   # la chiave è mostrata solo ora
+openedge api-keys revoke <id>    # la ferma subito, per sempre
 openedge system problems         # cosa il server trova rotto in sé stesso (amministratore globale, anche i seguenti)
 openedge system backups          # programma, ultimi esiti, prossima copia; --files elenca i file
 openedge system backup-now       # fa partire una copia
@@ -2207,18 +2320,18 @@ la forma giusta.
 
 ---
 
-## 21. MCP Server per AI Agent Integration
+## 20. MCP Server per AI Agent Integration
 
 Il comando `openedge mcp` avvia un server MCP (Model Context Protocol) — su
 stdio per un agente locale (Claude Code, Cursor), o su HTTP con `--http` per un
-client remoto. Gli stessi 348 tool su entrambi i trasporti.
+client remoto. Gli stessi 361 tool su entrambi i trasporti.
 
 Per default (code mode) il server offre solo due tool,
 `search` ed `execute`, invece di uno per operazione: l'agente cerca le operazioni che gli
 servono e le chiama da uno script JavaScript (`openedge.call(nome, args)`),
 che filtra i dati sul server. Pesa circa 650 token invece di 55.000.
 `execute` è in sola lettura, salvo `--code-allow-writes`. Con `--mode tools`
-(o `OPENEDGE_MCP_MODE=tools`) ci sono i 348 tool, uno per operazione.
+(o `OPENEDGE_MCP_MODE=tools`) ci sono i 361 tool, uno per operazione.
 Dettagli in `docs/reference/MCP.md`.
 
 ### Configurazione in Claude Code
@@ -2242,7 +2355,7 @@ Dettagli in `docs/reference/MCP.md`.
 
 Dopo la configurazione, Claude Code vede i due tool del code mode (`search`, `execute`) e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
-Con `"args": ["mcp", "--mode", "tools"]` vede invece i 348 tool nativi. I nomi qui sotto valgono in
+Con `"args": ["mcp", "--mode", "tools"]` vede invece i 361 tool nativi. I nomi qui sotto valgono in
 entrambi i casi: in code mode si chiamano da `execute` con `openedge.call(nome, argomenti)`.
 
 Uno script per `execute`: i tag di un gateway che nell'ultima ora sono stati
@@ -2264,12 +2377,14 @@ l'interfaccia.
 | Tool MCP | Equivalente REST |
 |----------|-----------------|
 | `list_organizations` | GET /api/organizations |
-| `list_gateways` | GET /api/gateways |
-| `list_tags` | GET /api/tags |
-| `get_tag_value` | GET /api/tags/{id}/shadow |
-| `write_tag_value` | POST /api/tags/{id}/write |
-| `get_tag_shadows` | GET /api/tags/shadows |
-| `get_opcua_certificate` | GET /api/gateways/{id}/opcua-certificate |
+| `list_gateways` | GET /api/gateways (stato e tag buoni) |
+| `get_gateway` | GET /api/gateways/{id} + /diagnostics (connessione, problemi dei tag con il motivo) |
+| `test_gateway` | POST /api/gateways/{id}/test |
+| `list_tags` | GET /api/tags (`search`, `gateway_id`, `area_id`, `driver_type`, `forced`, `in_alarm`...; `total` e una pagina di `tags`) |
+| `get_tag` | GET /api/tags/{id} + valore (`include`: usage, revisions, alarms) |
+| `get_tag_values` | GET /api/tags/shadows (`tag_ids` o filtri, `not_good`; valore, unità, qualità, motivo) |
+| `write_tag_value` | POST /api/tags/{id}/write (risponde che cosa ha fatto il dispositivo) |
+| `force_tag_value` | PUT / DELETE /api/tags/{id}/force (`lift: true` la toglie) |
 | `list_active_alarms` | GET /api/alarms/active |
 | `acknowledge_alarm` | POST /api/alarms/{id}/ack |
 | `list_alarms_by_state` | GET /api/alarms/console |
@@ -2316,6 +2431,8 @@ l'interfaccia.
 | `check_health` | GET /health + /ready |
 | `get_server_state` (amministratore globale; `what`: problems, backups, backup_files, schema, notifications) | GET /api/system/problems, /backup/status, /backup/catalog, /schema, /notifications/status |
 | `run_backup` (amministratore globale; parte e risponde subito, si segue con `get_server_state what=backups`) | POST /api/system/backup/run?async=1 |
+| `list_api_keys` (chiavi delle macchine: permessi, scadenza, ultimo uso; mai la chiave) | GET /api/organizations/:id/api-keys |
+| `delete_api_key` (revoca immediata; prima guarda `last_used_at`. Creare una chiave resta a una persona) | DELETE /api/organizations/:id/api-keys/:key_id |
 
 **Storico e trend** (§5). I tag si indicano per numero, nome o percorso. Le
 risposte hanno la qualità in parole (`good`, `uncertain`, `bad`), gli orari ISO
@@ -2419,9 +2536,15 @@ Orari e tag si chiedono all'utente, non si inventano.
 |----------|-----------------|
 | `list_sites` / `create_site` | GET / POST /api/sites |
 | `list_areas` / `create_area` | GET / POST /api/areas |
-| `create_gateway` | POST /api/gateways |
+| `create_gateway` / `update_gateway` | POST /api/gateways, PUT /api/gateways/{id} (di `connection_config` si dà solo quello che cambia; `null` toglie una chiave; un altro `area_id` sposta il gateway) |
+| `copy_gateway` | POST /api/gateways/{id}/copy (una macchina uguale: connessione, tag e allarmi; si dice solo che cosa cambia) |
+| `delete_gateway` | DELETE /api/gateways/{id} (con tutti i suoi tag e lo storico: `force` se ne ha) |
+| `browse_opcua_nodes` / `get_opcua_certificate` | POST /api/gateways/{id}/browse, GET /api/gateways/{id}/opcua-certificate |
 | `create_tag` | POST /api/tags |
-| `delete_tag` | DELETE /api/tags/{id} |
+| `update_tags` | PUT /api/tags/{id} o /api/tags/bulk (`tag_ids`, `set`: tutti o nessuno; `rev` per uno solo) |
+| `restore_tag_revision` | POST /api/tags/{id}/revisions/{rev}/restore |
+| `delete_tags` | POST /api/tags/bulk-delete (lascia i tag in uso e dice da chi, `force` li cancella; quelli sotto blocco legale restano) |
+| `get_tag_sheet` / `import_tags` | GET /api/tags/export, POST /api/tags/import/file (molti tag insieme: anteprima, poi `apply`) |
 | `set_tag_alarms` | PUT /api/tags/{id}/alarms |
 | `import_html_widget` | POST /api/synoptics (pagina widget HTML; binding `{prop, tag_id, writable}`: `writable` rende la proprietà comandabile con `cwidget.write`, sempre con conferma dell'operatore; API della pagina in docs/modules/HTML_WIDGETS.md) |
 
@@ -2561,7 +2684,10 @@ quello che l'utente ha approvato.
 "Metti la UTA 1001 in comfort il sabato dalle 8 alle 12" (list_bacnet_schedules, poi set_bacnet_schedule)
 "Aggiungi l'8 dicembre al calendario festività del dispositivo 1001"
 "Crea i sinottici di tutte le UTA del gateway 7" (match_equipment per ogni dispositivo, poi create_equipment_synoptic)
-"Leggi il tag shadow del tag 42 — è live o historic?"
+"Quali tag non sono buoni adesso, e perché?"
+"Il gateway PLC-Serbatoio1 è in errore: che cosa dice il driver?"
+"Chi ha cambiato lo scaling del tag 42? Rimettilo com'era ieri"
+"Forza la temperatura del forno 2 a 180 per un'ora, la sonda è in taratura"
 "Qual è lo stato della fleet? Ci sono edge offline?"
 "Fai restart dell'edge dell'org 1"
 "Come aggiungo openedge mcp a Claude Code?"

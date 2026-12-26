@@ -12,6 +12,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lib/pq"
@@ -37,8 +38,9 @@ import (
 
 // Hooks is what the engine needs from core-api.
 type Hooks struct {
-	// Write writes value to a tag of org through the platform's write path;
-	// via is the source audited (via:org-{id}), detail says what wrote.
+	// Write writes value to a tag of org through the platform's write path
+	// and waits for the device: nil means that the device confirmed. via is
+	// the source audited (via:org-{id}), detail says what wrote.
 	Write func(ctx context.Context, org, tagID int, value float64, via, detail string) error
 	// Values reads the live values.
 	Values Values
@@ -60,10 +62,35 @@ type Engine struct {
 	// stopped.
 	StaleAfter time.Duration
 	Now        func() time.Time
+	// Go runs what waits for a device (the writes) beside the tick: an
+	// interlock is judged on time whatever the devices of the others do. Nil
+	// runs it in place.
+	Go func(name string, fn func())
 
 	progs programs
 	kick  chan struct{}
+
+	mu      sync.Mutex
+	writing map[int64]bool // the runs whose step is being written
 }
+
+// aside runs fn beside the tick, with a time of its own.
+func (e *Engine) aside(name string, limit time.Duration, fn func(ctx context.Context)) {
+	run := func() {
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
+		defer cancel()
+		fn(ctx)
+	}
+	if e.Go == nil {
+		run()
+		return
+	}
+	e.Go(name, run)
+}
+
+// writeLimit is the time given to a write and to recording it: more than
+// the write path gives the device to confirm.
+const writeLimit = 20 * time.Second
 
 // New makes an engine with a fresh identity.
 func New(db *sql.DB, hooks Hooks) *Engine {
@@ -205,8 +232,16 @@ func (e *Engine) stepInterlock(ctx context.Context, org, id int) error {
 }
 
 // interlockEffects does what an interlock's transition asks, after the
-// commit: the alarm, the safe value, the alarms to clear.
+// commit: the safe value first, then the alarm, then the alarms to clear.
 func (e *Engine) interlockEffects(ctx context.Context, in *Interlock, fx *Effects) {
+	if fx.WriteSafe && e.Hooks.Write != nil {
+		target := *in
+		e.aside("interlock write", writeLimit, func(ctx context.Context) {
+			err := e.Hooks.Write(ctx, target.OrgID, target.TargetTagID, target.SafeValue, "interlock",
+				fmt.Sprintf("interlock %d (%s)", target.ID, target.Name))
+			e.recordSafeWrite(ctx, &target, err)
+		})
+	}
 	if fx.Trip != "" && e.Hooks.Alarm != nil {
 		msg := fmt.Sprintf("Interblocco %q scattato: %s. Scritto il valore sicuro %v", in.Name, fx.Trip, in.SafeValue)
 		if aid, err := e.Hooks.Alarm(ctx, in.OrgID, in.TargetTagID, in.Severity, msg, in.SafeValue); err == nil {
@@ -215,13 +250,13 @@ func (e *Engine) interlockEffects(ctx context.Context, in *Interlock, fx *Effect
 			log.Printf("[SEQUENCES] interlock %d alarm: %v", in.ID, err)
 		}
 	}
-	if fx.WriteSafe && e.Hooks.Write != nil {
-		err := e.Hooks.Write(ctx, in.OrgID, in.TargetTagID, in.SafeValue, "interlock", fmt.Sprintf("interlock %d (%s)", in.ID, in.Name))
-		e.recordSafeWrite(ctx, in, err)
-	}
-	for _, a := range []int{fx.ClearAlarm, fx.BypassAlarm} {
+	e.clearAlarms(ctx, in.OrgID, fx.ClearAlarm, fx.WriteAlarm, fx.BypassAlarm)
+}
+
+func (e *Engine) clearAlarms(ctx context.Context, org int, ids ...int) {
+	for _, a := range ids {
 		if a > 0 && e.Hooks.ClearAlarm != nil {
-			e.Hooks.ClearAlarm(ctx, in.OrgID, a)
+			e.Hooks.ClearAlarm(ctx, org, a)
 		}
 	}
 }
@@ -249,14 +284,28 @@ func (e *Engine) recordSafeWrite(ctx context.Context, in *Interlock, werr error)
 	if err != nil {
 		return
 	}
-	v.State.RecordWrite(werr)
+	raise, clear := v.State.RecordWrite(werr)
 	detail := map[string]interface{}{"tag_id": in.TargetTagID, "value": in.SafeValue, "ok": werr == nil}
 	if werr != nil {
 		detail["error"] = werr.Error()
 	}
-	if saveState(ctx, tx, in.ID, &v.State) == nil {
-		addInterlockEvent(ctx, tx, in.OrgID, in.ID, "safe_write", detail, nil, "engine")
-		_ = tx.Commit()
+	if err = saveState(ctx, tx, in.ID, &v.State); err != nil {
+		log.Printf("[SEQUENCES] interlock %d: recording the safe value: %v", in.ID, err)
+		return
+	}
+	addInterlockEvent(ctx, tx, in.OrgID, in.ID, "safe_write", detail, nil, "engine")
+	if err = tx.Commit(); err != nil {
+		log.Printf("[SEQUENCES] interlock %d: recording the safe value: %v", in.ID, err)
+		return
+	}
+	e.clearAlarms(ctx, in.OrgID, clear)
+	if !raise || e.Hooks.Alarm == nil {
+		return
+	}
+	// The trip is not enough: the plant may still be as it was.
+	msg := fmt.Sprintf("Interblocco %q: valore sicuro %v NON scritto: %v", in.Name, in.SafeValue, werr)
+	if aid, aerr := e.Hooks.Alarm(ctx, in.OrgID, in.TargetTagID, "critical", msg, in.SafeValue); aerr == nil {
+		e.setInterlockField(ctx, in.ID, "write_alarm_id", aid)
 	}
 }
 

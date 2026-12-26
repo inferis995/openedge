@@ -1,188 +1,191 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
-	"strings"
 	"time"
 
 	"github.com/gosnmp/gosnmp"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/snmp"
 )
 
-// Discovery: on request (sys/snmp/discover/{gateway}) the driver walks the
-// agent's subtrees, the presets' (system, interfaces, ups, entity_sensor)
-// and any OIDs given, and records what it found in snmp_objects with the
-// value at the time; core-api names them and offers them for import.
-// snmp_discovery says how the walk went and who the agent is.
-//
-//	{"presets": ["system", "ups"], "roots": ["1.3.6.1.4.1.318.1.1.1"]}
+// The walk of the agent: on request (sys/snmp/discover/{gateway}) what is under
+// the presets and the OIDs asked for goes to snmp_objects, from where core-api
+// makes the tags of the gateway, and how it went to snmp_discovery.
 
-// maxObjects stops a walk of a large agent (a core switch's tables).
-const maxObjects = 5000
+const (
+	walkLimit = 10 * time.Minute
+	saveLimit = 30 * time.Second
+	// maxObjects stops the walk of a large agent: the tables of a core switch.
+	maxObjects = 5000
+	maxText    = 500
+)
 
-type discoverRequest struct {
+func discoverTopic(gateway int) string { return fmt.Sprintf("sys/snmp/discover/%d", gateway) }
+
+type walkRequest struct {
 	Presets []string `json:"presets"`
 	Roots   []string `json:"roots"`
 }
 
-func (d *Driver) handleDiscover(_ string, payload []byte) {
-	var req discoverRequest
-	_ = json.Unmarshal(payload, &req)
-	select {
-	case d.discoverCh <- req:
-	default:
-		log.Printf("%s a walk is already queued", logPrefix)
+func (p *protocol) onDiscover(_ string, payload []byte) {
+	var req walkRequest
+	if err := json.Unmarshal(payload, &req); err != nil {
+		log.Printf("a request to walk the agent that is not one: %v", err)
+		return
 	}
+	if !p.walking.CompareAndSwap(false, true) {
+		return // the one that runs answers for this too
+	}
+	bg.Go("walking the agent", func() {
+		defer p.walking.Store(false)
+		p.discover(&req)
+	})
 }
 
-type walkRoot struct{ oid, preset string }
+type object struct{ oid, preset, kind, value string }
 
-// walkRoots are the subtrees a request asks for: its presets' (all four
-// when it names neither presets nor OIDs) and its OIDs.
-func walkRoots(req *discoverRequest) []walkRoot {
-	presets := req.Presets
-	if len(presets) == 0 && len(req.Roots) == 0 {
-		presets = []string{"system", "interfaces", "ups", "entity_sensor"}
+// roots are the subtrees of a request, by OID, each with its preset: all the
+// presets when it names nothing.
+func (r *walkRequest) roots() (oids []string, preset map[string]string) {
+	preset = map[string]string{}
+	add := func(oid, name string) {
+		if _, ok := preset[oid]; !ok {
+			oids, preset[oid] = append(oids, oid), name
+		}
 	}
-	var roots []walkRoot
-	for _, k := range presets {
-		if p, ok := snmp.PresetByKey(k); ok {
-			for _, r := range p.Roots {
-				roots = append(roots, walkRoot{r, p.Key})
+	for _, known := range snmp.Presets {
+		for _, name := range r.Presets {
+			if name == known.Key {
+				for _, oid := range known.Roots {
+					add(oid, known.Key)
+				}
+			}
+		}
+		if len(r.Presets) == 0 && len(r.Roots) == 0 {
+			for _, oid := range known.Roots {
+				add(oid, known.Key)
 			}
 		}
 	}
-	for _, r := range req.Roots {
-		if oid, err := snmp.NormalizeOID(r); err == nil {
-			roots = append(roots, walkRoot{oid, "custom"})
+	for _, s := range r.Roots {
+		if oid, err := snmp.NormalizeOID(s); err == nil {
+			add(oid, "custom")
 		}
 	}
-	return roots
+	return oids, preset
 }
 
-// agentIdentity picks sysDescr, sysName and sysObjectID out of a walk.
-func agentIdentity(found []walked) map[string]string {
-	sys := map[string]string{}
-	for _, w := range found {
-		switch w.oid {
-		case ".1.3.6.1.2.1.1.1.0":
-			sys["sys_descr"] = w.value
-		case ".1.3.6.1.2.1.1.5.0":
-			sys["sys_name"] = w.value
-		case ".1.3.6.1.2.1.1.2.0":
-			sys["sys_object_id"] = w.value
-		}
+var errFull = fmt.Errorf("stopped at %d objects: ask for less of the agent", maxObjects)
+
+// discover walks on a socket of its own, and the readings go on.
+func (p *protocol) discover(req *walkRequest) {
+	p.saveState("running", 0, "", nil)
+	cfg := p.cfg.Load()
+	if cfg == nil {
+		p.saveState("error", 0, "the gateway is switched off or not configured", nil)
+		return
 	}
-	return sys
-}
-
-type walked struct {
-	oid, preset, typ, value string
-}
-
-func (d *Driver) discover(req discoverRequest) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), walkLimit)
 	defer cancel()
-	d.setDiscovery(ctx, "running", 0, "", nil)
-	roots := walkRoots(&req)
-	var found []walked
-	var firstErr error
-	full := false
-	d.agentMu.Lock()
-	c := d.client
-	for _, r := range roots {
-		if c == nil || full {
-			break
-		}
-		err := c.Walk(ctx, r.oid, func(p gosnmp.SnmpPDU) error {
-			if len(found) >= maxObjects {
-				full = true
-				return fmt.Errorf("stopped at %d objects", maxObjects)
+	c := snmp.NewClient(cfg)
+	defer c.Close()
+	var found []object
+	var failed error
+	oids, preset := req.roots()
+	var walked []string
+	for _, root := range oids {
+		before := len(found)
+		err := c.Walk(ctx, root, func(v gosnmp.SnmpPDU) error {
+			if len(found) == maxObjects {
+				return errFull
 			}
-			found = append(found, walked{oid: p.Name, preset: r.preset, typ: snmp.TypeName(p.Type), value: snmp.Text(p)})
+			text := []rune(snmp.Text(&v))
+			found = append(found, object{v.Name[1:], preset[root], snmp.TypeName(v.Type), string(text[:min(len(text), maxText)])})
 			return nil
 		})
-		if err != nil && !full {
-			log.Printf("%s walk %s: %v", logPrefix, r.oid, err)
-			if firstErr == nil {
-				firstErr = fmt.Errorf("walk %s: %w", strings.TrimPrefix(r.oid, "."), err)
-			}
-			c.Reset()
+		if err != nil {
+			failed = cmp.Or(failed, fmt.Errorf("%s: %w", root[1:], err))
+		}
+		if err == nil || len(found) > before { // else what an earlier walk found is the best there is
+			walked = append(walked, root)
+		}
+		if errors.Is(err, errFull) || ctx.Err() != nil {
+			break
 		}
 	}
-	d.agentMu.Unlock()
-	d.saveObjects(ctx, found)
-	sys := agentIdentity(found)
-	status, msg := "done", ""
-	switch {
-	case firstErr != nil && len(found) == 0:
-		status, msg = "error", firstErr.Error()
-	case firstErr != nil:
-		msg = firstErr.Error()
-	case full:
-		msg = fmt.Sprintf("stopped at %d objects: walk fewer subtrees", maxObjects)
+	message := ""
+	if failed != nil {
+		message = failed.Error()
 	}
-	d.setDiscovery(ctx, status, len(found), msg, sys)
-	log.Printf("%s walk %s: %d objects", logPrefix, status, len(found))
+	if len(walked) == 0 {
+		p.saveState("error", 0, message, nil)
+		return
+	}
+	if err := p.saveObjects(walked, found); err != nil {
+		p.saveState("error", 0, err.Error(), nil)
+		return
+	}
+	p.saveState("done", len(found), message, found)
+	log.Printf("walk: %d objects", len(found))
 }
 
-func (d *Driver) setDiscovery(ctx context.Context, status string, objects int, errMsg string, sys map[string]string) {
-	if _, err := d.database.ExecContext(ctx, `
+// saveObjects replaces what there was under the subtrees walked.
+func (p *protocol) saveObjects(roots []string, found []object) error {
+	ctx, cancel := context.WithTimeout(context.Background(), saveLimit)
+	defer cancel()
+	tx, err := p.r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, root := range roots {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM snmp_objects WHERE gateway_id = $1 AND (oid = $2 OR oid LIKE $2 || '.%')`,
+			p.r.GatewayID, root[1:]); err != nil {
+			return err
+		}
+	}
+	for _, o := range found {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO snmp_objects (gateway_id, oid, preset, type, value, walked_at) VALUES ($1, $2, $3, $4, $5, now())
+			ON CONFLICT (gateway_id, oid) DO NOTHING`, p.r.GatewayID, o.oid, o.preset, o.kind, o.value); err != nil {
+			return fmt.Errorf("object %s: %w", o.oid, err)
+		}
+	}
+	return tx.Commit()
+}
+
+// saveState stores how the walk is going, and who the agent said it is.
+func (p *protocol) saveState(status string, objects int, message string, found []object) {
+	var descr, name, id string
+	for _, o := range found {
+		switch o.oid {
+		case identity["sysDescr"]:
+			descr = o.value
+		case identity["sysName"]:
+			name = o.value
+		case identity["sysObjectID"]:
+			id = o.value
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), saveLimit)
+	defer cancel()
+	if _, err := p.r.DB.ExecContext(ctx, `
 		INSERT INTO snmp_discovery (gateway_id, status, started_at, finished_at, objects, error, sys_descr, sys_name, sys_object_id)
-		VALUES ($1, $2, now(), CASE WHEN $2 IN ('done','error') THEN now() END, $3, NULLIF($4, ''), $5, $6, $7)
+		VALUES ($1, $2, now(), CASE WHEN $2 IN ('done','error') THEN now() END, $3, NULLIF($4, ''), NULLIF($5, ''), NULLIF($6, ''), NULLIF($7, ''))
 		ON CONFLICT (gateway_id) DO UPDATE SET status = EXCLUDED.status,
 			started_at = CASE WHEN EXCLUDED.status = 'running' THEN now() ELSE snmp_discovery.started_at END,
 			finished_at = EXCLUDED.finished_at, objects = EXCLUDED.objects, error = EXCLUDED.error,
-			sys_descr = COALESCE(NULLIF(EXCLUDED.sys_descr, ''), snmp_discovery.sys_descr),
-			sys_name = COALESCE(NULLIF(EXCLUDED.sys_name, ''), snmp_discovery.sys_name),
-			sys_object_id = COALESCE(NULLIF(EXCLUDED.sys_object_id, ''), snmp_discovery.sys_object_id)`,
-		d.gatewayID, status, objects, errMsg, sys["sys_descr"], sys["sys_name"], sys["sys_object_id"]); err != nil {
-		log.Printf("%s discovery status: %v", logPrefix, err)
+			sys_descr = COALESCE(EXCLUDED.sys_descr, snmp_discovery.sys_descr),
+			sys_name = COALESCE(EXCLUDED.sys_name, snmp_discovery.sys_name),
+			sys_object_id = COALESCE(EXCLUDED.sys_object_id, snmp_discovery.sys_object_id)`,
+		p.r.GatewayID, status, objects, message, descr, name, id); err != nil {
+		log.Printf("the state of the walk: %v", err)
 	}
-}
-
-// saveObjects replaces the catalog of the subtrees walked with what was
-// found.
-func (d *Driver) saveObjects(ctx context.Context, found []walked) {
-	tx, err := d.database.BeginTx(ctx, nil)
-	if err != nil {
-		log.Printf("%s objects: %v", logPrefix, err)
-		return
-	}
-	defer func() { _ = tx.Rollback() }()
-	presets := map[string]bool{}
-	for _, w := range found {
-		presets[w.preset] = true
-	}
-	for p := range presets {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM snmp_objects WHERE gateway_id = $1 AND preset = $2`, d.gatewayID, p); err != nil {
-			log.Printf("%s objects: %v", logPrefix, err)
-			return
-		}
-	}
-	for _, w := range found {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO snmp_objects (gateway_id, oid, preset, type, value, walked_at)
-			VALUES ($1, $2, $3, $4, $5, now())
-			ON CONFLICT (gateway_id, oid) DO UPDATE SET preset = EXCLUDED.preset, type = EXCLUDED.type,
-				value = EXCLUDED.value, walked_at = now()`,
-			d.gatewayID, strings.TrimPrefix(w.oid, "."), w.preset, w.typ, truncate(w.value, 500)); err != nil {
-			log.Printf("%s objects: %v", logPrefix, err)
-			return
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		log.Printf("%s objects: %v", logPrefix, err)
-	}
-}
-
-func truncate(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
 }

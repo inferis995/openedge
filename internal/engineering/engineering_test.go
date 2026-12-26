@@ -1,12 +1,14 @@
 package engineering
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
 	hs "github.com/ralph/industrial-edge-middleware/internal/engineering/haystack"
 	"github.com/ralph/industrial-edge-middleware/internal/equipment"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
 // haystack_roles.json has the markers of every template and of every role,
@@ -153,39 +155,28 @@ func simulate(p *Plan, snap *Snapshot) {
 		if p.Points[i].Action != ActCreate && p.Points[i].Action != ActUpdate {
 			continue
 		}
-		gw := snap.Gateways[dp.GatewayID]
-		key := gw.Key(dp.Row.Address, jsonPathOf(&dp.Row))
-		et := snap.Tags[dp.GatewayID][key]
+		pp, tags := &p.Points[i], snap.Tags[dp.GatewayID]
+		var et *ExistingTag
+		for k, x := range tags {
+			if pp.old != nil && x.Tag.ID == pp.old.ID {
+				et = x
+				delete(tags, k)
+			}
+		}
 		if et == nil {
-			et = &ExistingTag{ID: 5000 + i, GatewayID: dp.GatewayID}
-			et.Tag.Address = gw.Canonical(dp.Row.Address)
-			snap.Tags[dp.GatewayID][key] = et
+			et = &ExistingTag{}
+			pp.tag.ID = 5000 + i
 		}
-		r := &dp.Row
-		et.Tag.Alias, et.Tag.DataType = r.Alias, r.DataType
-		if r.Historize != nil {
-			et.Tag.Historize = *r.Historize
-		}
-		if r.Unit != nil {
-			et.Tag.Unit = *r.Unit
-		}
-		if r.Deadband != nil {
-			et.Tag.Deadband = *r.Deadband
-		}
-		if r.Scaling != nil {
-			et.Tag.Scaling = *r.Scaling
-		}
-		if dp.States != nil {
-			et.Labels = dp.States
-		}
-		et.Writable, et.HasMeta = dp.Writable, true
+		et.Tag = *pp.tag
+		tags[snap.Gateways[dp.GatewayID].key(&et.Tag)] = et
+		et.Writable, et.Template, et.HasMeta = dp.Writable, d.Template, true
 		if dp.Role != "" {
 			et.Role = dp.Role
 		}
 		if dp.Haystack != nil {
 			et.Haystack = dp.Haystack
 		}
-		if dp.Machine >= 0 && !containsInt(et.Machines, ids[dp.Machine]) {
+		if dp.Machine >= 0 && !slices.Contains(et.Machines, ids[dp.Machine]) {
 			et.Machines = append(et.Machines, ids[dp.Machine])
 		}
 		for _, a := range dp.Alarms {
@@ -228,6 +219,78 @@ func TestTemplatePlanIsIdempotent(t *testing.T) {
 	}
 	if pp := renamed.Points[0]; pp.OldAlias != "AHU01_TSu" || pp.Alias != "AHU01.SupplyTemp" {
 		t.Errorf("rename row %+v", pp)
+	}
+}
+
+// What a template can say of a tag, and what a corrected address does.
+//
+//nolint:gocyclo // one scenario, step by step
+func TestTemplateProperties(t *testing.T) {
+	tpl := ahuTemplate()
+	tpl.Points[2].Properties = []byte(`{"write_min": 10, "write_max": 30, "scan_rate_ms": 500, "description": "Setpoint"}`)
+	if probs := tpl.Validate(); len(probs) > 0 {
+		t.Fatal(probs)
+	}
+	snap := testSnapshot()
+	in := []Instance{{Line: 2, N: 1, Name: "AHU01", Gateway: "BMS", Vars: map[string]string{"device": "1001", "offset": "0"}}}
+	do := func() *Plan { return MakePlan(Build(tpl, in, snap, Defaults{}), snap) }
+	p := do()
+	if p.Blocking() {
+		t.Fatalf("%+v", p.Points)
+	}
+	simulate(p, snap)
+	if sp := p.Points[2].tag; *sp.WriteMax != 30 || *sp.ScanRateMs != 500 || sp.WriteAccess != "operate" || p.Points[0].tag.WriteAccess != "none" {
+		t.Errorf("setpoint %+v", sp)
+	}
+
+	// The address was wrong: the same tag moves to the right one.
+	id := p.Points[0].tag.ID
+	tpl.Points[0].Address = "{device}/AI:{offset+7}"
+	p = do()
+	if pp := p.Points[0]; pp.Action != ActUpdate || pp.TagID != id || strings.Join(pp.Changes, ",") != "code" || p.Summary.Create != 0 {
+		t.Fatalf("a corrected address: %+v", pp)
+	}
+	// Two points that swap their addresses keep their own tag.
+	tpl.Points[0].Address, tpl.Points[2].Address = tpl.Points[2].Address, "{device}/AI:{offset+1}"
+	if p = do(); p.Blocking() || p.Points[0].TagID != id || p.Summary.Update != 2 {
+		t.Errorf("swapped addresses: %+v", p.Points)
+	}
+	// A tag nobody asked to move is not covered by another one.
+	other := &ExistingTag{Tag: models.NewTag(1, "1001/AI:9", "Someone else's", "REAL")}
+	other.Tag.ID = 77
+	snap.Tags[1]["1001/AI:9"] = other
+	tpl.Points[0].Address = "{device}/AI:9"
+	if p = do(); p.Points[0].Action != ActInvalid || p.Points[0].Problems[0].Code != "address_taken" {
+		t.Errorf("an address in use: %+v", p.Points[0])
+	}
+	// Two tags of a gateway cannot have one name.
+	tpl.Points[0].Address, tpl.Points[0].Name = "{device}/AI:8", "Someone Else's"
+	if p = do(); p.Points[0].Action != ActInvalid || p.Points[0].Problems[0].Code != "duplicate_alias" {
+		t.Errorf("a name in use: %+v", p.Points[0])
+	}
+
+	for props, want := range map[string]string{
+		`{"scan_rate": 5}`:               "no field",
+		`{"alias": "x"}`:                 "its own place",
+		`{"scaling_mode": "cubic"}`:      "scaling",
+		`{"historize_mode": "interval"}`: "interval",
+		`[1]`:                            "properties",
+		`{"scaling_enabled": true, "eu_decimals": 99}`: "eu_decimals",
+	} {
+		tpl.Points[1].Properties = []byte(props)
+		if probs := tpl.Validate(); len(probs) != 1 || !strings.Contains(probs[0].Value, want) {
+			t.Errorf("%s: %+v", props, probs)
+		}
+	}
+	// What a tag would be refused for is said of its setting, with the limits.
+	tpl.Points[1].Properties = []byte(`{"eu_decimals": 99}`)
+	if probs := tpl.Validate(); len(probs) != 1 || probs[0].Field != "points[1].eu_decimals" || probs[0].Code != "out_of_range" ||
+		probs[0].Max == nil || *probs[0].Max != 10 {
+		t.Errorf("%+v", probs)
+	}
+	tpl.Points[1].Properties = []byte(`{"filter_s": "slow"}`)
+	if probs := tpl.Validate(); len(probs) != 1 || probs[0].Field != "points[1].filter_s" || probs[0].Code != "invalid" {
+		t.Errorf("%+v", probs)
 	}
 }
 
@@ -328,7 +391,7 @@ func TestEDEDesired(t *testing.T) {
 	if d.Machines[0].Type != "ahu" || d.Points[0].Role != "supply_temp" {
 		t.Errorf("recognition: %q %q", d.Machines[0].Type, d.Points[0].Role)
 	}
-	if d.Points[0].Row.Address != "1001/AI:1" || len(d.Points[0].Alarms) != 2 || d.Points[2].Row.DataType != "DINT" {
+	if d.Points[0].Row.Tag.Code != "1001/AI:1" || len(d.Points[0].Alarms) != 2 || d.Points[2].Row.Tag.DataType != "DINT" {
 		t.Errorf("points %+v", d.Points)
 	}
 	p := MakePlan(d, testSnapshot())
@@ -391,10 +454,10 @@ func TestHaystackImportOfAnExport(t *testing.T) {
 		t.Fatalf("%+v", d)
 	}
 	p0, p1 := d.Points[0], d.Points[1]
-	if p0.Row.Address != "1001/AI:1" || p0.Role != "supply_temp" || p0.Machine != 0 || *p0.Row.Unit != "°C" || !*p0.Row.Historize {
+	if p0.Row.Tag.Code != "1001/AI:1" || p0.Role != "supply_temp" || p0.Machine != 0 || p0.Row.Tag.EuUnit != "°C" || !p0.Row.Tag.Historize {
 		t.Errorf("point 0 %+v", p0)
 	}
-	if p1.Row.DataType != "DINT" || p1.States["2"] != "Eco" || !p1.Writable {
+	if p1.Row.Tag.DataType != "DINT" || p1.Row.Tag.ValueLabels["2"] != "Eco" || !p1.Writable {
 		t.Errorf("point 1 %+v", p1)
 	}
 	// The mode point's "-sensor" removed nothing (a writable point is cmd):
@@ -418,7 +481,7 @@ func TestHaystackImportOfAForeignGrid(t *testing.T) {
 	}
 	snap := testSnapshot()
 	d := HaystackDesired(g, NewMapping(nil), snap.Gateways[1], &HaystackOptions{GatewayID: 1})
-	if len(d.Points) != 2 || d.Points[0].Role != "return_temp" || d.Points[0].Row.Address != "2001/AI:9" {
+	if len(d.Points) != 2 || d.Points[0].Role != "return_temp" || d.Points[0].Row.Tag.Code != "2001/AI:9" {
 		t.Fatalf("foreign %+v", d.Points)
 	}
 	codes := map[string]bool{}
@@ -431,7 +494,7 @@ func TestHaystackImportOfAForeignGrid(t *testing.T) {
 }
 
 func TestTemplateValidateAndDraft(t *testing.T) {
-	bad := Template{Key: "Bad Key", Points: []Point{{Role: "x", Name: "{n", Address: "", DataType: "FLOAT",
+	bad := Template{Key: "Bad Key", Points: []Point{{Role: "x", Name: "{n", Address: "", DataType: "BYTES",
 		Alarms: []Alarm{{Type: "high"}}}}}
 	bad.Normalize()
 	codes := map[string]bool{}

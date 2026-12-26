@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { SynopticWidget } from '@/api/synoptics';
+import { valueLabel } from '@/lib/format';
+import { numberOrNull, numberText, readNumber } from '@/lib/numbers';
+import { qualityHint, qualityLabel } from '@/lib/quality';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from 'react-i18next';
-import HtmlWidget, { type HtmlBinding, type HtmlCommand, type HtmlCommandResult, type HtmlRequest, type HtmlRequestResult, valueLabel } from './HtmlWidget';
+import HtmlWidget, { type HtmlBinding, type HtmlCommand, type HtmlCommandResult, type HtmlRequest, type HtmlRequestResult } from './HtmlWidget';
 import { BoilerSymbol, ChillerSymbol, CoilSymbol, DamperSymbol, DuctSymbol, FilterSymbol, HumidifierSymbol, RecoverySymbol } from './HvacSymbols';
 import { BreakerSymbol, BusbarSymbol, DisconnectorSymbol, LineSymbol, MeterSymbol, TransformerSymbol } from './ElectricalSymbols';
 import { LightingSymbol, StateMark } from './SystemSymbols';
@@ -14,11 +17,13 @@ import {
     PumpSymbol, SiloSymbol, TankSymbol, ValveSymbol,
 } from './PlantSymbols';
 import { PLANT, plantScreen } from './plantColors';
-import { Check, Loader2, Play, Power, RotateCcw, Send, Square, X } from '@/components/icons';
+import { AlertTriangle, Check, Hand, Loader2, Play, Power, RotateCcw, Send, Square, X } from '@/components/icons';
 
 export interface LiveValue {
     value: unknown;
     quality: number;
+    /** Why the value is not good, or not the device's (lib/quality). */
+    reason?: string;
     /** Epoch ms of the sample itself — NOT the render time. Undefined when the
      *  tag has never reported. Used to show how old the reading really is. */
     timestamp?: number;
@@ -116,6 +121,14 @@ function Caption({ name, state, color }: { name?: string; state?: ReactNode; col
     );
 }
 
+/** The sign beside a reading that is not good, where the drawing has no room for the words. */
+function Doubt({ quality = 0 }: { quality?: number }) {
+    const { t } = useTranslation();
+    if (quality === 0) return null;
+    const why = t(quality >= 2 ? 'synopticWidget.quality_bad' : 'synopticWidget.quality_uncertain');
+    return <span title={why} className="shrink-0"><AlertTriangle size={14} aria-label={why} className={quality >= 2 ? 'text-status-critical' : 'text-status-warning'} /></span>;
+}
+
 /** The plate a reading or a control sits on. */
 const PLATE = 'rounded-sm border bg-card text-card-foreground';
 
@@ -149,7 +162,7 @@ function ButtonWidget({ widget, active, color, preview, stateKnown, onWrite, onN
     preview: boolean;
     /** The tag's state is known (a value of good quality). */
     stateKnown: boolean;
-    onWrite?: (v: number) => Promise<void>;
+    onWrite?: (v: number) => Promise<boolean>;
     onNavigate?: () => void;
 }) {
     const { t } = useTranslation();
@@ -173,8 +186,7 @@ function ButtonWidget({ widget, active, color, preview, stateKnown, onWrite, onN
         if (!onWrite || isPreview) return;
         setSending(true);
         try {
-            await onWrite(value);
-            setFeedback('ok');
+            if (await onWrite(value)) setFeedback('ok');
         } catch {
             setFeedback('err');
         } finally {
@@ -303,9 +315,9 @@ function ClockWidget({ widget }: { widget: SynopticWidget }) {
 }
 
 function SetpointWidget({ widget, live, preview, onWrite, onRelease }: {
-    widget: SynopticWidget; live?: LiveValue; preview: boolean; onWrite?: (v: number) => Promise<void>;
+    widget: SynopticWidget; live?: LiveValue; preview: boolean; onWrite?: (v: number) => Promise<boolean>;
     /** BACnet: give the command back (the point returns to a lower priority). */
-    onRelease?: () => Promise<void>;
+    onRelease?: () => Promise<boolean>;
 }) {
     const { t } = useTranslation();
     const cfg = widget.config ?? {};
@@ -324,9 +336,9 @@ function SetpointWidget({ widget, live, preview, onWrite, onRelease }: {
         setSending(true);
         setErrMsg(null);
         try {
-            await onWrite(v);
+            const confirmed = await onWrite(v);
             setInput('');
-            setFeedback('ok');
+            if (confirmed) setFeedback('ok');
         } catch (e) {
             // Say why: a bare cross left the operator guessing whether the PLC
             // refused, the permission was missing, or the network failed.
@@ -340,23 +352,38 @@ function SetpointWidget({ widget, live, preview, onWrite, onRelease }: {
         }
     };
 
+    const refuse = (why: string, ms: number) => {
+        setErrMsg(why);
+        setFeedback('err');
+        setTimeout(() => setFeedback(null), ms);
+    };
+
     const handleSend = async () => {
         if (!onWrite || isPreview) return;
-        const v = parseFloat(input);
-        if (!Number.isFinite(v)) return;
+        const v = readNumber(input);
+        if (v === null) return;
+        if (Number.isNaN(v)) { refuse(t('tags.problem.bad_number'), 5000); return; }
         // Limits that are not numbers are ignored rather than compared: NaN
         // made every comparison false, so a broken limit let any value through.
         if ((spMin !== undefined && v < spMin) || (spMax !== undefined && v > spMax)) {
-            setErrMsg(t('synopticWidget.out_of_range', { min: spMin ?? '–', max: spMax ?? '–' }));
-            setFeedback('err'); setTimeout(() => setFeedback(null), 2500); return;
+            refuse(t('synopticWidget.out_of_range', { min: spMin === undefined ? '–' : numberText(spMin), max: spMax === undefined ? '–' : numberText(spMax) }), 2500);
+            return;
         }
         if (cfg.confirmWrite) { setConfirmPending(v); return; }
         await doWrite(v);
     };
 
     const rangeHint = (spMin !== undefined || spMax !== undefined)
-        ? spMin === undefined ? `≤ ${spMax}` : spMax === undefined ? `≥ ${spMin}` : `${spMin} … ${spMax}`
+        ? spMin === undefined ? `≤ ${numberText(spMax!)}` : spMax === undefined ? `≥ ${numberText(spMin)}` : `${numberText(spMin)} … ${numberText(spMax)}`
         : null;
+
+    // The arrow keys of a number field, from the present value.
+    const step = (by: number) => {
+        const from = numberOrNull(input) ?? current;
+        if (from === null) return;
+        const to = Number((from + by * (lim(cfg.spStep) ?? 1)).toPrecision(12));
+        setInput(numberText(Math.min(spMax ?? to, Math.max(spMin ?? to, to))));
+    };
 
     return (
         // relative: the confirmation overlay below is absolute and must cover
@@ -364,7 +391,7 @@ function SetpointWidget({ widget, live, preview, onWrite, onRelease }: {
         <div className={cn('relative w-full h-full flex flex-col items-center justify-center gap-1 px-2 overflow-hidden', PLATE)}>
             {confirmPending !== null && (
                 <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5 bg-card px-2">
-                    <span className="text-xs font-medium text-center leading-tight">{t('synopticWidget.confirm_write', { value: `${confirmPending}${cfg.unit ? ` ${cfg.unit}` : ''}` })}</span>
+                    <span className="text-xs font-medium text-center leading-tight">{t('synopticWidget.confirm_write', { value: `${numberText(confirmPending)}${cfg.unit ? ` ${cfg.unit}` : ''}` })}</span>
                     <div className="flex gap-1.5">
                         <button type="button" onClick={() => setConfirmPending(null)} className="h-7 rounded-sm border border-input px-2.5 text-xs font-medium hover:bg-accent">{t('common.no')}</button>
                         <button type="button" disabled={sending} onClick={() => void doWrite(confirmPending)} className="h-7 rounded-sm bg-primary px-2.5 text-xs font-medium text-primary-foreground disabled:opacity-50">{t('common.yes')}</button>
@@ -373,22 +400,23 @@ function SetpointWidget({ widget, live, preview, onWrite, onRelease }: {
             )}
             <span className="flex w-full items-baseline justify-center gap-1.5 text-xs">
                 {widget.label && <span className="truncate text-muted-foreground">{widget.label}</span>}
-                <span className="font-mono font-semibold whitespace-nowrap">
+                <span className={cn('font-mono font-semibold whitespace-nowrap', current !== null && (live?.quality ?? 0) > 0 && 'text-muted-foreground')}>
                     {current !== null ? current.toFixed(dp(cfg.decimals)) : '–'}{cfg.unit ? ` ${cfg.unit}` : ''}
                 </span>
+                {current !== null && <Doubt quality={live?.quality} />}
             </span>
             {feedback === 'err' && errMsg
                 ? <span className="text-xs text-status-critical truncate w-full text-center" title={errMsg}>{errMsg}</span>
                 : rangeHint && <span className="text-xs text-muted-foreground truncate max-w-full leading-tight">{rangeHint}</span>}
             <div className="flex gap-1 w-full">
-                <input type="number"
+                <input type="text" inputMode="decimal"
                     value={input}
                     onChange={e => setInput(e.target.value)}
                     disabled={isPreview || sending}
-                    step={cfg.spStep ?? 1 as number}
-                    min={spMin}
-                    max={spMax}
-                    onKeyDown={e => { if (e.key === 'Enter') void handleSend(); }}
+                    onKeyDown={e => {
+                        if (e.key === 'Enter') void handleSend();
+                        else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); step(e.key === 'ArrowUp' ? 1 : -1); }
+                    }}
                     aria-label={t('synopticWidget.new_value', { name: widget.label })}
                     className="flex-1 h-9 sm:h-7 min-w-0 rounded-sm border border-input bg-transparent px-1 text-center text-sm"
                     placeholder={cfg.unit ? String(cfg.unit) : ''} />
@@ -403,7 +431,7 @@ function SetpointWidget({ widget, live, preview, onWrite, onRelease }: {
                 <button type="button" disabled={sending}
                     onClick={() => {
                         setSending(true);
-                        onRelease().then(() => setFeedback('ok'), (e: unknown) => {
+                        onRelease().then((confirmed) => { if (confirmed) setFeedback('ok'); }, (e: unknown) => {
                             const ax = e as { response?: { data?: { error?: string } }; message?: string };
                             setErrMsg(ax.response?.data?.error ?? ax.message ?? null);
                             setFeedback('err');
@@ -442,7 +470,8 @@ interface WidgetProps {
     live?: LiveValue;
     /** All live values on the canvas, for multi-tag widgets (html). */
     liveMap?: Map<number, LiveValue>;
-    onWrite?: (value: number) => Promise<void>;
+    /** Whether the device confirmed it: only then the widget shows a tick. */
+    onWrite?: (value: number) => Promise<boolean>;
     inAlarm?: boolean;
     liveSecondary?: LiveValue;
     onNavigate?: () => void;
@@ -456,8 +485,8 @@ interface WidgetProps {
     onHtmlRequest?: (request: HtmlRequest) => Promise<HtmlRequestResult>;
     alarmRevision?: number;
     /** Gives back a BACnet command on the widget's tag; offered by setpoint
-     *  and button widgets when set. */
-    onRelease?: () => Promise<void>;
+     *  and button widgets when set. The answer is that of onWrite. */
+    onRelease?: () => Promise<boolean>;
     /**
      * Drawing the widget for the editor or the palette, with sample values.
      * Omitted, it is inferred from the absence of a live value — which is why
@@ -472,25 +501,48 @@ interface WidgetProps {
 // no reading at all.
 const SHOWS_OWN_QUALITY = new Set(['value', 'setpoint', 'label', 'clock', 'image', 'pipe', 'button', 'html']);
 
+/** Whether any reading the widget shows was put there by a person. */
+function isForced({ widget, live, liveSecondary, liveMap }: WidgetProps): boolean {
+    const bindings = widget.type === 'html' ? (widget.config?.bindings as HtmlBinding[] | undefined) ?? [] : [];
+    return [live, liveSecondary, ...bindings.map((b) => (b.tagId == null ? undefined : liveMap?.get(b.tagId)))].some((v) => v?.reason === 'manual');
+}
+
+const MARK = 'rounded-sm border bg-card px-1 text-xs leading-tight whitespace-nowrap';
+
 export function SynopticWidgetView(props: WidgetProps) {
     const { t } = useTranslation();
     const { widget, live } = props;
     const isPreview = props.preview ?? live === undefined;
     const body = <WidgetBody {...props} preview={isPreview} />;
+    if (isPreview) return body;
+    const forced = isForced(props);
     // A symbol drawn from a bad or missing reading must not look like the
     // plant. A pump fed {v:1, q:2} spun green as RUN, and a tank at q:3 showed
     // its last level in the normal colour: 18 of the 20 widget types ignored
     // the quality the value widget already showed.
-    if (isPreview || widget.tagId == null || live === undefined || SHOWS_OWN_QUALITY.has(widget.type)) return body;
-    const bad = live.quality >= 2;
-    const uncertain = live.quality === 1;
-    if (!bad && !uncertain) return body;
+    const quality = widget.tagId == null || live === undefined || SHOWS_OWN_QUALITY.has(widget.type) ? 0 : live.quality;
+    const bad = quality >= 2;
+    const uncertain = quality === 1;
+    // The same elements around the body whatever the marks: a mark that comes
+    // or goes would mount it again, and with it a setpoint half typed, a
+    // button held down, a page of its own.
     return (
-        <div className="relative w-full h-full" title={t(bad ? 'synopticWidget.quality_bad' : 'synopticWidget.quality_uncertain')}>
-            <div className="w-full h-full" style={{ filter: bad ? 'grayscale(1) opacity(.45)' : 'saturate(.5) opacity(.8)' }}>{body}</div>
-            <span className={cn('absolute top-0 left-0 rounded-sm border bg-card px-1 text-xs leading-tight whitespace-nowrap',
-                bad ? 'border-status-critical text-status-critical' : 'border-status-warning text-status-warning')}>
-                {bad ? t('synopticWidget.quality_bad') : '?'}
+        <div className="relative w-full h-full"
+            title={forced ? qualityHint(t, 0, 'manual') : bad ? t('synopticWidget.quality_bad') : uncertain ? t('synopticWidget.quality_uncertain') : undefined}>
+            <div className="w-full h-full" style={{ filter: bad ? 'grayscale(1) opacity(.45)' : uncertain ? 'saturate(.5) opacity(.8)' : undefined }}>{body}</div>
+            {/* The hand hangs off the corner, as far as the page goes: inside, it covers the first digits of a label. */}
+            <span className="pointer-events-none absolute z-10 flex gap-0.5"
+                style={{ top: forced ? -Math.min(10, widget.y) : 0, left: forced ? -Math.min(12, widget.x) : 0 }}>
+                {forced && (
+                    <span className={cn(MARK, 'pointer-events-auto flex items-center px-0.5 border-status-warning text-status-warning')}>
+                        <Hand size={16} role="img" aria-label={qualityLabel(t, 0, 'manual')} />
+                    </span>
+                )}
+                {(bad || uncertain) && (
+                    <span className={cn(MARK, bad ? 'border-status-critical text-status-critical' : 'border-status-warning text-status-warning')}>
+                        {bad ? t('synopticWidget.quality_bad') : '?'}
+                    </span>
+                )}
             </span>
         </div>
     );
@@ -789,6 +841,7 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                         padding: '2px 4px',
                     }}>
                     <span className="truncate">{displayText}</span>
+                    {boundValue !== null && !preview && <span className="ml-1 flex"><Doubt quality={liveSecondary?.quality} /></span>}
                 </div>
             );
         }

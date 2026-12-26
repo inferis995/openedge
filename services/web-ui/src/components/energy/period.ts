@@ -1,5 +1,6 @@
 // Days as the energy API wants them: "YYYY-MM-DD", the end of a period excluded.
 import type { Period } from '@/api/energy';
+import { numberOrNull } from '@/lib/numbers';
 
 const DAY = 86_400_000;
 const utc = (day: string) => new Date(`${day}T00:00:00Z`);
@@ -48,8 +49,9 @@ export function parseDayValues(text: string): { rows: { day: string; value: numb
     const rows: { day: string; value: number }[] = [];
     for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
         const m = line.match(/^(\d{4}-\d{2}-\d{2})[\s;,]+(-?\d+(?:[.,]\d+)?)$/);
-        if (!m) return { rows, bad: line };
-        rows.push({ day: m[1], value: Number(m[2].replace(',', '.')) });
+        const value = m && numberOrNull(m[2]);
+        if (!m || value === null) return { rows, bad: line };
+        rows.push({ day: m[1], value });
     }
     return { rows, bad: null };
 }

@@ -14,6 +14,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { gatewayText } from '@/lib/forecastUi';
+import { numberError } from '@/lib/numbers';
 import { cn } from '@/lib/utils';
 import { ExpressionView } from './ExpressionView';
 import { formatFigure } from './format';
@@ -204,13 +205,13 @@ export function RuleBuilder({ test, onApply }: {
                         {COMPARATORS.map((c) => <option key={c} value={c}>{t(`exprBuilder.op_${{ '>': 'gt', '>=': 'ge', '<': 'lt', '<=': 'le' }[c]}`)}</option>)}
                     </NativeSelect>
                 </Field>
-                <Field className="sm:col-span-2" label={`${t('exprBuilder.threshold')}${unit ? ` (${unit})` : ''}`} htmlFor="builder-threshold">
+                <Field className="sm:col-span-2" label={`${t('exprBuilder.threshold')}${unit ? ` (${unit})` : ''}`} htmlFor="builder-threshold" error={numberError(t, threshold)}>
                     <Input id="builder-threshold" data-testid="builder-threshold" value={threshold} onChange={(e) => setThreshold(e.target.value)} inputMode="decimal" placeholder="80" />
                 </Field>
                 <Field className="sm:col-span-2" label={t('exprBuilder.duration')} htmlFor="builder-duration" hint={t('exprBuilder.duration_hint')}>
                     <Input id="builder-duration" data-testid="builder-duration" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="5m" />
                 </Field>
-                <Field className="sm:col-span-6" label={`${t('exprBuilder.hysteresis')}${unit ? ` (${unit})` : ''}`} optional htmlFor="builder-hyst" hint={t('exprBuilder.hysteresis_hint')}>
+                <Field className="sm:col-span-6" label={`${t('exprBuilder.hysteresis')}${unit ? ` (${unit})` : ''}`} optional htmlFor="builder-hyst" hint={t('exprBuilder.hysteresis_hint')} error={numberError(t, hysteresis)}>
                     <Input id="builder-hyst" className="sm:w-40" value={hysteresis} onChange={(e) => setHysteresis(e.target.value)} inputMode="decimal" placeholder="2" />
                 </Field>
             </div>

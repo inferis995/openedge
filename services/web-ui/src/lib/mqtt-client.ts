@@ -30,7 +30,7 @@ class MQTTClientService {
      * on the broker; the API only issues them to an authenticated session.
      */
     async connect(): Promise<void> {
-        const [creds, mqtt] = await Promise.all([mqttCredentialsApi.get(), loadMqtt()]);
+        const [creds, mqtt] = await Promise.all([mqttCredentialsApi.get(true), loadMqtt()]);
 
         return new Promise((resolve, reject) => {
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';

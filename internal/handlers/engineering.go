@@ -739,7 +739,9 @@ func (h *EngineeringHandler) del(c *gin.Context, apply bool) {
 	}
 	if apply {
 		if err = engineering.ApplyDelete(ctx, h.DB, org, &req, p, username(c)); err != nil {
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "count": p.Count})
+			if !heldBack(c, err) {
+				c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "count": p.Count})
+			}
 			return
 		}
 		h.reload(p.Gateways)

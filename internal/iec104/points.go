@@ -5,75 +5,142 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
-// PointRef is a tag's code: "CA/IOA[:type][>commandIOA]".
+// PointRef is a tag's address: "CA/IOA[:type][>commandIOA]".
 //
 //	1/1001          whatever the station sends at common address 1, IOA 1001
 //	1/1001:sp       a single point (M_SP_NA_1, M_SP_TB_1)
 //	1/2001:me_nc    a short float measurand
 //	1/3001:it       an integrated total
 //	1/1001:dp>5001  a double point read at 1001, commanded at 5001 (C_DC_NA_1)
-//	1/6001:se_nc    a set point (C_SE_NC_1), read back from the same IOA
+//	1/6001:se_nc    a set point (C_SE_NC_1) that is only commanded
 //
-// The type names the information the tag holds; a command type (sc, dc,
-// se_na, se_nb, se_nc) names a command-only tag. A write sends the command
-// that goes with the type: sp → C_SC_NA_1, dp → C_DC_NA_1, me_na → C_SE_NA_1,
-// me_nb → C_SE_NB_1, me_nc → C_SE_NC_1; with no type, the tag's data type
-// decides (BOOL a single command, REAL a short float set point, INT and
-// DINT a scaled one).
+// The type names the information the tag holds; a command type (sc, dc, rc,
+// bc, se_na, se_nb, se_nc) names a tag that is only commanded. A write sends
+// the command that goes with the type; with no type, the tag's data type
+// decides (BOOL a single command, REAL a short float set point, INT and DINT
+// a scaled one).
 type PointRef struct {
 	CA         uint16
 	IOA        uint32
-	Kind       string // "", sp, dp, me_na, me_nb, me_nc, it, sc, dc, se_na, se_nb, se_nc
+	Kind       string // "" or a key of kinds
 	CommandIOA uint32 // 0: the IOA itself
 }
 
-var kinds = map[string]bool{"sp": true, "dp": true, "me_na": true, "me_nb": true, "me_nc": true, "it": true,
-	"sc": true, "dc": true, "se_na": true, "se_nb": true, "se_nc": true}
+// kind is a type of point: the information it is read from, the command that
+// goes with it, and what a tag must be to hold it.
+type kind struct {
+	name    string
+	sent    bool   // by the station; the others are only commanded
+	command TypeID // 0 for one that takes no command
+	holds   func(models.DataType) bool
+	want    string
+}
 
-// ParsePointRef reads a tag code.
+var (
+	state    = func(dt models.DataType) bool { return dt.Kind != models.KindString }
+	fraction = func(dt models.DataType) bool { return dt.Kind == models.KindFloat }
+	scaled   = func(dt models.DataType) bool { return fraction(dt) || dt.Kind == models.KindSigned }
+	total    = func(dt models.DataType) bool { return dt.Numeric() && dt.Bits >= 32 }
+	bits     = func(dt models.DataType) bool {
+		return dt.Kind == models.KindUnsigned && dt.Bits >= 32 || dt.Bits == 64 && dt.Numeric()
+	}
+)
+
+const (
+	wantState    = "BOOL, or a number to have its code"
+	wantFraction = "REAL or LREAL"
+	wantScaled   = "INT, DINT, LINT, REAL or LREAL"
+	wantBits     = "UDINT, LINT, ULINT or LREAL"
+)
+
+var kinds = map[string]kind{
+	"sp":    {"a single point", true, CScNa1, state, wantState},
+	"dp":    {"a double point", true, CDcNa1, state, wantState},
+	"st":    {"a step position", true, 0, scaled, wantScaled},
+	"bo":    {"a bitstring", true, CBoNa1, bits, wantBits},
+	"me_na": {"a normalized value", true, CSeNa1, fraction, wantFraction},
+	"me_nb": {"a scaled value", true, CSeNb1, scaled, wantScaled},
+	"me_nc": {"a short float", true, CSeNc1, fraction, wantFraction},
+	"it":    {"an integrated total", true, 0, total, "DINT, UDINT, LINT, ULINT, REAL or LREAL"},
+	"sc":    {"a single command", false, CScNa1, state, wantState},
+	"dc":    {"a double command", false, CDcNa1, state, wantState},
+	"rc":    {"a regulating step command", false, CRcNa1, state, wantState},
+	"bc":    {"a bitstring command", false, CBoNa1, bits, wantBits},
+	"se_na": {"a normalized set point", false, CSeNa1, fraction, wantFraction},
+	"se_nb": {"a scaled set point", false, CSeNb1, scaled, wantScaled},
+	"se_nc": {"a short float set point", false, CSeNc1, fraction, wantFraction},
+}
+
+const kindNames = "sp, dp, st, bo, me_na, me_nb, me_nc, it, or for a command sc, dc, rc, bc, se_na, se_nb, se_nc"
+
+// ParsePointRef reads a tag's address.
 func ParsePointRef(code string) (PointRef, error) {
 	var r PointRef
-	s := strings.TrimSpace(code)
-	if i := strings.IndexByte(s, '>'); i >= 0 {
-		n, err := strconv.ParseUint(strings.TrimSpace(s[i+1:]), 10, 32)
+	s, command, commanded := strings.Cut(strings.TrimSpace(code), ">")
+	if commanded {
+		n, err := strconv.ParseUint(strings.TrimSpace(command), 10, 32)
 		if err != nil || n == 0 || n > 0xffffff {
-			return r, fmt.Errorf("%q: the command IOA after > is 1-16777215", code)
+			return r, fmt.Errorf("%q: after > goes the object address the command is sent to, 1 to 16777215, as in 1/1001:dp>5001", code)
 		}
 		r.CommandIOA = uint32(n)
-		s = s[:i]
 	}
-	if i := strings.IndexByte(s, ':'); i >= 0 {
-		r.Kind = strings.ToLower(strings.TrimSpace(s[i+1:]))
-		if !kinds[r.Kind] {
-			return r, fmt.Errorf("%q: type %q is not sp, dp, me_na, me_nb, me_nc, it, sc, dc, se_na, se_nb or se_nc", code, r.Kind)
+	s, name, typed := strings.Cut(s, ":")
+	if typed {
+		r.Kind = strings.ToLower(strings.TrimSpace(name))
+		if _, ok := kinds[r.Kind]; !ok {
+			return r, fmt.Errorf("%q: the type %q is not one of %s", code, r.Kind, kindNames)
 		}
-		s = s[:i]
 	}
-	parts := strings.Split(s, "/")
-	if len(parts) != 2 {
-		return r, fmt.Errorf("%q: the code is CA/IOA, e.g. 1/1001 or 1/1001:sp", code)
+	station, object, ok := strings.Cut(s, "/")
+	if !ok {
+		return r, fmt.Errorf("%q: an address is common address/object address, as in 1/1001 or 1/1001:sp", code)
 	}
-	ca, err := strconv.ParseUint(strings.TrimSpace(parts[0]), 10, 16)
+	ca, err := strconv.ParseUint(strings.TrimSpace(station), 10, 16)
 	if err != nil || ca == 0 || ca == 0xffff {
-		return r, fmt.Errorf("%q: common address 1-65534", code)
+		return r, fmt.Errorf("%q: the common address, before the /, is a number from 1 to 65534", code)
 	}
-	ioa, err := strconv.ParseUint(strings.TrimSpace(parts[1]), 10, 32)
+	ioa, err := strconv.ParseUint(strings.TrimSpace(object), 10, 32)
 	if err != nil || ioa > 0xffffff {
-		return r, fmt.Errorf("%q: IOA 0-16777215", code)
+		return r, fmt.Errorf("%q: the object address, after the /, is a number from 0 to 16777215, in decimal", code)
 	}
 	r.CA, r.IOA = uint16(ca), uint32(ioa)
-	if r.CommandIOA != 0 && r.IsCommand() {
-		return r, fmt.Errorf("%q: a command type names the IOA it commands; > is for a monitored point", code)
-	}
-	if r.Kind == "it" && r.CommandIOA != 0 {
-		return r, fmt.Errorf("%q: an integrated total takes no command", code)
+	if k := kinds[r.Kind]; commanded && typed {
+		switch {
+		case !k.sent:
+			return r, fmt.Errorf("%q: %s is sent to the address before the >: write %d/%d:%s", code, k.name, r.CA, r.CommandIOA, r.Kind)
+		case k.command == 0:
+			return r, fmt.Errorf("%q: %s takes no command", code, k.name)
+		}
 	}
 	return r, nil
 }
 
-// Code writes the ref back.
+// CheckAddress says what is wrong with a tag's address, or with its type for
+// that address, or nil.
+func CheckAddress(address string, dt models.DataType) error {
+	r, err := ParsePointRef(address)
+	if err != nil {
+		return err
+	}
+	return r.Check(dt)
+}
+
+// Check says whether a tag of a type can hold the point.
+func (r PointRef) Check(dt models.DataType) error {
+	if dt.Kind == models.KindString {
+		return fmt.Errorf("%s: IEC 60870-5-104 has no text: choose BOOL or a number", r.Code())
+	}
+	if k, ok := kinds[r.Kind]; ok && !k.holds(dt) {
+		return fmt.Errorf("%s is %s: its tag is %s, not %s", r.Code(), k.name, k.want, dt.Name)
+	}
+	return nil
+}
+
+// Code writes the address back.
 func (r PointRef) Code() string {
 	s := fmt.Sprintf("%d/%d", r.CA, r.IOA)
 	if r.Kind != "" {
@@ -86,225 +153,177 @@ func (r PointRef) Code() string {
 }
 
 // Key is the point a received object updates: CA and IOA.
-func (r PointRef) Key() uint64 { return uint64(r.CA)<<32 | uint64(r.IOA) }
+func (r PointRef) Key() uint64 { return ObjectKey(r.CA, r.IOA) }
 
 // ObjectKey is Key for a received object.
 func ObjectKey(ca uint16, ioa uint32) uint64 { return uint64(ca)<<32 | uint64(ioa) }
 
-// IsCommand says the code names a command-only point.
-func (r PointRef) IsCommand() bool {
-	switch r.Kind {
-	case "sc", "dc", "se_na", "se_nb", "se_nc":
-		return true
+// IsCommand says that the point is only commanded: the station never sends it.
+func (r PointRef) IsCommand() bool { return r.Kind != "" && !kinds[r.Kind].sent }
+
+// Accepts says why an object of a type is not the point's, or nil.
+func (r PointRef) Accepts(t TypeID, dt models.DataType) error {
+	sent := PointRef{CA: r.CA, IOA: r.IOA, Kind: KindOf(t), CommandIOA: r.CommandIOA}
+	if r.Kind != "" && r.Kind != sent.Kind {
+		return fmt.Errorf("the station sends %d/%d as %s (%s): write %s", r.CA, r.IOA, kinds[sent.Kind].name, t, sent.Code())
 	}
-	return false
+	return sent.Check(dt)
 }
 
-// Accepts says a received type belongs to the point.
-func (r PointRef) Accepts(t TypeID) bool {
-	b := t.Base()
-	switch r.Kind {
-	case "":
-		return t.Monitor()
-	case "sp":
-		return b == MSpNa1
-	case "dp":
-		return b == MDpNa1
-	case "me_na":
-		return b == MMeNa1
-	case "me_nb":
-		return b == MMeNb1
-	case "me_nc":
-		return b == MMeNc1
-	case "it":
-		return b == MItNa1
-	case "sc":
-		return t == CScNa1
-	case "dc":
-		return t == CDcNa1
-	case "se_na":
-		return t == CSeNa1
-	case "se_nb":
-		return t == CSeNb1
-	case "se_nc":
-		return t == CSeNc1
+// Commandable says why the point takes no command, or nil.
+func (r PointRef) Commandable() error {
+	if k, ok := kinds[r.Kind]; ok && k.command == 0 {
+		return fmt.Errorf("%s is %s: it takes no command", r.Code(), k.name)
 	}
-	return false
+	return nil
 }
 
-// CommandType is the command a write sends, and to which IOA.
-func (r PointRef) CommandType(dataType string) (TypeID, uint32, error) {
-	ioa := r.IOA
+// Command is the command a write sends, and to which IOA.
+func (r PointRef) Command(dt models.DataType) (t TypeID, ioa uint32, err error) {
+	ioa = r.IOA
 	if r.CommandIOA != 0 {
 		ioa = r.CommandIOA
 	}
-	switch r.Kind {
-	case "sp", "sc":
-		return CScNa1, ioa, nil
-	case "dp", "dc":
-		return CDcNa1, ioa, nil
-	case "me_na", "se_na":
-		return CSeNa1, ioa, nil
-	case "me_nb", "se_nb":
-		return CSeNb1, ioa, nil
-	case "me_nc", "se_nc":
-		return CSeNc1, ioa, nil
-	case "it":
-		return 0, 0, fmt.Errorf("%s is an integrated total: it takes no command", r.Code())
+	if err := r.Commandable(); err != nil {
+		return 0, 0, err
 	}
-	switch strings.ToUpper(dataType) {
-	case "BOOL":
+	if r.Kind != "" {
+		return kinds[r.Kind].command, ioa, nil
+	}
+	switch dt.Kind {
+	case models.KindBool:
 		return CScNa1, ioa, nil
-	case "REAL":
+	case models.KindFloat:
 		return CSeNc1, ioa, nil
-	case "INT", "DINT":
+	case models.KindSigned:
 		return CSeNb1, ioa, nil
 	}
-	return 0, 0, fmt.Errorf("a %s tag takes no command: give the code a type (:sc, :dc, :se_nc…)", dataType)
+	return 0, 0, fmt.Errorf("%s does not say which command it takes: give it a type, as in %d/%d:me_nb", r.Code(), r.CA, r.IOA)
 }
 
-// CommandValue is the value a command carries: 0/1 for a single command,
-// 1 (off) or 2 (on) for a double command, the number for a set point.
+// CommandValue is the value a command carries: 0 or 1 for a single command,
+// 1 (off, lower) or 2 (on, higher) for a double and a step command, the number
+// for a set point.
 //
-//nolint:gocyclo // one rule per command type
+//nolint:gocyclo // one command after the other
 func CommandValue(t TypeID, v interface{}) (float64, error) {
-	f, isBool, err := number(v)
-	if err != nil {
-		return 0, err
+	f, ok := models.Number(v)
+	if !ok {
+		return 0, fmt.Errorf("%v is not a value to command", v)
 	}
+	_, isBool := v.(bool)
 	switch t {
 	case CScNa1:
 		if f != 0 && f != 1 {
-			return 0, fmt.Errorf("a single command is on (1, true) or off (0, false), not %v", v)
+			return 0, fmt.Errorf("a single command is 0 (off) or 1 (on), not %v", v)
 		}
-		return f, nil
-	case CDcNa1:
-		switch {
-		case isBool && f == 1, !isBool && f == 2:
-			return 2, nil
-		case isBool && f == 0, !isBool && (f == 1 || f == 0):
-			return 1, nil
+	case CDcNa1, CRcNa1:
+		if isBool {
+			f++
 		}
-		return 0, fmt.Errorf("a double command is on (true, 2) or off (false, 1), not %v", v)
+		if f != 1 && f != 2 {
+			return 0, fmt.Errorf("%s is 1 (off, lower) or 2 (on, higher), not %v", t, v)
+		}
 	case CSeNa1:
 		if f < -1 || f >= 1 {
-			return 0, fmt.Errorf("a normalized set point is -1 to <1, not %v", v)
+			return 0, fmt.Errorf("a normalized set point goes from -1 to less than 1, not %v", v)
 		}
-		return f, nil
 	case CSeNb1:
 		if f != math.Trunc(f) || f < math.MinInt16 || f > math.MaxInt16 {
-			return 0, fmt.Errorf("a scaled set point is an integer -32768 to 32767, not %v", v)
+			return 0, fmt.Errorf("a scaled set point is a whole number from -32768 to 32767, not %v", v)
 		}
-		return f, nil
 	case CSeNc1:
-		if math.Abs(f) > math.MaxFloat32 || math.IsNaN(f) {
+		if math.Abs(f) > math.MaxFloat32 {
 			return 0, fmt.Errorf("%v does not fit a short float", v)
 		}
-		return f, nil
+	case CBoNa1:
+		if f != math.Trunc(f) || f < 0 || f > math.MaxUint32 {
+			return 0, fmt.Errorf("a bitstring is a whole number from 0 to 4294967295, not %v", v)
+		}
+	default:
+		return 0, fmt.Errorf("%s is not a command", t)
 	}
-	return 0, fmt.Errorf("%s is not a command", t)
+	return f, nil
 }
 
-func number(v interface{}) (float64, bool, error) {
-	switch x := v.(type) {
-	case bool:
-		if x {
-			return 1, true, nil
-		}
-		return 0, true, nil
-	case float64:
-		return x, false, nil
-	case float32:
-		return float64(x), false, nil
-	case int:
-		return float64(x), false, nil
-	case int64:
-		return float64(x), false, nil
-	case string:
-		switch strings.ToLower(strings.TrimSpace(x)) {
-		case "true", "on":
-			return 1, true, nil
-		case "false", "off":
-			return 0, true, nil
-		}
-		f, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
-		if err != nil {
-			return 0, false, fmt.Errorf("%q is not a number", x)
-		}
-		return f, false, nil
-	}
-	return 0, false, fmt.Errorf("a %T is not a command value", v)
-}
-
-// Quality, as every driver publishes it.
-const (
-	QualityGood      = 0
-	QualityUncertain = 1
-	QualityBad       = 2
-)
-
-// QualityOf maps an object's quality descriptor to OpenEdge's: invalid is
-// bad; not topical, substituted, blocked, overflow (and a counter adjusted
-// or carried) are uncertain; a double point's indeterminate state (0 or 3)
-// is bad.
-func QualityOf(t TypeID, o *InfoObject) int {
+// Judge is what the station says of a value beside the value: the quality it
+// deserves, the reason of the platform for it, and why in words.
+func Judge(t TypeID, o *InfoObject) (quality int, reason, message string) {
+	q := o.Quality
 	if t.Base() == MItNa1 {
 		switch {
-		case o.Quality&BcrIV != 0:
-			return QualityBad
-		case o.Quality&(BcrCA|BcrCY) != 0:
-			return QualityUncertain
+		case q&BcrIV != 0:
+			return models.QualityBad, models.ReasonDevice, "the station says that the reading is not valid (IV)"
+		case q&BcrCA != 0:
+			return models.QualityUncertain, models.ReasonDevice, "the counter was adjusted since the last reading (CA)"
+		case q&BcrCY != 0:
+			return models.QualityUncertain, models.ReasonRange, "the counter overflowed since the last reading (CY)"
 		}
-		return QualityGood
+		return models.QualityGood, "", ""
 	}
-	if o.Quality&QualIV != 0 {
-		return QualityBad
+	switch {
+	case q&QualIV != 0:
+		return models.QualityBad, models.ReasonDevice, "the station says that the value is not valid (IV)"
+	case t.Base() == MDpNa1 && o.Value == 0:
+		return models.QualityUncertain, models.ReasonDevice, "intermediate: neither off nor on"
+	case t.Base() == MDpNa1 && o.Value == 3:
+		return models.QualityUncertain, models.ReasonDevice, "indeterminate: off and on together"
+	case q&QualSB != 0:
+		return models.QualityUncertain, models.ReasonManual, "the value is substituted at the station (SB)"
+	case q&QualNT != 0:
+		return models.QualityUncertain, models.ReasonStale, "the value is not topical: the station did not get it lately (NT)"
+	case q&QualBL != 0:
+		return models.QualityUncertain, models.ReasonStale, "the value is blocked at the station (BL)"
+	case q&QualOV != 0:
+		return models.QualityUncertain, models.ReasonRange, "the value is beyond what the station can measure (OV)"
+	case o.Moving:
+		return models.QualityUncertain, models.ReasonDevice, "between two steps"
 	}
-	if t.Base() == MDpNa1 && (o.Value == 0 || o.Value == 3) {
-		return QualityBad
-	}
-	if o.Quality&(QualNT|QualSB|QualBL|QualOV) != 0 {
-		return QualityUncertain
-	}
-	return QualityGood
+	return models.QualityGood, "", ""
 }
 
-// QualityFlags spells the descriptor out (for the point list).
-func QualityFlags(t TypeID, o *InfoObject) string {
-	var f []string
-	if t.Base() == MItNa1 {
-		for _, x := range []struct {
-			bit  byte
-			name string
-		}{{BcrIV, "IV"}, {BcrCA, "CA"}, {BcrCY, "CY"}} {
-			if o.Quality&x.bit != 0 {
-				f = append(f, x.name)
-			}
-		}
-		return strings.Join(f, ",")
-	}
-	for _, x := range []struct {
+// Flags spells the quality descriptor out, for the list of the points.
+func Flags(t TypeID, o *InfoObject) string {
+	names := []struct {
 		bit  byte
 		name string
-	}{{QualIV, "IV"}, {QualNT, "NT"}, {QualSB, "SB"}, {QualBL, "BL"}, {QualOV, "OV"}} {
+	}{{QualIV, "IV"}, {QualNT, "NT"}, {QualSB, "SB"}, {QualBL, "BL"}, {QualOV, "OV"}}
+	if t.Base() == MItNa1 {
+		names = names[:3]
+		names[1].name, names[2].name = "CA", "CY"
+	}
+	var f []string
+	for _, x := range names {
 		if o.Quality&x.bit != 0 {
 			f = append(f, x.name)
 		}
 	}
-	if t.Base() == MDpNa1 && (o.Value == 0 || o.Value == 3) {
+	switch {
+	case t.Base() == MItNa1:
+		f = append(f, fmt.Sprintf("SQ=%d", o.Seq))
+	case t.Base() == MDpNa1 && o.Value == 0:
+		f = append(f, "intermediate")
+	case t.Base() == MDpNa1 && o.Value == 3:
 		f = append(f, "indeterminate")
+	case o.Moving:
+		f = append(f, "transient")
 	}
 	return strings.Join(f, ",")
 }
 
-// KindOf is the code type for a received monitor type.
+// KindOf is the type, in an address, of the points a type carries: "" when the
+// driver does not read it.
 func KindOf(t TypeID) string {
 	switch t.Base() {
 	case MSpNa1:
 		return "sp"
 	case MDpNa1:
 		return "dp"
-	case MMeNa1:
+	case MStNa1:
+		return "st"
+	case MBoNa1:
+		return "bo"
+	case MMeNa1, MMeNd1:
 		return "me_na"
 	case MMeNb1:
 		return "me_nb"
@@ -316,30 +335,36 @@ func KindOf(t TypeID) string {
 	return ""
 }
 
-// DataTypeFor is the OpenEdge data type that holds a monitor type.
-func DataTypeFor(t TypeID) string {
-	switch t.Base() {
-	case MSpNa1, MDpNa1:
+// DataTypeFor is the data type a tag of a kind has when nobody chose one.
+func DataTypeFor(kind string) string {
+	switch kind {
+	case "sp", "dp", "sc", "dc", "rc":
 		return "BOOL"
-	case MMeNb1:
+	case "st", "me_nb", "se_nb":
 		return "INT"
-	case MItNa1:
+	case "bo", "bc":
+		return "UDINT"
+	case "it":
 		return "DINT"
 	}
 	return "REAL"
 }
 
-// TagValue is the value a tag of dataType holds for a received object: a
-// double point is true when on (2) as BOOL, its DPI otherwise.
-func TagValue(t TypeID, o *InfoObject, dataType string) interface{} {
-	switch strings.ToUpper(dataType) {
-	case "BOOL":
-		if t.Base() == MDpNa1 {
-			return o.Value == 2
+// TagValue is the value a tag of a type has for an object: a double point is
+// true when it is on, a short float has the digits it was sent with.
+func TagValue(t TypeID, o *InfoObject, dt models.DataType) (interface{}, error) {
+	switch t.Base() {
+	case MDpNa1:
+		if dt.Kind != models.KindBool {
+			break
 		}
-		return o.Value != 0
-	case "STRING":
-		return strconv.FormatFloat(o.Value, 'f', -1, 64)
+		if o.Value == 0 || o.Value == 3 {
+			_, _, why := Judge(t, &InfoObject{Value: o.Value})
+			return nil, fmt.Errorf("%s (a tag of type INT has the code: 0 to 3)", why)
+		}
+		return o.Value == 2, nil
+	case MMeNc1:
+		return float32(o.Value), nil
 	}
-	return o.Value
+	return o.Value, nil
 }

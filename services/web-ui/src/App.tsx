@@ -48,6 +48,7 @@ const SetupWizardPage = lazyPage(() => import('@/pages/SetupWizardPage'));
 const SitesPage = lazyPage(() => import('@/pages/SitesPage'));
 const AreasPage = lazyPage(() => import('@/pages/AreasPage'));
 const GatewaysPage = lazyPage(() => import('@/pages/GatewaysPage'));
+const GatewayDetailPage = lazyPage(() => import('@/pages/GatewayDetailPage'));
 const MapPage = lazyPage(() => import('@/pages/MapPage'));
 const InventoryPage = lazyPage(() => import('@/pages/InventoryPage'));
 const TagsPage = lazyPage(() => import('@/pages/TagsPage'));
@@ -268,6 +269,7 @@ function App() {
                     <Route path="/sites" element={<SitesPage />} />
                     <Route path="/areas" element={<AreasPage />} />
                     <Route path="/gateways" element={<GatewaysPage />} />
+                    <Route path="/gateways/:id" element={<GatewayDetailPage />} />
                     <Route path="/map" element={<MapPage />} />
                     <Route path="/inventory" element={<InventoryPage />} />
                     <Route path="/tags" element={<TagsPage />} />

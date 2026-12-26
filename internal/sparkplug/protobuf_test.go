@@ -3,6 +3,7 @@ package sparkplug
 import (
 	"fmt"
 	"math"
+	"reflect"
 	"testing"
 )
 
@@ -91,104 +92,44 @@ func TestEncodeDecodePayload(t *testing.T) {
 	}
 }
 
-func TestCreateProtoPayload(t *testing.T) {
-	tags := []TagData{
-		{
-			TagID:     1,
-			DeviceID:  "sensor1",
-			Value:     float32(25.5),
-			DataType:  "REAL",
-			Timestamp: 1234567890000,
-			Quality:   0, // Good
-			OrgID:     1,
-		},
-		{
-			TagID:     2,
-			DeviceID:  "counter",
-			Value:     int32(42),
-			DataType:  "DINT",
-			Timestamp: 1234567890000,
-			Quality:   0, // Good
-			OrgID:     1,
-		},
-	}
-
-	encoded, err := CreateProtoPayload(tags, 0)
-	if err != nil {
-		t.Fatalf("CreateProtoPayload failed: %v", err)
-	}
-
-	t.Logf("Encoded payload size: %d bytes", len(encoded))
-
-	// Verify we can decode it
-	decoded, err := DecodePayloadProtobuf(encoded)
-	if err != nil {
-		t.Fatalf("DecodePayloadProtobuf failed: %v", err)
-	}
-
-	if len(decoded.Metrics) != 2 {
-		t.Errorf("Expected 2 metrics, got %d", len(decoded.Metrics))
-	}
-
-	for i, m := range decoded.Metrics {
-		t.Logf("Metric %d: Name=%s, Type=%d, Value=%v", i, m.Name, m.DataType, m.Value)
-	}
-}
-
-func TestEncodeMetricValue(t *testing.T) {
-	tests := []struct {
-		name     string
-		dataType MetricDataType
-		value    interface{}
+// What a host reads is what was sent, whatever Go type it came in; a value
+// the metric's type cannot hold is null, not another number.
+func TestAMetricsValueComesBackAsItWasSent(t *testing.T) {
+	for _, c := range []struct {
+		typ      MetricDataType
+		in, want interface{}
 	}{
-		{"Boolean true", DataTypeBoolean, true},
-		{"Boolean false", DataTypeBoolean, false},
-		{"Int32", DataTypeInt32, int32(12345)},
-		{"Int64", DataTypeInt64, int64(9876543210)},
-		{"Float", DataTypeFloat, float32(3.14159)},
-		{"Double", DataTypeDouble, float64(3.14159265358979)},
-		{"String", DataTypeString, "hello world"},
-		{"UInt32", DataTypeUInt32, uint32(4294967295)},
-		{"UInt64", DataTypeUInt64, uint64(18446744073709551615)},
+		{DataTypeBoolean, true, true},
+		{DataTypeBoolean, int64(0), false},
+		{DataTypeBoolean, "true", true},
+		{DataTypeInt16, int64(-5), int32(-5)},
+		{DataTypeInt32, 12345.0, int32(12345)},
+		{DataTypeInt64, int64(math.MinInt64), int64(math.MinInt64)},
+		{DataTypeUInt32, uint32(4294967295), int64(4294967295)},
+		{DataTypeUInt64, uint64(math.MaxUint64), uint64(math.MaxUint64)},
+		{DataTypeFloat, 23.5, float32(23.5)},
+		{DataTypeDouble, 3.14159265358979, 3.14159265358979},
+		{DataTypeString, "hello world", "hello world"},
+		{DataTypeBytes, []byte{1, 2}, []byte{1, 2}},
+		{DataTypeInt16, 40000.0, nil},
+		{DataTypeFloat, math.NaN(), nil},
+		{DataTypeInt32, "text", nil},
+	} {
+		encoded, err := EncodePayload(&Payload{Metrics: []Metric{{Name: "m", DataType: c.typ, Quality: QualityGood, Value: c.in}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := DecodePayloadProtobuf(encoded)
+		if err != nil || len(p.Metrics) != 1 {
+			t.Fatalf("%v: %v %v", c, p, err)
+		}
+		if m := p.Metrics[0]; !reflect.DeepEqual(m.Value, c.want) || m.IsNull != (c.want == nil) {
+			t.Errorf("type %d, %v (%T): read back as %v (%T), null %v", c.typ, c.in, c.in, m.Value, m.Value, m.IsNull)
+		}
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			payload := &Payload{
-				Timestamp: 1234567890000,
-				Seq:       1,
-				Metrics: []Metric{
-					{
-						Name:      tt.name,
-						DataType:  tt.dataType,
-						Timestamp: 1234567890000,
-						Quality:   QualityGood,
-						Value:     tt.value,
-					},
-				},
-			}
-
-			encoded, err := EncodePayload(payload)
-			if err != nil {
-				t.Fatalf("EncodePayload failed: %v", err)
-			}
-
-			decoded, err := DecodePayloadProtobuf(encoded)
-			if err != nil {
-				t.Fatalf("DecodePayloadProtobuf failed: %v", err)
-			}
-
-			if len(decoded.Metrics) != 1 {
-				t.Fatalf("Expected 1 metric, got %d", len(decoded.Metrics))
-			}
-
-			m := decoded.Metrics[0]
-			if m.DataType != tt.dataType {
-				t.Errorf("DataType mismatch: got %d, want %d", m.DataType, tt.dataType)
-			}
-
-			t.Logf("Value: %v (type: %T)", m.Value, m.Value)
-		})
+	// A host may send a negative Int16 as sixteen bits.
+	if v := signed(DataTypeInt16, int32(65531)); v != int32(-5) {
+		t.Errorf("an Int16 of 65531 is read as %v", v)
 	}
 }
 
@@ -257,7 +198,7 @@ func TestAValueThatDoesNotFitIsNull(t *testing.T) {
 		{DataTypeInt32, math.NaN(), nil},
 		{DataTypeInt32, int64(math.MinInt32), int32(math.MinInt32)},
 		{DataTypeInt32, uint16(65535), int32(65535)},
-		{DataTypeInt32, -3.7, int32(-3)},
+		{DataTypeInt32, -3.7, int32(-4)},
 		{DataTypeUInt32, -1, nil},
 		{DataTypeUInt32, float64(1 << 32), nil},
 		{DataTypeUInt32, int64(math.MaxUint32), uint32(math.MaxUint32)},
