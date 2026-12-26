@@ -586,7 +586,7 @@ func interconnectionBlock(ctx context.Context, db *sql.DB, org int, p *sectionPa
 	var tagIDs []int
 	for rows.Next() {
 		var m machine
-		if err := rows.Scan(&m.id, &m.name, &m.kind, &m.tags, &m.protocols); err != nil {
+		if err = rows.Scan(&m.id, &m.name, &m.kind, &m.tags, &m.protocols); err != nil {
 			_ = rows.Close()
 			return err
 		}

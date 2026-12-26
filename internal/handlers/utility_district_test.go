@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"testing"
 
 	"github.com/lib/pq"
@@ -31,7 +32,7 @@ func TestDistrictNetInflowTag(t *testing.T) {
 		t.Helper()
 		var e string
 		var in pq.Int64Array
-		if err := a.QueryRow(`SELECT expression, inputs FROM calculated_tags WHERE tag_id = $1`, tag).Scan(&e, &in); err != nil {
+		if err := a.QueryRowContext(context.Background(), `SELECT expression, inputs FROM calculated_tags WHERE tag_id = $1`, tag).Scan(&e, &in); err != nil {
 			t.Fatalf("%s: tag %d: %v", when, tag, err)
 		}
 		same := len(in) == len(inputs)
