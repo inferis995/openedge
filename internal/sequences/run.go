@@ -139,7 +139,9 @@ func (r *Run) nextStep(p *Plan, status string, now time.Time) {
 	_, sr := r.step()
 	t := now
 	sr.Status, sr.EndedAt = status, &t
-	p.Events = append(p.Events, RunEvent{Kind: "step_" + status, Step: r.Step, Detail: sr.Name})
+	if status == StepDone { // a timeout or a failure is told by fail, with its reason
+		p.Events = append(p.Events, RunEvent{Kind: "step_" + status, Step: r.Step, Detail: sr.Name})
+	}
 	r.Step++
 	if r.Step >= len(r.Def.Steps) {
 		r.Step = len(r.Def.Steps) - 1
