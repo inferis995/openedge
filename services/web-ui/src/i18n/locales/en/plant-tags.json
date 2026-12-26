@@ -1,15 +1,5 @@
 {
-    "tagSearch": {
-        "no_tags": "No tags available",
-        "select_placeholder": "Pick a tag to add…",
-        "search_placeholder": "Search tags…",
-        "select_all_one": "Select all ({{count}})",
-        "select_all_other": "Select all ({{count}})",
-        "deselect_all": "Deselect all",
-        "no_match": "No tag found",
-        "available": "Available tags",
-        "unnamed": "Unnamed tag"
-    },
+    "tagSearch": {},
     "tagAlarms": {
         "severity_info": "Information, log only",
         "severity_warning": "Warning, notifies the operator",
@@ -208,8 +198,6 @@
         "alias_placeholder": "e.g. Oven temperature",
         "data_type": "Data type",
         "data_type_placeholder": "Pick the data type",
-        "historize": "Record history",
-        "deadband": "Deadband",
         "json_path_placeholder": "e.g. data.values.0.temperature",
         "json_path_help": "The field to read when the message is JSON. Empty if the message is the value itself.",
         "update_submit": "Save tag",
@@ -240,7 +228,6 @@
         "col_history": "History",
         "col_alarms": "Alarms",
         "write_value": "Write value",
-        "history_on": "Deadband {{deadband}}",
         "browse_title": "Browse OPC UA server",
         "browse_desc": "Open the folders and pick the variable to create the tag from.",
         "browsing": "Browsing nodes…",
@@ -291,8 +278,6 @@
         "code_lorawan_help": "Format: device/field. Special fields: rssi, snr, f_port. */temperature matches every device.",
         "code_required": "Enter the tag's address.",
         "alias_required": "Enter the tag's name.",
-        "historize_help": "The values stay available in History and Trends.",
-        "deadband_help": "Records only when the value changes by more than this.",
         "json_path_label": "JSON path",
         "invert_help": "On becomes Off and Off becomes On.",
         "range_min": "Minimum",

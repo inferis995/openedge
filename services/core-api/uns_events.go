@@ -22,6 +22,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
@@ -76,16 +77,19 @@ type AreaState struct {
 type OEEPayload struct {
 	ProfileID      int      `json:"profile_id"`
 	Profile        string   `json:"profile"`
-	OEE            float64  `json:"oee"`
-	Availability   float64  `json:"availability"`
-	Performance    float64  `json:"performance"`
-	Quality        float64  `json:"quality"`
+	OEE            *float64 `json:"oee"` // null: not known, or unplanned
+	Availability   *float64 `json:"availability"`
+	Performance    *float64 `json:"performance"`
+	Quality        *float64 `json:"quality"`
+	Missing        []string `json:"missing"` // the factors that are not in the OEE
 	WindowMinutes  int      `json:"window_minutes"`
 	PlannedMinutes float64  `json:"planned_minutes"`
+	RunMinutes     float64  `json:"run_minutes"`
+	Coverage       *float64 `json:"coverage"` // of the planned time, known whether it ran, in percent
 	Unplanned      bool     `json:"unplanned,omitempty"`
 	Target         *float64 `json:"target,omitempty"`
-	PiecesProduced float64  `json:"pieces_produced,omitempty"`
-	PiecesGood     float64  `json:"pieces_good,omitempty"`
+	PiecesProduced *float64 `json:"pieces_produced"`
+	PiecesGood     *float64 `json:"pieces_good"`
 	// Others are the machine's other profiles, when it has more than one.
 	Others []OEEPayload `json:"others,omitempty"`
 	Ts     int64        `json:"ts"`
@@ -398,7 +402,8 @@ func (m *machineEvents) publishShifts(ctx context.Context) {
 			continue
 		}
 		var cur *ShiftInfo
-		if sh, start, end := shifts.ActiveAt(list, now); sh != nil {
+		loc := orgzone.Load(ctx, m.db, org).Location(0, time.Local)
+		if sh, start, end := shifts.ActiveAtIn(list, now, loc); sh != nil {
 			cur = &ShiftInfo{ID: sh.ID, Name: sh.Name, Start: start.UnixMilli(), End: end.UnixMilli()}
 		}
 		seen := map[string]bool{}
@@ -465,7 +470,11 @@ func (m *machineEvents) publishOEE(ctx context.Context) {
 	byTopic := map[string][]OEEPayload{}
 	var order []string
 	now := time.Now()
-	snaps := m.oee.SnapshotsNow(ctx, now)
+	snaps, err := m.oee.SnapshotsNow(ctx)
+	if err != nil {
+		log.Printf("[UNS] OEE: %v", err)
+		return
+	}
 	for i := range snaps {
 		p := &snaps[i]
 		var node *topics.Node
@@ -481,8 +490,8 @@ func (m *machineEvents) publishOEE(ctx context.Context) {
 		}
 		s := p.Snapshot
 		pl := OEEPayload{ProfileID: p.ProfileID, Profile: p.Name, OEE: s.OEE, Availability: s.Availability,
-			Performance: s.Performance, Quality: s.Quality, WindowMinutes: s.WindowMinutes,
-			PlannedMinutes: s.PlannedMinutes, Unplanned: s.Unplanned, Target: s.Target,
+			Performance: s.Performance, Quality: s.Quality, Missing: s.Missing, WindowMinutes: s.WindowMinutes,
+			PlannedMinutes: s.PlannedMinutes, RunMinutes: s.RunMinutes, Coverage: s.Coverage, Unplanned: s.Unplanned, Target: s.Target,
 			PiecesProduced: s.PiecesProduced, PiecesGood: s.PiecesGood, Ts: now.UnixMilli()}
 		topic := node.OEE()
 		if _, ok := byTopic[topic]; !ok {

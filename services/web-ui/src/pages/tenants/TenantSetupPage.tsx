@@ -187,7 +187,7 @@ function TenantsTab({ site, setSite, isAdmin }: TabProps) {
                             <TableCell>{x.vat_number || x.fiscal_code || <Missing />}</TableCell>
                             <TableCell><span><Validity from={x.contract_from} to={x.contract_to} /></span></TableCell>
                             <TableCell>{t(`tb.cycle_${x.billing_cycle}`)}</TableCell>
-                            <TableCell className="text-right"><Figure v={x.area_m2 ?? 0} unit="m²" /></TableCell>
+                            <TableCell className="text-right">{x.area_m2 ? <Figure v={x.area_m2} unit="m²" /> : <Missing />}</TableCell>
                             <TableCell className="text-right">{isAdmin && <EditDelete name={x.name} onEdit={() => setE(x)} onDelete={() => x.id && del.mutate(x.id)} />}</TableCell>
                         </TableRow>
                     ))}
@@ -236,7 +236,7 @@ function UnitsTab({ site, setSite, isAdmin }: TabProps) {
                             <TableCell className="font-medium">{x.name}</TableCell>
                             <TableCell>{x.floor || <Missing />}</TableCell>
                             <TableCell>{name(x.tenant_id) ?? <span className="text-muted-foreground">{t('tb.vacant')}</span>}</TableCell>
-                            <TableCell className="text-right"><Figure v={x.area_m2} unit="m²" /></TableCell>
+                            <TableCell className="text-right">{x.area_m2 > 0 ? <Figure v={x.area_m2} unit="m²" /> : <Missing />}</TableCell>
                             <TableCell className="text-right">{isAdmin && <EditDelete name={x.name} onEdit={() => setE(x)} onDelete={() => x.id && del.mutate(x.id)} />}</TableCell>
                         </TableRow>
                     ))}

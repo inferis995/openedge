@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { FileText, Plus } from '@/components/icons';
 
 import {
-    parseEmails, reportsApi, saveBlob, type Definition, type PeriodSpec, type ReportFormat, type ReportTemplate,
+    parseEmails, reportsApi, type Definition, type PeriodSpec, type ReportFormat, type ReportTemplate,
 } from '@/api/reports';
 import { sitesApi } from '@/api/sites';
 import { tagsApi } from '@/api/tags';
@@ -20,9 +21,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
+import { saveBlob } from '@/lib/download';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import PeriodFields from './PeriodFields';
-import { contentsText, dateTime, FORMAT_LABEL, useCanManageReports } from './shared';
+import { canPrint, contentsText, dateTime, FORMAT_LABEL, periodProblem, templateProblems, useCanManageReports, wrongEmail } from './shared';
 import TemplateEditor, { type TemplateDraft } from './TemplateEditor';
 
 const YESTERDAY: PeriodSpec = { kind: 'day', offset: -1 };
@@ -44,14 +46,18 @@ export default function TemplatesTab({ onArchive }: { onArchive: () => void }) {
     const examples = Object.entries(meta?.shipped_templates ?? {});
 
     const [draft, setDraft] = useState<TemplateDraft | null>(null);
+    const [checked, setChecked] = useState<'save' | 'print' | null>(null);
+    const form = useRef<HTMLDivElement>(null);
     const [picking, setPicking] = useState(false);
     const [runFor, setRunFor] = useState<{ tpl: ReportTemplate; period: PeriodSpec; emails: string } | null>(null);
+    const [runTried, setRunTried] = useState(false);
+    const runForm = useRef<HTMLDivElement>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const refresh = (key: string) => void qc.invalidateQueries({ queryKey: [key] });
 
     const save = useMutation({
         mutationFn: (d: TemplateDraft) => reportsApi.saveTemplate(d),
-        onSuccess: () => { setDraft(null); refresh('report-templates'); toast.success(t('scheduledReports.template_saved')); },
+        onSuccess: () => { open(null); refresh('report-templates'); toast.success(t('scheduledReports.template_saved')); },
         onError: (e) => showApiError(e),
     });
     const remove = useMutation({
@@ -85,8 +91,36 @@ export default function TemplatesTab({ onArchive }: { onArchive: () => void }) {
     const previewLabel = (key: string, format: ReportFormat) =>
         (busy === `${key}-${format}` ? t('reportsPage.preparing') : t(`scheduledReports.preview_${format}`));
 
+    const open = (d: TemplateDraft | null) => { setChecked(null); setDraft(d); };
+    /** Does what is asked of the draft, or marks what is missing and goes to the first of it. */
+    const withDraft = (what: 'save' | 'print', go: (d: TemplateDraft) => void) => {
+        if (!draft) return;
+        const p = templateProblems(draft.name, draft.definition);
+        if (canPrint(p) && (what === 'print' || !p.name)) {
+            setChecked(null);
+            go(draft);
+            return;
+        }
+        flushSync(() => setChecked(what));
+        const first = form.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-missing="true"]');
+        first?.focus();
+        first?.scrollIntoView?.({ block: 'center' });
+    };
+
+    const notAnEmail = wrongEmail(runFor?.emails ?? '');
+    const askRun = (tpl: ReportTemplate) => { setRunTried(false); setRunFor({ tpl, period: YESTERDAY, emails: '' }); };
+    const startRun = () => {
+        if (!runFor) return;
+        if (!periodProblem(runFor.period) && !notAnEmail) {
+            run.mutate(runFor);
+            return;
+        }
+        flushSync(() => setRunTried(true));
+        runForm.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    };
+
     const calendarName = (ref: string) => presets[ref]?.name ?? calendars.find((c) => `calendar:${c.id}` === ref)?.name ?? ref;
-    const newTemplate = () => setDraft({ name: '', description: '', definition: blankDefinition() });
+    const newTemplate = () => open({ name: '', description: '', definition: blankDefinition() });
     const actions = canManage && (
         <div className="flex flex-wrap gap-2">
             {examples.length > 0 && <Button variant="outline" onClick={() => setPicking(true)}>{t('scheduledReports.from_example')}</Button>}
@@ -136,8 +170,8 @@ export default function TemplatesTab({ onArchive }: { onArchive: () => void }) {
                                                     { id: 'pdf', label: previewLabel(key, 'pdf'), primary: true, disabled: busy !== null, onSelect: () => file('pdf') },
                                                     { id: 'xlsx', label: previewLabel(key, 'xlsx'), disabled: busy !== null, onSelect: () => file('xlsx') },
                                                     ...(canManage ? [
-                                                        { id: 'run', label: t('scheduledReports.run_now'), onSelect: () => setRunFor({ tpl, period: YESTERDAY, emails: '' }) },
-                                                        { id: 'edit', label: t('common.edit'), onSelect: () => setDraft({ id: tpl.id, name: tpl.name, description: tpl.description, definition: tpl.definition }) },
+                                                        { id: 'run', label: t('scheduledReports.run_now'), onSelect: () => askRun(tpl) },
+                                                        { id: 'edit', label: t('common.edit'), onSelect: () => open({ id: tpl.id, name: tpl.name, description: tpl.description, definition: tpl.definition }) },
                                                         {
                                                             id: 'delete', label: t('common.delete'), destructive: true, separatorBefore: true,
                                                             onSelect: () => void confirmAction({
@@ -168,7 +202,7 @@ export default function TemplatesTab({ onArchive }: { onArchive: () => void }) {
                                 <button type="button" className="w-full px-6 py-2.5 text-left hover:bg-muted/60 focus-visible:-outline-offset-2 max-sm:px-5"
                                     onClick={() => {
                                         setPicking(false);
-                                        setDraft({ name: d.title, description: '', definition: JSON.parse(JSON.stringify(d)) as Definition });
+                                        open({ name: d.title, description: '', definition: JSON.parse(JSON.stringify(d)) as Definition });
                                     }}>
                                     <span className="block text-sm font-medium">{d.title}</span>
                                     <span className="block text-xs text-muted-foreground">{contentsText(d.sections, t)}</span>
@@ -179,23 +213,25 @@ export default function TemplatesTab({ onArchive }: { onArchive: () => void }) {
                 </DialogContent>
             </Dialog>
 
-            <Dialog open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
+            <Dialog open={!!draft} onOpenChange={(o) => !o && open(null)}>
                 <DialogContent className="max-w-4xl">
                     <DialogHeader><DialogTitle>{t(draft?.id ? 'scheduledReports.edit_template' : 'scheduledReports.new_template')}</DialogTitle></DialogHeader>
                     {draft && (
                         <>
-                            <TemplateEditor draft={draft} onChange={setDraft} tags={tags} sites={sites} presets={presets} calendars={calendars} />
+                            <div ref={form}>
+                                <TemplateEditor draft={draft} onChange={setDraft} checked={checked} tags={tags} sites={sites} presets={presets} calendars={calendars} />
+                            </div>
                             <DialogFooter>
                                 <div className="flex items-center gap-2 max-sm:mt-1 sm:mr-auto" title={t('scheduledReports.editor.preview_hint')}>
                                     {(['pdf', 'xlsx'] as const).map((f) => (
                                         <Button key={f} variant="ghost" className="max-sm:flex-1" disabled={busy !== null}
-                                            onClick={() => void preview('draft', f, () => reportsApi.previewDefinition(draft.definition, YESTERDAY, f))}>
+                                            onClick={() => withDraft('print', (d) => void preview('draft', f, () => reportsApi.previewDefinition(d.definition, YESTERDAY, f)))}>
                                             {previewLabel('draft', f)}
                                         </Button>
                                     ))}
                                 </div>
-                                <Button variant="outline" onClick={() => setDraft(null)}>{t('common.cancel')}</Button>
-                                <Button disabled={save.isPending} onClick={() => save.mutate(draft)}>{t('scheduledReports.save_template')}</Button>
+                                <Button variant="outline" onClick={() => open(null)}>{t('common.cancel')}</Button>
+                                <Button disabled={save.isPending} onClick={() => withDraft('save', (d) => save.mutate(d))}>{t('scheduledReports.save_template')}</Button>
                             </DialogFooter>
                         </>
                     )}
@@ -209,16 +245,17 @@ export default function TemplatesTab({ onArchive }: { onArchive: () => void }) {
                         <DialogDescription>{t('scheduledReports.run_hint', { formats: `${FORMAT_LABEL.pdf}, ${FORMAT_LABEL.xlsx}` })}</DialogDescription>
                     </DialogHeader>
                     {runFor && (
-                        <div className="space-y-4">
-                            <PeriodFields value={runFor.period} onChange={(period) => setRunFor({ ...runFor, period })} />
-                            <Field label={t('scheduledReports.run_emails')} htmlFor="run-emails" optional hint={t('scheduledReports.schedule.emails_hint')}>
-                                <Textarea id="run-emails" rows={2} value={runFor.emails} onChange={(e) => setRunFor({ ...runFor, emails: e.target.value })} />
+                        <div ref={runForm} className="space-y-4">
+                            <PeriodFields value={runFor.period} checked={runTried} onChange={(period) => setRunFor({ ...runFor, period })} />
+                            <Field label={t('scheduledReports.run_emails')} htmlFor="run-emails" optional hint={t('scheduledReports.schedule.emails_hint')}
+                                error={runTried && notAnEmail ? t('scheduledReports.problem.email', { address: notAnEmail }) : undefined}>
+                                <Textarea id="run-emails" rows={2} value={runFor.emails} aria-invalid={runTried && !!notAnEmail} onChange={(e) => setRunFor({ ...runFor, emails: e.target.value })} />
                             </Field>
                         </div>
                     )}
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setRunFor(null)}>{t('common.cancel')}</Button>
-                        <Button disabled={run.isPending} onClick={() => runFor && run.mutate(runFor)}>{t('scheduledReports.run_now')}</Button>
+                        <Button disabled={run.isPending} onClick={startRun}>{t('scheduledReports.run_now')}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

@@ -27,13 +27,53 @@ const DialogOverlay = React.forwardRef<
 ))
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
+const origins = new WeakMap<Element, HTMLElement[]>()
+
+/**
+ * What to go back to when a dialog closes: what had the focus, and of a menu that is gone by then its button.
+ * Of a dialog that took the place of another one, then, what the first was opened from.
+ */
+function openedFrom(el: Element | null): HTMLElement[] {
+    const menu = el?.closest("[role=menu]")
+    const from = menu ? document.getElementById(menu.getAttribute("aria-labelledby") ?? "") : el
+    const before = el?.closest("[role=dialog]")
+    return [...(from instanceof HTMLElement && from !== document.body ? [from] : []), ...((before && origins.get(before)) ?? [])]
+}
+
+/** It exists only while the dialog is open: its first render is the moment it opens. */
+const Panel = React.forwardRef<
+    React.ElementRef<typeof DialogPrimitive.Content>,
+    React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
+>(({ onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
+    const [from] = React.useState(() => openedFrom(document.activeElement))
+    return (
+        <DialogPrimitive.Content
+            ref={ref}
+            onOpenAutoFocus={(e) => {
+                if (e.currentTarget instanceof Element) origins.set(e.currentTarget, from)
+                onOpenAutoFocus?.(e)
+            }}
+            onCloseAutoFocus={(e) => {
+                onCloseAutoFocus?.(e)
+                // Radix knows only a DialogTrigger, and these are opened by a state.
+                const back = from.find((el) => el.isConnected)
+                if (e.defaultPrevented || !back) return
+                e.preventDefault()
+                back.focus()
+            }}
+            {...props}
+        />
+    )
+})
+Panel.displayName = "DialogPanel"
+
 const DialogContent = React.forwardRef<
     React.ElementRef<typeof DialogPrimitive.Content>,
     React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
 >(({ className, children, ...props }, ref) => (
     <DialogPortal>
         <DialogOverlay />
-        <DialogPrimitive.Content
+        <Panel
             ref={ref}
             className={cn(
                 "fixed left-[50%] top-[50%] z-50 grid w-[calc(100vw-2rem)] grid-cols-[minmax(0,1fr)] max-w-lg translate-x-[-50%] translate-y-[-50%] max-h-[90dvh] overflow-y-auto overscroll-contain gap-4 border bg-card p-6 text-card-foreground shadow-lg duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 sm:rounded-lg max-sm:data-[state=open]:slide-in-from-bottom-8",
@@ -51,7 +91,7 @@ const DialogContent = React.forwardRef<
                 <X className="size-5" />
                 <span className="sr-only">{i18n.t("common.close")}</span>
             </DialogPrimitive.Close>
-        </DialogPrimitive.Content>
+        </Panel>
     </DialogPortal>
 ))
 DialogContent.displayName = DialogPrimitive.Content.displayName

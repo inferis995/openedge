@@ -6,6 +6,7 @@ import '@/i18n';
 import i18n from '@/i18n';
 import { tagsApi } from '@/api/tags';
 import { gatewaysApi } from '@/api/gateways';
+import { historyApi } from '@/api/history';
 import { alarmsApi } from '@/api/alarms';
 import { modulesApi } from '@/api/modules';
 import * as confirm from '@/lib/confirm';
@@ -53,6 +54,7 @@ beforeEach(async () => {
     vi.spyOn(alarmsApi, 'getActiveAlarms').mockResolvedValue([]);
     vi.spyOn(alarmsApi, 'getAllAlarmCounts').mockResolvedValue({});
     vi.spyOn(modulesApi, 'forOrg').mockRejectedValue(new Error('offline'));
+    vi.spyOn(historyApi.storage, 'list').mockRejectedValue(new Error('offline'));
 });
 afterEach(() => {
     vi.restoreAllMocks();

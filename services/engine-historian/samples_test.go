@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"reflect"
@@ -12,6 +13,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
 // What the history has of a sample that is not a plain good value: one nobody
@@ -21,31 +23,31 @@ import (
 // feed is a tag and the rows its samples made.
 type feed struct {
 	s    *HistorianService
-	b    *baselines
 	tag  *TagInfo
 	rows []historyRow
 }
 
 func newFeed(s *HistorianService, deadband float64) *feed {
-	return &feed{s: s, b: &s.base, tag: &TagInfo{ID: 42, GatewayID: 7, Alias: "level", Historize: true, HistorizeDeadband: deadband}}
+	return &feed{s: s, tag: &TagInfo{ID: 42, GatewayID: 7, Alias: "level", Historize: true, HistorizeDeadband: deadband}}
 }
 
 func (f *feed) sample(v interface{}, ts int64, q int) {
-	if r, ok := f.s.row(f.b, f.s.cache, f.tag, v, ts, q, "mqtt"); ok {
-		f.rows = append(f.rows, r)
-	}
+	f.rows = append(f.rows, f.s.offer(f.tag, MQTTPayload{V: v, Ts: ts, Q: q}, "mqtt", &message{At: ts})...)
 }
 
-// got is the rows as "value source", "-" for a gap.
+// got is the rows as "value source", "-" for a gap and ~ after a value that is
+// uncertain.
 func (f *feed) got() []string { return described(f.rows) }
 
 func described(rows []historyRow) []string {
 	out := []string{}
 	for i := range rows {
-		r := &rows[i]
-		v := "-"
+		r, v := &rows[i], "-"
 		if r.value.Valid {
 			v = strconv.FormatFloat(r.value.Float64, 'g', -1, 64)
+		}
+		if r.quality == uncertain {
+			v += "~"
 		}
 		out = append(out, v+" "+r.source)
 	}
@@ -70,7 +72,7 @@ func TestATagThatCannotBeReadIsOneGap(t *testing.T) {
 			f.sample(nothing, now+i*1000, 2)
 		}
 		f.sample(20.0, now+200_000, 0)
-		wantRows(t, "bad with "+name, f.got(), "20 mqtt", "- offline", "20 mqtt")
+		wantRows(t, "bad with "+name, f.got(), "20 mqtt", "- mqtt", "20 mqtt")
 	}
 }
 
@@ -83,7 +85,7 @@ func TestANumberThatIsNotOneIsAGap(t *testing.T) {
 	f.sample(math.Inf(1), now+2000, 0)
 	f.sample("NaN", now+3000, 0)
 	f.sample(21.0, now+4000, 0)
-	wantRows(t, "NaN", f.got(), "20 mqtt", "- offline", "21 mqtt")
+	wantRows(t, "NaN", f.got(), "20 mqtt", "- mqtt", "21 mqtt")
 }
 
 // Some drivers send the last value again, with the time it was read at.
@@ -93,7 +95,7 @@ func TestAGapAtTheTimeOfTheLastValueIsNotTakenForIt(t *testing.T) {
 	f.sample(20.0, now, 0)
 	f.sample(20.0, now, 2)
 	f.sample(20.0, now, 2)
-	wantRows(t, "bad at the same time", f.got(), "20 mqtt", "- offline")
+	wantRows(t, "bad at the same time", f.got(), "20 mqtt", "- mqtt")
 	if len(f.rows) == 2 && !f.rows[1].at.After(f.rows[0].at) {
 		t.Error("the gap has the time of the value: the INSERT would leave it out as the same sample")
 	}
@@ -108,7 +110,7 @@ func TestAnUncertainValueIsKeptAndSaysSo(t *testing.T) {
 	f.sample(20.2, now+2000, 1) // within the deadband
 	f.sample(23.0, now+3000, 1)
 	f.sample(23.0, now+4000, 0)
-	wantRows(t, "uncertain", f.got(), "20 mqtt", "20.1 uncertain", "23 uncertain", "23 mqtt")
+	wantRows(t, "uncertain", f.got(), "20 mqtt", "20.1~ mqtt", "23~ mqtt", "23 mqtt")
 }
 
 // A backlog older than what is stored already: its outage is one gap too.
@@ -123,7 +125,7 @@ func TestTheGapOfABacklogIsOne(t *testing.T) {
 	f.sample(nil, old+3000, 2)
 	f.sample(21.0, old+4000, 0)
 	f.sample(nil, old+5000, 2)
-	wantRows(t, "backlog", f.got(), "30 mqtt", "20 mqtt", "- offline", "21 mqtt", "- offline")
+	wantRows(t, "backlog", f.got(), "30 mqtt", "20 mqtt", "- mqtt", "21 mqtt", "- mqtt")
 }
 
 // The historian is restarted while a device is off: no second marker. After
@@ -131,7 +133,8 @@ func TestTheGapOfABacklogIsOne(t *testing.T) {
 func TestAGapGoesOnAcrossARestart(t *testing.T) {
 	store := &memStore{m: map[string]string{}}
 	now := time.Now().UnixMilli()
-	f := newFeed(&HistorianService{cache: store}, 0)
+	service := func() *HistorianService { s := historian(t, nil); s.cache = store; return s }
+	f := newFeed(service(), 0)
 	f.sample(20.0, now, 0)
 	f.sample(nil, now+1000, 2)
 	for _, r := range f.rows {
@@ -140,14 +143,14 @@ func TestAGapGoesOnAcrossARestart(t *testing.T) {
 	if err := f.s.base.save(store); err != nil {
 		t.Fatal(err)
 	}
-	next := newFeed(&HistorianService{cache: store}, 0)
+	next := newFeed(service(), 0)
 	next.sample(nil, now+2000, 2)
 	wantRows(t, "after a clean stop", next.got())
-	killed := newFeed(&HistorianService{cache: store}, 0)
-	killed.b.suspect = true
+	killed := newFeed(service(), 0)
+	killed.s.base.suspect = true
 	killed.sample(nil, now+2000, 2)
 	killed.sample(nil, now+3000, 2)
-	wantRows(t, "after a crash", killed.got(), "- offline")
+	wantRows(t, "after a crash", killed.got(), "- mqtt")
 }
 
 // A clock years ahead: the value is kept at the time it arrived, counted, and
@@ -165,31 +168,129 @@ func TestASampleFromTheFuture(t *testing.T) {
 		{"in the past", arrived - 5000, arrived - 5000, 0},
 		{"thirty seconds ahead", arrived + 30_000, arrived + 30_000, 0},
 		{"two hours ahead", arrived + 7200_000, arrived, 1},
+		{"in 1980", 330_000_000_000, arrived, 1},
 		{"years ahead", arrived + 10*365*86400_000, arrived, 1},
 		{"no time", 0, arrived, 0},
 	} {
-		before := s.history.health.future.Load()
-		if got := s.sampleTime(f.tag, arrived, c.ts); got != c.want {
+		before := s.history.health.redated.Load()
+		if got, _ := s.takenAt(f.tag, arrived, c.ts); got != c.want {
 			t.Errorf("%s: stored at %+d ms from its arrival, want %+d", c.name, got-arrived, c.want-arrived)
 		}
-		if n := s.history.health.future.Load() - before; n != c.isCounted {
+		if n := s.history.health.redated.Load() - before; n != c.isCounted {
 			t.Errorf("%s: counted %d times", c.name, n)
 		}
 	}
 
-	f.sample(20.0, s.sampleTime(f.tag, arrived, arrived+7200_000), 0)
+	redated, _ := s.takenAt(f.tag, arrived, arrived+7200_000)
+	f.sample(20.0, redated, 0)
 	f.sample(20.0, arrived+1000, 0) // unchanged, not a late one to keep whatever it says
 	f.sample(21.0, arrived+2000, 0)
 	wantRows(t, "after a wrong clock", f.got(), "20 mqtt", "21 mqtt")
 }
 
+// Readings from before what the history keeps: of a log that is emptied they
+// are left out, for they are not of this minute; a device that is weeks behind
+// is heard now, whatever it says.
+func TestReadingsOlderThanTheHistory(t *testing.T) {
+	const day = 86400_000
+	now := time.Now().UnixMilli()
+	for _, c := range []struct {
+		name          string
+		known         bool // the tag has a row of 50 days ago
+		n             int64
+		every, behind func(i int64) int64
+		want          []string
+		left, redated int64
+	}{
+		{name: "a log that goes on from the last row", known: true, n: 46,
+			every: func(i int64) int64 { return i * 10 }, behind: func(i int64) int64 { return (45 - i) * day },
+			want: numbers(15, 45), left: 15},
+		{name: "a clock 45 days behind", n: 40,
+			every: func(i int64) int64 { return i * 10_000 }, behind: func(int64) int64 { return 45 * day },
+			want: numbers(0, 39), redated: 40},
+		{name: "a clock 45 days behind, of a tag that had a good one", known: true, n: 40,
+			every: func(i int64) int64 { return i * 10_000 }, behind: func(i int64) int64 { return 60*day - i%3*200 },
+			want: numbers(0, 39), redated: 40},
+		{name: "a clock behind that runs a little fast, a reading every eight hours", n: 40,
+			every: func(i int64) int64 { return i * day / 3 }, behind: func(i int64) int64 { return 60*day - i*3000 },
+			want: numbers(0, 39), redated: 40},
+		{name: "a log a long time after the clock was wrong", known: true, n: 60,
+			every: func(i int64) int64 {
+				if i == 0 {
+					return -100 * day
+				}
+				return i * 10
+			},
+			behind: func(i int64) int64 {
+				if i == 0 {
+					return 40 * day
+				}
+				return (60-i)*day/3 + 30*day
+			},
+			want: numbers(0, 0), left: 59, redated: 1},
+		{name: "a clock that was set back", n: 20,
+			every: func(i int64) int64 { return i * 10_000 }, behind: func(i int64) int64 { return (45 + i/10*300) * day },
+			want: numbers(0, 19), redated: 20},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFeed(keepingAMonth(t, map[bool]int64{true: now - 50*day}[c.known]), 0)
+			s := f.s
+			for i := range c.n {
+				arrived := now + c.every(i)
+				if at, ok := s.takenAt(f.tag, arrived, arrived-c.behind(i)); ok {
+					f.rows = append(f.rows, s.offer(f.tag, MQTTPayload{V: float64(i), Ts: at}, "mqtt", &message{At: arrived})...)
+				}
+			}
+			wantRows(t, "stored", f.got(), c.want...)
+			if h := s.history.health; h.expired.Load() != c.left || h.redated.Load() != c.redated {
+				t.Errorf("%d left out and %d redated, want %d and %d", h.expired.Load(), h.redated.Load(), c.left, c.redated)
+			}
+		})
+	}
+}
+
+// keepingAMonth is a service that keeps thirty days, and has a row of the tag
+// taken at last (0: none).
+func keepingAMonth(t *testing.T, last int64) *HistorianService {
+	redis := map[string]string{}
+	if last != 0 {
+		saved, _ := json.Marshal(savedBaseline{V: -1.0, Ts: last})
+		redis[lastRowKey(42)] = string(saved)
+	}
+	s := historian(t, redis)
+	s.history = testWriter(nil, nil)
+	s.kept = 30 * 24 * time.Hour
+	return s
+}
+
+func numbers(from, to int) (rows []string) {
+	for ; from <= to; from++ {
+		rows = append(rows, strconv.Itoa(from)+" mqtt")
+	}
+	return rows
+}
+
+// A Sparkplug metric of a log says when it was read, and its message when it
+// was sent, which is no time for the reading.
+func TestALogInSparkplugMessages(t *testing.T) {
+	const day = 86400_000
+	now := time.Now().UnixMilli()
+	s := keepingAMonth(t, now-50*day)
+	f, data := newFeed(s, 0), &sparkplug.TopicInfo{MessageType: sparkplug.MessageTypeDDATA}
+	for i := range int64(3) {
+		m := &sparkplug.Metric{Value: 2.0, Timestamp: now - 45*day + i*day}
+		if p, ok := s.metricSample(f.tag, data, m, now, now+i); ok {
+			t.Errorf("a reading of 45 days ago is one of %s", time.UnixMilli(p.Ts))
+		}
+	}
+}
+
 // An installation that already has a last value from the future, in Redis,
 // goes on from the present.
 func TestALastValueFromTheFutureIsForgotten(t *testing.T) {
-	k, v := previously(42, 20.0, 0)
-	last, lv := lastStored(42, -24*365*time.Hour)
-	f := newFeed(historian(t, map[string]string{k: v, last: lv}), 0)
 	now := time.Now().UnixMilli()
+	next, _ := json.Marshal(savedBaseline{V: 20.0, Ts: now + 365*86400_000})
+	f := newFeed(historian(t, map[string]string{lastRowKey(42): string(next)}), 0)
 	f.sample(20.0, now, 0)
 	f.sample(20.0, now+1000, 0)
 	f.sample(20.0, now+2000, 0)
@@ -213,11 +314,17 @@ func TestAGatewayThatGoesAwayIsOneGapPerTag(t *testing.T) {
 	dead.tag.ID = 43
 	reading.sample(20.0, now, 0)
 	dead.sample(nil, now, 2)
-	rows := s.offlineMarkers([]int{42, 43}, now+1000)
+	lost := func(at int64) (rows []historyRow) {
+		for _, id := range []int{42, 43} {
+			rows = append(rows, s.endValue(&TagInfo{ID: id, Historize: true}, time.UnixMilli(at))...)
+		}
+		return rows
+	}
+	rows := lost(now + 1000)
 	if len(rows) != 1 || rows[0].tagID != 42 || rows[0].value.Valid || rows[0].source != "offline" {
 		t.Errorf("one marker for the tag that was reading: %+v", rows)
 	}
-	if again := s.offlineMarkers([]int{42, 43}, now+11_000); len(again) != 0 {
+	if again := lost(now + 11_000); len(again) != 0 {
 		t.Errorf("and none at the next heartbeat: %+v", again)
 	}
 }
@@ -238,7 +345,7 @@ func TestOnlyAChangeOfStatusIsAnEvent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	service := func() *HistorianService { s := offline(t); s.db = db; return s }
+	service := func() *HistorianService { s := offline(t); s.db, s.uns = db, uns.NewDirectory(db); return s }
 	s := service()
 	for i := range 20 {
 		send(s, i, "online")
@@ -287,7 +394,7 @@ func newDevice(t *testing.T) *device {
 	db := testSchema(t)
 	d.s.db, d.s.tags = db, newTagDirectory(db)
 	d.s.history = testWriter(db, nil)
-	d.s.events, d.s.deviceTagMap = make(chan func(), 10), map[string]map[int]bool{}
+	d.s.events = make(chan func(), 10)
 	d.s.send = func(topic string, payload []byte) error {
 		p, err := sparkplug.DecodePayloadProtobuf(payload)
 		if err != nil || len(p.Metrics) != 1 || p.Metrics[0].Value != true {
@@ -389,9 +496,9 @@ func TestABirthEndsTheGap(t *testing.T) {
 	at := time.Now().Add(-time.Minute).UnixMilli()
 	d.says("DBIRTH", theirs, at, metric("Supply Temp", 5, 20.0, at))
 	wantRows(t, "a metric that cannot be read", d.says("DDATA", theirs, at+1000,
-		sparkplug.Metric{Alias: 5, DataType: sparkplug.DataTypeDouble, IsNull: true, Timestamp: at + 1000, Quality: sparkplug.QualityBad}), "- offline")
+		sparkplug.Metric{Alias: 5, DataType: sparkplug.DataTypeDouble, IsNull: true, Timestamp: at + 1000, Quality: sparkplug.QualityBad}), "- sparkplug_b")
 	wantRows(t, "its birth", d.says("DBIRTH", theirs, at+9000, metric("Supply Temp", 5, 20.0, at)), "20 sparkplug_b")
-	if last := d.s.replayed.get(1, nil); last.quality != 0 || last.at != at+9000 {
+	if last := d.s.base.get(1, nil); last.quality != 0 || last.at != at+9000 {
 		t.Errorf("the tag is not good again from its birth: %+v", last)
 	}
 }

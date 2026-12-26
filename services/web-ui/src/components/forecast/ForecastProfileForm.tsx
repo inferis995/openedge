@@ -68,43 +68,46 @@ export function ForecastProfileForm({ scope, scopeId, profile, canEdit = true, s
         }
     };
 
-    // Pinned like DialogFooter, on the dialog's own background.
+    // Pinned like DialogFooter, on the dialog's own background. The boxes around
+    // it are only names, or it could not rise above where the form begins.
     const footer = sticky
-        ? 'sticky -bottom-6 z-10 -mx-6 -mb-6 border-t bg-card px-6 py-3 max-sm:-bottom-5 max-sm:-mx-5 max-sm:-mb-5 max-sm:px-5 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]'
+        ? 'sticky mt-6 -bottom-6 z-10 -mx-6 -mb-6 border-t bg-card px-6 py-3 max-sm:-bottom-5 max-sm:-mx-5 max-sm:-mb-5 max-sm:px-5 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]'
         : 'border-t pt-4';
 
     return (
-        <div className="space-y-6">
-            <div className="grid gap-4 sm:grid-cols-3">
-                <Field label={t('forecast.field_enabled')} htmlFor={`fc-enabled-${scope}`}>
-                    <Select value={enabled} onValueChange={setEnabled} disabled={!canEdit}>
-                        <SelectTrigger id={`fc-enabled-${scope}`}><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value={INHERIT}>{t('forecast.inherit', { value: inh.enabled ? t('forecast.on') : t('forecast.off') })}</SelectItem>
-                            <SelectItem value="on">{t('forecast.on')}</SelectItem>
-                            <SelectItem value="off">{t('forecast.off')}</SelectItem>
-                        </SelectContent>
-                    </Select>
-                </Field>
-                <Field label={t('forecast.field_kind')} htmlFor={`fc-kind-${scope}`}>
-                    <Select value={kind} onValueChange={setKind} disabled={!canEdit}>
-                        <SelectTrigger id={`fc-kind-${scope}`}><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value={INHERIT}>{t('forecast.inherit', { value: t(`forecast.kind_${inh.kind}`) })}</SelectItem>
-                            {FORECAST_KINDS.map(k => <SelectItem key={k} value={k}>{t(`forecast.kind_${k}`)}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                </Field>
-                <Field label={t('forecast.field_horizon')} htmlFor={`fc-horizon-${scope}`}
-                    error={horizonOk ? undefined : t('forecast.horizon_invalid', { max: MAX_HORIZON_HOURS })}>
-                    <div className="flex items-center gap-2">
-                        <Input id={`fc-horizon-${scope}`} inputMode="numeric" value={horizon} disabled={!canEdit}
-                            onChange={e => setHorizon(e.target.value.replace(/[^0-9]/g, ''))}
-                            placeholder={t('forecast.inherit', { value: `${inh.horizon_hours}` })}
-                            aria-invalid={!horizonOk} className={horizonOk ? '' : 'border-destructive'} />
-                        <span className="shrink-0 text-sm text-muted-foreground">{t('forecast.hours')}</span>
-                    </div>
-                </Field>
+        <div className={sticky ? 'contents' : 'space-y-6'}>
+            <div className={sticky ? 'mt-4 @container' : '@container'}>
+                <div className="grid gap-4 @xl:grid-cols-3">
+                    <Field label={t('forecast.field_enabled')} htmlFor={`fc-enabled-${scope}`}>
+                        <Select value={enabled} onValueChange={setEnabled} disabled={!canEdit}>
+                            <SelectTrigger id={`fc-enabled-${scope}`}><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={INHERIT}>{t('forecast.inherit', { value: inh.enabled ? t('forecast.on') : t('forecast.off') })}</SelectItem>
+                                <SelectItem value="on">{t('forecast.on')}</SelectItem>
+                                <SelectItem value="off">{t('forecast.off')}</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </Field>
+                    <Field label={t('forecast.field_kind')} htmlFor={`fc-kind-${scope}`}>
+                        <Select value={kind} onValueChange={setKind} disabled={!canEdit}>
+                            <SelectTrigger id={`fc-kind-${scope}`}><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={INHERIT}>{t('forecast.inherit', { value: t(`forecast.kind_${inh.kind}`) })}</SelectItem>
+                                {FORECAST_KINDS.map(k => <SelectItem key={k} value={k}>{t(`forecast.kind_${k}`)}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                    </Field>
+                    <Field label={t('forecast.field_horizon')} htmlFor={`fc-horizon-${scope}`}
+                        error={horizonOk ? undefined : t('forecast.horizon_invalid', { max: MAX_HORIZON_HOURS })}>
+                        <div className="flex items-center gap-2">
+                            <Input id={`fc-horizon-${scope}`} inputMode="numeric" value={horizon} disabled={!canEdit}
+                                onChange={e => setHorizon(e.target.value.replace(/[^0-9]/g, ''))}
+                                placeholder={t('forecast.inherit', { value: `${inh.horizon_hours}` })}
+                                aria-invalid={!horizonOk} className={horizonOk ? '' : 'border-destructive'} />
+                            <span className="shrink-0 text-sm text-muted-foreground">{t('forecast.hours')}</span>
+                        </div>
+                    </Field>
+                </div>
             </div>
 
             {canEdit && (

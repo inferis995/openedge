@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"strings"
 	"sync"
@@ -157,7 +158,8 @@ func (p *Publisher) SetTopics(t map[int]string) {
 // Publish publishes one value of one tag, as the publish mode says: on the
 // namespace (always, unless the mode is sparkplug_only with Sparkplug on),
 // and as Sparkplug (unless the mode is legacy_only). euScaled says the value
-// is in engineering units already.
+// is in engineering units already. A number that is not finite goes out as no
+// value, of bad quality.
 func (p *Publisher) Publish(tagID int, value interface{}, quality int, ts int64, euScaled bool) error {
 	return p.PublishSource(tagID, value, quality, ts, euScaled, 0)
 }
@@ -168,6 +170,9 @@ func (p *Publisher) Publish(tagID int, value interface{}, quality int, ts int64,
 func (p *Publisher) PublishSource(tagID int, value interface{}, quality int, ts int64, euScaled bool, sourceUs int64) error {
 	if p == nil {
 		return fmt.Errorf("no publisher")
+	}
+	if !finite(value) {
+		value, quality = nil, legacyBad
 	}
 	mode := models.PublishModeDual
 	if p.mode != nil {
@@ -190,6 +195,19 @@ func (p *Publisher) PublishSource(tagID int, value interface{}, quality int, ts 
 	return uns.PublishValue(p.mqtt, topic, models.TagPayload{
 		TagID: tagID, OrgID: org, Value: value, Timestamp: ts, Quality: quality, EUScaled: euScaled, SourceUs: sourceUs,
 	})
+}
+
+// legacyBad is a bad value in the payload's scale (0 good, 1 uncertain, 2 bad).
+const legacyBad = 2
+
+// finite says that a value is a reading: a float register of a transmitter in
+// fault holds a NaN or an infinity, which JSON cannot write.
+func finite(value interface{}) bool {
+	f, ok := value.(float64)
+	if f32, single := value.(float32); single {
+		f, ok = float64(f32), true
+	}
+	return !ok || !math.IsNaN(f) && !math.IsInf(f, 0)
 }
 
 // SetOnline tells the edge node whether the gateway reaches its devices

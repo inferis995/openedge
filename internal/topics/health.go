@@ -76,3 +76,8 @@ func ParseHealth(topic string) (orgID, gatewayID int, ok bool) {
 	}
 	return 0, 0, false
 }
+
+// TagsChanged tells the services that keep the tags in memory (the historian)
+// that some of an organization's changed: its id is the payload, 0 for every
+// one.
+const TagsChanged = "sys/command/tags-changed"

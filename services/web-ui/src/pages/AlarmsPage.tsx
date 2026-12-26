@@ -19,6 +19,7 @@ import { tagsApi } from '@/api/tags';
 import { Tag } from '@/types';
 import { toast } from 'sonner';
 import { alarmTypeBadgeLabel } from '@/lib/alarmTypes';
+import { AlarmTrendLink } from '@/components/alarms/AlarmTrendLink';
 import { SeverityBadge, AlarmStatusBadge } from '@/components/alarms/SeverityBadge';
 import { formatLiveValue } from '@/lib/format';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -204,7 +205,7 @@ export default function AlarmsPage() {
     // What happened, and where: the message, with the tag and the type under it.
     const TagCell = ({ event, tagName }: { event: AlarmEvent; tagName: string }) => (
         <div className="min-w-0">
-            <Link to={`/alarms/${event.id}`} className="block truncate font-medium hover:underline" title={event.message}>{event.message || tagName}</Link>
+            <Link to={`/alarms/${event.id}`} className="line-clamp-2 font-medium hover:underline" title={event.message}>{event.message || tagName}</Link>
             <div className="truncate text-xs text-muted-foreground">
                 {[event.message ? tagName : '', event.alarm_type ? alarmTypeBadgeLabel(event.alarm_type) : ''].filter(Boolean).join(', ')}
             </div>
@@ -212,22 +213,22 @@ export default function AlarmsPage() {
     );
 
     const renderHistoryTable = () => (
-        <Table className="table-fixed min-w-[760px]">
+        <Table className="table-fixed min-w-[660px]">
             <TableHeader>
                 <TableRow>
                     <TableHead className="w-[110px]">{tr('alarmsPage.col_severity')}</TableHead>
                     <TableHead>{tr('alarmwf.col_alarm')}</TableHead>
-                    <TableHead className="w-[90px] text-right">{tr('alarmsPage.col_value')}</TableHead>
-                    <TableHead className="w-[170px]">{tr('alarmsPage.col_trigger_time')}</TableHead>
-                    <TableHead className="hidden xl:table-cell w-[170px]">{tr('alarmsPage.col_clear_time')}</TableHead>
-                    <TableHead className="hidden lg:table-cell w-[150px]">{tr('alarmsPage.col_ack_by')}</TableHead>
-                    <TableHead className="w-[120px]">{tr('alarmsPage.col_status')}</TableHead>
-                    {isAdmin() && <TableHead className="w-[56px] text-right"><span className="sr-only">{tr('common.actions')}</span></TableHead>}
+                    <TableHead className="w-[80px] text-right">{tr('alarmsPage.col_value')}</TableHead>
+                    <TableHead className="w-[130px]">{tr('alarmsPage.col_trigger_time')}</TableHead>
+                    <TableHead className="w-[130px] max-xl:hidden">{tr('alarmsPage.col_clear_time')}</TableHead>
+                    <TableHead className="w-[130px] max-xl:hidden">{tr('alarmsPage.col_ack_by')}</TableHead>
+                    <TableHead className="w-[140px]">{tr('alarmsPage.col_status')}</TableHead>
+                    <TableHead className="w-[96px] text-right"><span className="sr-only">{tr('common.actions')}</span></TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
                 {isLoading ? (
-                    <TableSkeletonRows cols={isAdmin() ? 8 : 7} />
+                    <TableSkeletonRows cols={8} />
                 ) : filteredHistory.length === 0 ? (
                     <TableRow>
                         <TableCell colSpan={8}>
@@ -244,20 +245,24 @@ export default function AlarmsPage() {
                             <TableCell className="max-w-0"><TagCell event={event} tagName={tagName} /></TableCell>
                             <TableCell className="text-right font-semibold tabular-nums">{event.value_at_trigger != null ? formatLiveValue(event.value_at_trigger, 2) : '–'}</TableCell>
                             <TableCell className="text-sm tabular-nums">{formatTime(event.trigger_time)}</TableCell>
-                            <TableCell className="hidden xl:table-cell text-sm tabular-nums">{formatTime(event.clear_time)}</TableCell>
-                            <TableCell className="hidden lg:table-cell">
+                            <TableCell className="text-sm tabular-nums max-xl:hidden">{formatTime(event.clear_time)}</TableCell>
+                            <TableCell className="max-xl:hidden">
                                 <div className="text-xs">
                                     {event.bg_ack_user || '–'}
                                     {event.bg_ack_user && <div className="text-muted-foreground">{formatTime(event.ack_time)}</div>}
                                 </div>
                             </TableCell>
-                            <TableCell><AlarmStatusBadge status={event.status} /></TableCell>
-                            {isAdmin() && (
-                                <TableCell className="text-right">
+                            <TableCell>
+                                <AlarmStatusBadge status={event.status} />
+                                {event.bg_ack_user && <div className="mt-0.5 text-xs text-muted-foreground xl:hidden">{tr('alarmwf.acked_by', { user: event.bg_ack_user })}</div>}
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap text-right">
+                                <AlarmTrendLink iconOnly tagId={event.tag_id} from={event.trigger_time} to={event.clear_time} />
+                                {isAdmin() && (
                                     <IconButton size="sm" icon={Trash2} label={tr('common.delete')}
                                         onClick={() => setConfirmDelete(event.id)} className="text-muted-foreground hover:text-destructive" />
-                                </TableCell>
-                            )}
+                                )}
+                            </TableCell>
                         </TableRow>
                     );
                 })}

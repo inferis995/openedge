@@ -24,6 +24,7 @@ import { fmtWhen } from '@/lib/mesFormat';
 import { severityPriority } from '@/lib/status';
 import { cn } from '@/lib/utils';
 import { livePoll } from '@/lib/livePoll';
+import { trendUrl } from '@/lib/trendView';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useOrgModules } from '@/hooks/useOrgModules';
 
@@ -51,7 +52,6 @@ function FaultPanel({ fault, cmmsOn }: { fault: FddFault; cmmsOn: boolean }) {
         onError: (e) => toast.error(apiError(e)),
     });
     const { evidence } = fault;
-    const tags = evidence.tags.map((x) => x.tag_id).join(',');
     return (
         <Card className="divide-y text-sm">
             <div className="space-y-2 p-4">
@@ -87,7 +87,7 @@ function FaultPanel({ fault, cmmsOn }: { fault: FddFault; cmmsOn: boolean }) {
             <div className="space-y-3 p-4">
                 <div className="flex items-baseline justify-between gap-4">
                     <h3 className="font-semibold">{t('bld.fdd.evidence')}</h3>
-                    <Link className="shrink-0 font-medium text-primary hover:underline" to={`/trend?tags=${tags}&from=${encodeURIComponent(evidence.from)}`}>{t('bld.fdd.open_trend')}</Link>
+                    <Link className="shrink-0 font-medium text-primary hover:underline" to={trendUrl({ pens: evidence.tags.map((x) => x.tag_id), period: { from: evidence.from } })}>{t('bld.fdd.open_trend')}</Link>
                 </div>
                 {evidence.finding && (
                     <p>{t('bld.fdd.finding', {

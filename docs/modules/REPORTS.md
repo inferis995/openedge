@@ -82,12 +82,21 @@ dei suoi file. Una sezione può anche verificare, al salvataggio del modello,
 che ciò che indicano i suoi `params` appartenga all'organizzazione
 (`SectionKind.Check`).
 
-**Aggregati**: `avg` (media dei campioni), `min`, `max`, `last`, `sum`,
-`count`, `delta` (incremento di un contatore come un contatore di energia o
-di pezzi: la lettura precedente al periodo è il punto di partenza; un
-contatore che scende è considerato azzerato e ciò che mostra dopo viene
-contato), `integral` (integrale nel tempo per ora di una grandezza di
-portata: kW in ingresso, kWh in uscita; le ore senza letture contano zero).
+**Aggregati**:
+
+| | |
+|---|---|
+| `avg` | media pesata nel tempo: un valore rimasto otto ore conta otto ore |
+| `min`, `max` | estremi, compreso il valore in vigore quando il periodo comincia |
+| `last` | il valore alla fine |
+| `sum`, `count` | somma e numero delle letture (pezzi per evento, pesate) |
+| `delta` | l'incremento di un contatore: il punto di partenza è il registro all'inizio del periodo; azzeramenti e giri del registro sono contati e scritti in nota |
+| `integral` | valore × ore di una grandezza di portata: kW in ingresso, kWh in uscita |
+
+Ciò che non è noto è un trattino, mai uno zero. Quando una parte del periodo
+non è nota (gateway scollegato, letture cattive) la tabella ha una colonna
+**Dati %**, e sotto il 95 % una nota che lo dice: un totale è di ciò che è
+noto.
 
 Ogni tag di un modello deve appartenere all'organizzazione; un tag cancellato
 in seguito compare come `tag #N (rimosso)` senza valori. Limiti: 40 sezioni,
@@ -152,14 +161,13 @@ una e la modifica (Impostazioni → Calendari), e un modello la indica come
 
 ## Come vengono calcolati i numeri
 
-I report leggono gli aggregati continui dello storico (`tag_history_1h`, o
-`tag_history_1m` quando un punto di taglio non cade su un'ora intera: una
-fascia alle 07:30, un fuso sfasato di mezz'ora rispetto a UTC). Senza
-TimescaleDB gli stessi intervalli sono calcolati da `tag_history`. Un
-intervallo non scavalca mai un punto di taglio (bordo del periodo, bordo
-della fascia, punto del grafico), così ogni fascia riceve esattamente le
-proprie letture; le medie sono pesate per numero di campioni. Un mese di 50
-tag sono 36 000 righe orarie.
+Li calcola il motore dello storico ([HISTORIAN.md](HISTORIAN.md#come-si-calcola)),
+lo stesso del trend e delle esportazioni: i numeri coincidono. Un periodo può
+essere tagliato in qualunque punto (una fascia alle 07:30, un fuso sfasato di
+mezz'ora, un turno a cavallo della mezzanotte): ogni fascia riceve
+esattamente il proprio tempo, anche del valore che la attraversa. Il motore
+legge le letture dove servono e le sintesi per i periodi lunghi, con lo
+stesso risultato. Del periodo in corso conta solo ciò che è già passato.
 
 ## Generazione
 

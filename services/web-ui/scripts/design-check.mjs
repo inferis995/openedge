@@ -15,11 +15,8 @@ const SRC = join(ROOT, 'src');
 // pen, drawn as they picked it.
 const COLOUR_IS_DATA = [
     'components/synoptics/', 'pages/SynopticEditorPage.tsx', 'types/', 'lib/color.ts', 'hooks/useChartTheme.ts',
-    'hooks/useOrgTheme.ts', 'components/icons/', 'components/historian/PenPanel.tsx',
+    'hooks/useOrgTheme.ts', 'components/icons/',
 ];
-// Trend and history are being written again from scratch: their pages come with
-// that work, which empties this list. Named on the command line they are checked.
-const PENDING = ['components/trend/', 'components/historian/', 'pages/TrendPage.tsx', 'lib/trendView.ts'];
 const PALETTE = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
 
 const RULES = [
@@ -54,7 +51,6 @@ let found = 0;
 for (const file of files) {
     const name = relative(SRC, file).split(sep).join('/');
     if (name.startsWith('test/')) continue;
-    if (!args.length && PENDING.some((p) => name.startsWith(p))) continue;
     const lines = readFileSync(file, 'utf8').split('\n');
     let comment = false;
     lines.forEach((line, i) => {

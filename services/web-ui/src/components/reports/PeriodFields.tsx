@@ -5,11 +5,19 @@ import type { PeriodSpec } from '@/api/reports';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { dayAfter, periodProblem } from './shared';
 
 /** The stretch of time a report covers: a day, a week, a month, or two dates. */
-export default function PeriodFields({ value, onChange }: { value: PeriodSpec; onChange: (p: PeriodSpec) => void }) {
+export default function PeriodFields({ value, onChange, checked }: {
+    value: PeriodSpec;
+    onChange: (p: PeriodSpec) => void;
+    /** Marks what is wrong with the dates. */
+    checked: boolean;
+}) {
     const { t } = useTranslation();
     const id = useId();
+    const wrong = checked ? periodProblem(value) : undefined;
+    const noStart = wrong === 'from', noEnd = !!wrong && !value.to, wrongEnd = noEnd || wrong === 'order' || wrong === 'long';
     return (
         <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('scheduledReports.schedule.period')} htmlFor={`${id}-kind`}>
@@ -18,12 +26,15 @@ export default function PeriodFields({ value, onChange }: { value: PeriodSpec; o
                 </NativeSelect>
             </Field>
             {value.kind === 'custom' ? (
-                <div className="grid grid-cols-2 gap-3">
-                    <Field label={t('scheduledReports.period.from')} htmlFor={`${id}-from`}>
-                        <Input id={`${id}-from`} type="date" value={value.from ?? ''} onChange={(e) => onChange({ ...value, from: e.target.value })} />
+                <div className="grid grid-cols-2 gap-3 sm:col-span-2 sm:gap-4">
+                    <Field label={t('scheduledReports.period.from')} htmlFor={`${id}-from`} error={noStart ? t('scheduledReports.problem.date') : undefined}>
+                        <Input id={`${id}-from`} type="date" value={value.from ?? ''} aria-invalid={noStart} onChange={(e) => onChange({ ...value, from: e.target.value })} />
                     </Field>
-                    <Field label={t('scheduledReports.period.to')} htmlFor={`${id}-to`}>
-                        <Input id={`${id}-to`} type="date" value={value.to ?? ''} onChange={(e) => onChange({ ...value, to: e.target.value })} />
+                    {/* The last day chosen is in the report: the period ends as it does. */}
+                    <Field label={t('scheduledReports.period.to')} htmlFor={`${id}-to`}
+                        error={wrongEnd ? t(`scheduledReports.problem.${noEnd ? 'date' : wrong}`) : undefined}>
+                        <Input id={`${id}-to`} type="date" value={dayAfter(value.to ?? '', -1)} aria-invalid={wrongEnd}
+                            onChange={(e) => onChange({ ...value, to: dayAfter(e.target.value, 1) })} />
                     </Field>
                 </div>
             ) : (

@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
@@ -20,15 +19,18 @@ type ProfileNow struct {
 	Snapshot OEESnapshot
 }
 
-// SnapshotsNow computes every enabled profile of the organizations that have
-// the OEE module on. OEE is a vertical module: an organization without it
+// SnapshotsNow is every enabled profile of the organizations that have the
+// OEE module on. OEE is a vertical module: an organization without it
 // publishes nothing.
-func (h *OEEHandler) SnapshotsNow(ctx context.Context, now time.Time) []ProfileNow {
+func (h *OEEHandler) SnapshotsNow(ctx context.Context) ([]ProfileNow, error) {
+	now, err := h.linesOf(nil)
+	if err != nil {
+		return nil, err
+	}
 	off := modules.OrgsWithout(ctx, h.db, modules.OEE)
 	var out []ProfileNow
-	profiles := h.loadEnabledProfiles()
-	for i := range profiles {
-		p := &profiles[i]
+	for i := range now.profiles {
+		p := &now.profiles[i]
 		if off[p.OrgID] || p.OrgID <= 0 {
 			continue
 		}
@@ -42,8 +44,7 @@ func (h *OEEHandler) SnapshotsNow(ctx context.Context, now time.Time) []ProfileN
 			continue // measures nothing: no machine to put it under
 		}
 		cfg := p.config()
-		out = append(out, ProfileNow{OrgID: p.OrgID, ProfileID: p.ID, Name: p.Name, TagIDs: ids,
-			Snapshot: h.computeSnapshotAt(ctx, now, &cfg)})
+		out = append(out, ProfileNow{OrgID: p.OrgID, ProfileID: p.ID, Name: p.Name, TagIDs: ids, Snapshot: cfg.live(&now.measures[i])})
 	}
-	return out
+	return out, nil
 }

@@ -38,7 +38,7 @@ func TestABatchOfPastReadingsIsHistorisedAtItsOwnTimes(t *testing.T) {
 		})
 	}
 
-	query := fmt.Sprintf("/api/history?tag_id=%d&start=%s&end=%s&raw=true", fx.tagID,
+	query := fmt.Sprintf("/api/history/query?tag_ids=%d&start=%s&end=%s&mode=raw", fx.tagID,
 		start.Add(-time.Minute).UTC().Format(time.RFC3339),
 		start.Add(n*15*time.Minute).UTC().Format(time.RFC3339))
 	var got int
@@ -46,15 +46,11 @@ func TestABatchOfPastReadingsIsHistorisedAtItsOwnTimes(t *testing.T) {
 	for {
 		status, raw := orgScoped.do(http.MethodGet, query, nil)
 		if status == http.StatusOK {
-			var resp struct {
-				Data []struct {
-					Value *float64 `json:"value"`
-				} `json:"data"`
-			}
+			var resp historySeries
 			if json.Unmarshal(raw, &resp) == nil {
 				got = 0
-				for _, p := range resp.Data {
-					if p.Value != nil && *p.Value == 10.0 {
+				for _, v := range resp.values() {
+					if v != nil && *v == 10.0 {
 						got++
 					}
 				}

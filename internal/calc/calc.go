@@ -73,6 +73,20 @@ type Source interface {
 	Window(tagID int, from, to int64) []Sample
 }
 
+// Measurer is a Source that works out itself what a tag did over (from, to],
+// from more samples than it can list. top is the largest value the counter
+// can show, 0 when it is not known.
+type Measurer interface {
+	Measure(tagID int, from, to int64, top float64) Figures
+}
+
+func measure(src Source, tagID int, from, to int64, top float64) Figures {
+	if m, ok := src.(Measurer); ok {
+		return m.Measure(tagID, from, to, top)
+	}
+	return Measure(src.Window(tagID, from, to), from, to, top)
+}
+
 // Resolver names the tags an expression may use: the organization's own.
 type Resolver interface {
 	// ByAlias is the tag with this alias, exactly or else ignoring case;
@@ -93,6 +107,8 @@ type Program struct {
 	Bindings map[string]int
 	// Windows is, per tag used in a window function, the longest window.
 	Windows map[int]time.Duration
+	// Counters is, per tag, the largest values counter_delta() is given.
+	Counters map[int][]float64
 
 	prog *vm.Program
 	rt   *runtime
@@ -142,7 +158,7 @@ func Compile(src string, res Resolver, bound Bindings) (*Program, error) {
 	if len(src) > MaxExpressionLength {
 		return nil, fmt.Errorf("%w: longer than %d characters", ErrSyntax, MaxExpressionLength)
 	}
-	p := &Program{Source: src, Bindings: map[string]int{}, Windows: map[int]time.Duration{}, rt: &runtime{}}
+	p := &Program{Source: src, Bindings: map[string]int{}, Windows: map[int]time.Duration{}, Counters: map[int][]float64{}, rt: &runtime{}}
 
 	config := conf.CreateNew()
 	for _, op := range p.options() {
@@ -583,6 +599,9 @@ func (w *rewriter) tagFunction(np *ast.Node, name string, args []ast.Node) {
 			}
 		}
 		out = append(out, &ast.FloatNode{Value: max})
+		if max > 0 {
+			w.prog.Counters[id] = append(w.prog.Counters[id], max)
+		}
 	}
 	*np = call("__"+name, out...)
 }
@@ -717,39 +736,28 @@ func (p *Program) options() []expr.Option {
 			return float64(rt.now-s.Ts) / 1000, nil
 		}, new(func(int) float64)),
 	}
-	win := func(name string, fn func([]Sample, int64, int64) (float64, int, bool)) expr.Option {
+	window := func(name string, id, ms int, top float64, of func(*Figures) (float64, int, bool)) float64 {
+		f := measure(rt.src, id, rt.now-int64(ms), rt.now, top)
+		v, q, ok := of(&f)
+		rt.taint(q)
+		if !ok && rt.errMsg == "" {
+			rt.errMsg = fmt.Sprintf("%s(): tag %d has no good value in the window", name, id)
+		}
+		return v
+	}
+	win := func(name string, of func(*Figures) (float64, int, bool)) expr.Option {
 		return expr.Function("__"+name, func(a ...any) (any, error) {
-			id, ms := a[0].(int), int64(a[1].(int))
-			v, q, ok := fn(rt.src.Window(id, rt.now-ms, rt.now), rt.now-ms, rt.now)
-			if !ok {
-				rt.taint(Bad)
-				if rt.errMsg == "" {
-					rt.errMsg = fmt.Sprintf("%s(): tag %d has no good value in the window", name, id)
-				}
-				return 0.0, nil
-			}
-			rt.taint(q)
-			return v, nil
+			return window(name, a[0].(int), a[1].(int), 0, of), nil
 		}, new(func(int, int) float64))
 	}
 	opts = append(opts,
-		win("delta", WindowDelta),
-		win("avg", WindowAvg),
-		win("wmin", WindowMin),
-		win("wmax", WindowMax),
-		win("integral", WindowIntegral),
+		win("delta", (*Figures).Delta),
+		win("avg", (*Figures).Avg),
+		win("wmin", (*Figures).Min),
+		win("wmax", (*Figures).Max),
+		win("integral", (*Figures).Integral),
 		expr.Function("__counter_delta", func(a ...any) (any, error) {
-			id, ms, max := a[0].(int), int64(a[1].(int)), num(a[2])
-			v, q, ok := WindowCounterDelta(rt.src.Window(id, rt.now-ms, rt.now), rt.now-ms, rt.now, max)
-			if !ok {
-				rt.taint(Bad)
-				if rt.errMsg == "" {
-					rt.errMsg = fmt.Sprintf("counter_delta(): tag %d has no good value in the window", id)
-				}
-				return 0.0, nil
-			}
-			rt.taint(q)
-			return v, nil
+			return window("counter_delta", a[0].(int), a[1].(int), num(a[2]), (*Figures).Counter), nil
 		}, new(func(int, int, float64) float64)),
 	)
 	return opts

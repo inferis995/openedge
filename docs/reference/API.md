@@ -146,9 +146,17 @@ GET  /api/i3x/v1/equipment/:id/properties/:propId # Singola proprietà con il va
 GET  /api/i3x/v1/properties                       # Tutti i tag dell'organizzazione
 GET  /api/i3x/v1/properties/:id                   # Singola proprietà con il valore live
 PUT  /api/i3x/v1/properties/:id/value             # Scrittura di un valore sul tag (i3x_write o admin)
+GET  /api/i3x/v1/properties/:id/history           # Letture di una proprietà: from, to (l'ultima ora), limit (500, al massimo 5000)
 GET  /api/i3x/v1/alarms                           # Allarmi attivi in formato i3X
 GET  /api/i3x/v1/alarms/history                   # Storico allarmi in formato i3X
 ```
+
+Questa scala vale solo per l'interfaccia i3X; tutte le altre API usano 0
+buona, 1 incerta, 2 cattiva ([HISTORIAN.md](../modules/HISTORIAN.md#qualità-e-buchi)).
+Per medie, statistiche ed esportazioni c'è [Storico](#storico): la proprietà
+i3X dà le singole letture. Quando sono più di `limit` dà le più recenti, con
+`truncated` e in `next` il valore di `to` per quelle prima; `before` è la
+lettura con cui il periodo comincia.
 
 ### Esempio: login e lettura degli equipment
 
@@ -167,14 +175,202 @@ curl -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: 1" \
 
 ```
 GET /api/aiops/summary?hours=24
-    Istantanea dell'organizzazione: statistiche dei tag, conteggi degli allarmi, totali dei gateway
+    Istantanea dell'organizzazione: medie nel tempo, estremi, parte del periodo nota e ultima
+    lettura di ogni tag, conteggi degli allarmi, totali dei gateway
 
 GET /api/aiops/anomalies?tag_id=5&window_hours=168&baseline_days=30
-    Rilevamento anomalie con z-score (soglia: |z| ≥ 2.5)
+    Le ore in cui un tag è stato lontano dai suoi valori abituali (sotto)
 
 GET /api/aiops/alarms/digest?hours=24
-    Riepilogo degli allarmi raggruppati per gravità
+    Riepilogo degli allarmi raggruppati per gravità; `truncated` quando gli allarmi elencati
+    non sono tutti
 ```
+
+`anomalies` confronta media, minimo e massimo di ogni ora della finestra (di un
+contatore, quanto è salito) con gli stessi delle ore dei `baseline_days`
+precedenti: `z_score` è la distanza dalla mediana in deviazioni robuste, e conta
+da 3,5 in su. `window_hours` va da 1 a 720, `baseline_days` da 7 a 365. Ogni
+anomalia dice l'ora (`bucket`, `until`), quale `statistic`, il valore, quello
+abituale (`usual`) e la direzione (`high`, `low`); `z_score` è `null` se il
+valore abituale non è mai cambiato. **Solo `status: "ok"` con un elenco vuoto
+vuol dire che non è successo niente**: `no_data`, `not_enough_data` e
+`not_applicable` (testi e stati) dicono che non si può sapere, e `note` il
+perché.
+
+
+## Storico
+
+Che cosa viene salvato e come si calcola: [HISTORIAN.md](../modules/HISTORIAN.md).
+
+```
+GET    /api/history/query                 # Letture, o valori calcolati su intervalli
+GET    /api/history/analysis              # Statistiche, stati, soglie, correlazioni
+GET    /api/history/export                # File CSV o Excel (permesso can_export_data)
+GET    /api/history/range                 # Prima e ultima lettura di ogni tag
+GET    /api/history/events                # Collegamenti e scollegamenti dei gateway
+GET    /api/history/notes                 # Note di un periodo
+POST   /api/history/notes                 # Nuova nota
+PUT    /api/history/notes/:id             # Modifica (autore o amministratore)
+DELETE /api/history/notes/:id
+GET    /api/history/storage               # Come viene salvato ogni tag, letture in 24 ore, ultima lettura
+PUT    /api/history/storage               # Modifica, fino a 1000 tag insieme (amministratori)
+GET    /api/trend-views                   # Viste salvate del trend
+POST   /api/trend-views                   # Salva una vista; con id cambia il nome di una che c'è
+DELETE /api/trend-views/:id               # (autore o amministratore)
+```
+
+`query`, `analysis` ed `export` si chiamano con `GET` e parametri
+nell'indirizzo, o con `POST` e un corpo JSON con gli **stessi nomi**, per
+elenchi di tag troppo lunghi per un indirizzo. In queste, in `range` e in
+`notes` un nome sconosciuto è un errore `400`: un parametro scritto male non
+dà una risposta plausibile e sbagliata. `events`, `storage` e `trend-views` lo
+ignorano: controllare i nomi. Un token di sola lettura (`openedge:read`) può
+usare tutte le `GET`, e le `POST` di `query`, `analysis` ed `export`.
+
+### Periodo
+
+| Parametro | Valori |
+|---|---|
+| `start`, `end` | RFC 3339 (`2026-12-24T18:00:00+01:00`); una data o un'ora locale (`2026-12-24`, `2026-12-24 18:00`); `now`, `now-8h`, `today`, `yesterday`, `today-7d`, `now-1mo`. Predefiniti: `end` = adesso, `start` = 24 ore prima della fine |
+| `tz` | fuso IANA delle ore locali e dei giorni. Predefinito: quello del sito se i tag sono di un solo sito, altrimenti dell'organizzazione. Per `events` e `notes`, che non hanno tag, quello dell'organizzazione, o quello che i suoi siti hanno in comune, o UTC |
+
+In un indirizzo il `+` del fuso va scritto `%2B`. L'inizio è compreso, la
+fine no.
+
+### `/api/history/query`
+
+| Parametro | |
+|---|---|
+| `tag_ids` | fino a 50, separati da virgole |
+| `mode` | `auto` (predefinito): ciò che serve a un grafico largo `points` punti, cioè le letture se sono poche, altrimenti intervalli con media, minimo e massimo · `raw`: le letture come sono state salvate, senza guardare `interval` e `functions` · `interval`: le funzioni chieste, pesate nel tempo |
+| `points` | per `auto`, predefinito 1000 |
+| `interval` | un numero e `ms`, `s`, `m`, `h`, `d`, `w`, `mo`, `y`: `30s`, `15m`, `1h`, `1d`, `1mo`. Giorni, settimane e mesi sono del calendario dell'impianto. Al massimo 100.000 per tag |
+| `functions` | `average`, `min`, `max`, `range`, `stddev`, `first`, `last`, `delta`, `increase`, `integral`, `count`, `percent_good`, `sample_average` |
+| `limit` | per `raw`: letture per tag, predefinito 10.000, al massimo 100.000 |
+| `line` | `linear` o `step` al posto della linea del tag |
+
+```bash
+curl -s "$URL/api/history/query?tag_ids=1&start=yesterday&end=today&interval=8h&functions=average,min,max,percent_good" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: 2"
+```
+
+```json
+{
+  "start": 1797980400000, "end": 1798066800000, "now": 1798107861419, "tz": "Europe/Rome",
+  "series": [{
+    "id": 1, "name": "temperatura", "path": "Sede / Reparto / plc1", "data_type": "REAL", "unit": "°C",
+    "line": "linear", "mode": "interval", "interval": "8h", "source": "raw",
+    "times": [1797980400000, 1798009200000, 1798038000000],
+    "columns": {"average": [59.0069, 60.6673, 59.6859], "min": [48.669, 48.421, 48.647],
+                "max": [95.079, 91.269, 71.335], "percent_good": [100, 100, 100]},
+    "before": {"time": 1797980399219, "value": 52.053, "quality": 0},
+    "known_until": 1798066800000
+  }]
+}
+```
+
+- I tempi sono millisecondi dall'epoca; `times[i]` è l'inizio dell'intervallo
+  `i`, o l'istante della lettura. `columns` ha una lista per funzione; con le
+  letture una sola, `value`. `null` in una colonna: non è noto.
+- `quality` (0 buona, 1 incerta, 2 cattiva) c'è quando qualche lettura non è
+  buona; `texts` per i tag STRING.
+- `before` è l'ultima lettura prima del periodo: il valore con cui comincia.
+- `known_until`: fin dove il valore è noto (la fine, adesso, o l'inizio di
+  un'interruzione).
+- `source`: che cosa è stato letto, `raw`, `1m`, `1h` o `1d`.
+- `truncated` e `next`, in `raw`: ci sono altre letture; si ripete la
+  richiesta con `start` = `next`.
+
+### `/api/history/analysis`
+
+Periodo, `tag_ids` (fino a 50), `line`, `bins` (barre dell'istogramma, 24).
+Per ogni tag: letture buone, cattive e incerte, secondi noti e `percent_good`,
+silenzio più lungo, media, deviazione e percentili pesati nel tempo, minimo e
+massimo con il loro istante, variazione, incremento, integrale, pendenza
+oraria con R², istogramma in ore, tempo in ogni stato, tempo oltre ogni soglia
+di allarme configurata; per più tag, `correlations` con il ritardo a cui si
+somigliano di più. Con una `POST` si aggiungono soglie proprie:
+
+```json
+{"tag_ids": [1], "start": "yesterday", "end": "today",
+ "limits": {"1": [{"name": "caldo", "value": 70, "above": true}]}}
+```
+
+### `/api/history/export`
+
+Periodo e `tag_ids` (fino a 200), più:
+
+| Parametro | |
+|---|---|
+| `format` | `csv` (predefinito) o `xlsx` |
+| `interval`, `functions`, `line` | come sopra; senza `interval` il file ha le letture |
+| `layout` | `long`, una riga per tag e istante (predefinito per le letture); `wide`, una colonna per tag (predefinito per gli intervalli) |
+| `labels` | `true` (predefinito): i nomi degli stati; `false`: i numeri |
+| `lang` | `en` o `it`: `it` è il CSV che Excel in italiano apre da solo |
+| `separator`, `decimal`, `times` | `comma`, `semicolon`, `tab` · `point`, `comma` · `iso`, `local`: cambiano un dettaglio di `lang` |
+
+```bash
+curl -s -o ieri.csv "$URL/api/history/export?tag_ids=1,2&start=yesterday&end=today&lang=it" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: 2" --max-time 900
+```
+
+L'intestazione `X-Rows` dice quante righe ha il file, `Content-Disposition`
+il nome. Il file arriva solo quando è pronto per intero: il client deve
+aspettare.
+
+### Impostazioni di salvataggio
+
+```bash
+curl -s -X PUT "$URL/api/history/storage" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: 2" -H "Content-Type: application/json" \
+  -d '{"tag_ids": [9], "historize": true, "mode": "change", "deadband": 0.2, "min_interval_ms": 1000, "max_interval_s": null}'
+# → {"updated": 1}
+```
+
+Si scrive solo ciò che cambia; tutti i tag o nessuno. `max_interval_s`:
+`null` = quello dell'installazione, 0 = mai. `mode: "interval"` richiede
+`min_interval_ms`. `trend_line`: `auto`, `linear`, `step`. La `GET` accetta
+`tag_ids`, `gateway_id`, `q`, `limit` (200, al massimo 1000) e `offset`.
+
+### Note e viste
+
+Una nota è `{"start": 1798066800000, "end": null, "tag_id": 9, "body": "Filtro
+cambiato"}`: `start` ed `end` in millisecondi, senza `tag_id` riguarda tutti i
+trend, `body` fino a 2000 caratteri.
+
+Una vista è `{"name": "Forno 1", "query": "pens=1,9&range=8h&lay=pen"}`: un
+nome fino a 100 caratteri e la parte dell'indirizzo della pagina Trend dopo il
+`?`. Se il nome esiste già la risposta è `409` con `code: "name_taken"`;
+`"replace": true` la sostituisce. `{"id": 7, "name": "Forno A"}` dà un altro
+nome a una vista e non tocca il resto. Una vista la cambiano e la eliminano il
+suo autore e gli amministratori.
+
+### Errori
+
+Il corpo è sempre `{"error": "…", "code": "…"}`.
+
+| Codice | HTTP | Che cosa fare |
+|---|---|---|
+| `bad_request` | 400 | parametro sconosciuto o valore non valido: il testo dice quale |
+| `tag_count` | 400 | nessun tag, o troppi |
+| `time_zone`, `period` | 400 | fuso inesistente; orario non leggibile, o fine prima dell'inizio |
+| `too_many_intervals` | 400 | intervallo più lungo o periodo più breve |
+| `tags_not_found` | 403 | tag inesistenti o di un'altra organizzazione, elencati in `tag_ids` |
+| `too_much` | 422 | troppi valori in una risposta: meno tag o periodo più breve |
+| `file_too_big` | 422 | `rows` e `max` dicono quante righe sarebbero: un intervallo, meno tag, o `csv` |
+| `not_kept` | 422 | solo per i file: il periodo comincia prima di `since` (millisecondi), da quando si conservano letture così fitte; prima ci sono valori ogni `interval` o più |
+| `busy` | 503 | altri due file in preparazione: riprovare dopo `Retry-After` |
+| `name_taken` | 409 | solo per le viste |
+| `read_failed` | 500 | il motivo è nel log di core-api |
+
+La durata dello storico è `historian_retention_days` in `PUT
+/api/system/settings`; accorciarla cancella dati e chiede
+`"confirm_retention_reduction": true` (altrimenti `409`,
+`retention_reduction_unconfirmed`). `historian_max_interval_s`, nella stessa
+richiesta, è ogni quanti secondi si salva un valore che non cambia per i tag
+senza un `max_interval_s` proprio: 600 se nessuno l'ha cambiato, 0 = mai, al
+massimo 31.536.000. Le due impostazioni valgono per tutta l'installazione e le
+cambia solo un amministratore globale.
 
 
 ## Endpoint standard
@@ -186,7 +382,9 @@ GET  /metrics                            # Metriche Prometheus
 
 # Tags
 GET  /api/tags                           # Elenco dei tag
-GET  /api/tags/:id/current               # Valore in tempo reale
+GET  /api/tags/:id/current               # Valore in tempo reale: {"v": 52.4, "ts": 1798108075970, "q": 0}
+GET  /api/tags/:id/shadow                # Ultimo valore noto, anche se vecchio: value, quality, ts, source (live, historic, o unknown: mai letto)
+POST /api/tags/:id/write                 # Scrittura di un valore: {"value": 42.5} (permesso di scrittura)
 POST /api/tags/import                    # Importazione in blocco (formato indirizzi PLC)
 GET  /api/tags/export?gateway_id=3       # Esportazione dei tag
 
@@ -197,9 +395,6 @@ GET  /api/gateways                       # Gateway con connection_status
 GET  /api/alarms/active                  # Allarmi attivi
 GET  /api/alarms/history                 # Storico allarmi
 POST /api/alarms/:id/ack                 # Conferma di un allarme
-
-# Storico
-GET  /api/history/stats                  # Statistiche aggregate
 
 # Sistema (solo admin)
 GET  /api/system/settings                # Impostazioni di sistema
@@ -218,8 +413,7 @@ GET  /api/audit/logs                     # Registro delle azioni con filtri
 GET  /api/audit/actions                  # Elenco dei tipi di azione
 
 # Report
-GET  /api/reports/history.csv            # Esportazione dei dati storici
-GET  /api/reports/alarms.csv             # Esportazione degli allarmi
+GET  /api/reports/alarms.csv?start=&end= # Esportazione degli allarmi (RFC 3339; lo storico dei tag: /api/history/export)
 GET  /api/reports/templates              # Report programmati: modelli, pianificazioni, archivio (docs/modules/REPORTS.md)
 GET  /api/energy/balance                 # Energia: albero dei contatori, fasce, costi, quota non misurata; /meters, /tariffs, /baselines, /co2, /peaks/forecast (docs/modules/ENERGY.md)
 GET  /api/forecast/upcoming               # Cosa è in arrivo: soglie, manutenzioni, ricambi, ordini, energia; /questions, /questions/preview, /questions/suggestions (docs/modules/FORECASTING.md)

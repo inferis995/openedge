@@ -237,8 +237,10 @@ func applyTags(ctx context.Context, tx *sql.Tx, cfg *Config) error {
 			                  historize_deadband, sort_order, json_path,
 			                  scaling_enabled, scaling_raw_min, scaling_raw_max,
 			                  scaling_eu_min, scaling_eu_max, scaling_clamp,
-			                  eu_unit, eu_decimals, invert)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+			                  eu_unit, eu_decimals, invert, value_labels,
+			                  historize_mode, historize_min_interval_ms, historize_max_interval_s, trend_line)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
+			        COALESCE(NULLIF($20, ''), 'change'), $21, $22, COALESCE(NULLIF($23, ''), 'auto'))
 			ON CONFLICT (id) DO UPDATE SET
 				gateway_id = EXCLUDED.gateway_id, code = EXCLUDED.code,
 				alias = EXCLUDED.alias, data_type = EXCLUDED.data_type,
@@ -252,12 +254,17 @@ func applyTags(ctx context.Context, tx *sql.Tx, cfg *Config) error {
 				scaling_eu_max = EXCLUDED.scaling_eu_max,
 				scaling_clamp = EXCLUDED.scaling_clamp,
 				eu_unit = EXCLUDED.eu_unit, eu_decimals = EXCLUDED.eu_decimals,
-				invert = EXCLUDED.invert`,
+				invert = EXCLUDED.invert, value_labels = EXCLUDED.value_labels,
+				historize_mode = EXCLUDED.historize_mode,
+				historize_min_interval_ms = EXCLUDED.historize_min_interval_ms,
+				historize_max_interval_s = EXCLUDED.historize_max_interval_s,
+				trend_line = EXCLUDED.trend_line`,
 			t.ID, t.GatewayID, t.Code, t.Alias, t.DataType, t.Historize,
 			t.HistorizeDeadband, t.SortOrder, t.JsonPath,
 			t.ScalingEnabled, t.ScalingRawMin, t.ScalingRawMax,
 			t.ScalingEuMin, t.ScalingEuMax, t.ScalingClamp,
-			t.EuUnit, t.EuDecimals, t.Invert); err != nil {
+			t.EuUnit, t.EuDecimals, t.Invert, t.ValueLabels,
+			t.HistorizeMode, t.HistorizeMinIntervalMs, t.HistorizeMaxIntervalS, t.TrendLine); err != nil {
 			return fmt.Errorf("writing tag %d: %w", t.ID, err)
 		}
 	}

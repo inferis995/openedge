@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -139,18 +140,27 @@ var reportsSchedulesCmd = &cobra.Command{
 				Kind   string `json:"kind"`
 				Offset int    `json:"offset"`
 			} `json:"period"`
-			Enabled    bool    `json:"enabled"`
-			NextRunAt  *string `json:"next_run_at"`
-			LastStatus string  `json:"last_status"`
+			Timezone   string     `json:"timezone"`
+			Enabled    bool       `json:"enabled"`
+			NextRunAt  *time.Time `json:"next_run_at"`
+			LastStatus string     `json:"last_status"`
 		}
 		_ = json.Unmarshal(raw, &list)
 		printOrDump(raw, func() {
+			plant, err := plantZone(cmd.Context(), GetClient(), "")
+			if err != nil {
+				PrintError("%v", err)
+			}
 			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, ColorBold+"ID\tNAME\tTEMPLATE\tCRON\tPERIOD\tNEXT RUN\tLAST"+ColorReset)
 			for _, s := range list {
 				next := "-"
 				if s.NextRunAt != nil && s.Enabled {
-					next = *s.NextRunAt
+					loc := plant
+					if s.Timezone != "" {
+						loc = zoneOf(s.Timezone)
+					}
+					next = s.NextRunAt.In(loc).Format(minuteAndZone)
 				}
 				_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s %d\t%s\t%s\n", s.ID, s.Name, s.TemplateName, s.Cron,
 					s.Period.Kind, s.Period.Offset, next, s.LastStatus)
@@ -190,6 +200,7 @@ func saveFromFile(base string, id int) {
 var reportsRunCmd = &cobra.Command{
 	Use:   "run (--schedule N | --template N [--period day --offset -1] [--email a@x,b@y])",
 	Short: "Generate a report now: archived, and emailed to the schedule's (or the given) recipients",
+	Args:  cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		var raw []byte
 		var err error
@@ -216,7 +227,8 @@ var reportsPreviewCmd = &cobra.Command{
 	Short: "Generate a template now and save the file (nothing archived or sent)",
 	Args:  cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
-		data, err := GetClient().RawPost("/api/reports/templates/"+args[0]+"/preview", map[string]interface{}{
+		// A month of a whole plant takes longer than an ordinary question.
+		data, err := historyClient().RawPost("/api/reports/templates/"+args[0]+"/preview", map[string]interface{}{
 			"period": reportPeriodBody(), "format": repFormat,
 		})
 		if err != nil {
@@ -234,33 +246,41 @@ var reportsArchiveCmd = &cobra.Command{
 		if err != nil {
 			PrintError("%v", err)
 		}
-		var list []struct {
-			ID             int64  `json:"id"`
-			Title          string `json:"title"`
-			PeriodFrom     string `json:"period_from"`
-			PeriodTo       string `json:"period_to"`
-			CreatedAt      string `json:"created_at"`
-			DeliveryStatus string `json:"delivery_status"`
-			Files          []struct {
-				Format string `json:"format"`
-				Size   int    `json:"size"`
-			} `json:"files"`
-		}
+		var list []archivedReport
 		_ = json.Unmarshal(raw, &list)
-		printOrDump(raw, func() {
-			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-			_, _ = fmt.Fprintln(w, ColorBold+"ID\tTITLE\tFROM\tTO\tGENERATED\tDELIVERY\tFILES"+ColorReset)
-			for _, a := range list {
-				var files []string
-				for _, f := range a.Files {
-					files = append(files, fmt.Sprintf("%s %dKB", f.Format, f.Size/1024))
-				}
-				_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n", a.ID, a.Title, a.PeriodFrom, a.PeriodTo, a.CreatedAt,
-					a.DeliveryStatus, strings.Join(files, ", "))
-			}
-			_ = w.Flush()
-		})
+		printOrDump(raw, func() { printArchive(os.Stdout, list) })
 	},
+}
+
+type archivedReport struct {
+	ID             int64     `json:"id"`
+	Title          string    `json:"title"`
+	PeriodFrom     time.Time `json:"period_from"`
+	PeriodTo       time.Time `json:"period_to"`
+	Timezone       string    `json:"timezone"`
+	CreatedAt      time.Time `json:"created_at"`
+	DeliveryStatus string    `json:"delivery_status"`
+	Files          []struct {
+		Format string `json:"format"`
+		Size   int    `json:"size"`
+	} `json:"files"`
+}
+
+// printArchive writes the times of each report in its own zone.
+func printArchive(out io.Writer, list []archivedReport) {
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, ColorBold+"ID\tTITLE\tFROM\tTO\tGENERATED\tDELIVERY\tFILES"+ColorReset)
+	for i := range list {
+		a := &list[i]
+		var files []string
+		for _, f := range a.Files {
+			files = append(files, fmt.Sprintf("%s %dKB", f.Format, f.Size/1024))
+		}
+		at := func(t time.Time) string { return t.In(zoneOf(a.Timezone)).Format(minuteAndZone) }
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n", a.ID, a.Title, at(a.PeriodFrom), at(a.PeriodTo), at(a.CreatedAt),
+			a.DeliveryStatus, strings.Join(files, ", "))
+	}
+	_ = w.Flush()
 }
 
 var reportsDownloadCmd = &cobra.Command{
@@ -302,6 +322,8 @@ var reportsMetaCmd = &cobra.Command{
 		fmt.Println(prettyJSON(raw))
 	},
 }
+
+const minuteAndZone = "2006-01-02 15:04 -07:00"
 
 func writeOut(data []byte) {
 	if repOut == "" || repOut == "-" {

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -11,9 +11,9 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { Skeleton } from '@/components/ui/skeleton';
-import { KpiGrid, KpiTile, Section } from '@/components/verticals/kit';
+import { KpiGrid, KpiTile, PartNote, Section } from '@/components/verticals/kit';
 import { sitesApi } from '@/api/sites';
-import { energyApi, monthPeriod, saveBlob, type Period } from '@/api/energy';
+import { energyApi, monthPeriod, saveBlob, unmeteredShare, type Period } from '@/api/energy';
 import { PeriodPicker, useCarrierUnits } from '@/components/energy/common';
 import { Consumption } from '@/components/energy/Consumption';
 import { MeterBalance } from '@/components/energy/MeterBalance';
@@ -22,6 +22,7 @@ import { BaselineReport } from '@/components/energy/BaselineReport';
 import { changePct, previousPeriod } from '@/components/energy/period';
 import { apiError, fmt } from '@/lib/energyFormat';
 import { localDay } from '@/lib/automation';
+import { coverageText, isPartial } from '@/lib/coverage';
 import { periodText } from '@/lib/verticals';
 
 /** A block of the page with its own data: "nothing here" is said only once the answer has come. */
@@ -76,24 +77,17 @@ export default function EnergyDashboardPage() {
     const balance = data?.balance;
     const totals = balance?.totals;
     const was = old?.balance.totals;
-    const unmeteredPct = useMemo(() => {
-        let total = 0;
-        let un = 0;
-        for (const r of balance?.roots ?? []) {
-            if (r.unmetered) {
-                total += r.amount.kwh;
-                un += r.unmetered.kwh;
-            }
-        }
-        return total > 0 ? (un / total) * 100 : null;
-    }, [balance]);
-    const noData = !!balance && !Object.values(balance.by_carrier ?? {}).some((a) => a.quantity > 0);
+    const unmetered = unmeteredShare(balance?.roots ?? []);
+    // A plant that was measured and used nothing has its zeros to show.
+    const noData = !!balance && !totals?.coverage && !Object.values(balance.by_carrier ?? {}).some((a) => a.quantity > 0);
     const over = forecasts.filter((f) => f.over_threshold);
     // The API gives these for the whole organization: said when one site is chosen above.
     const everySite = siteId ? t('energy.every_site') : undefined;
 
+    // Half a month against a whole one is no change of the plant.
+    const comparable = !!was && was.kwh > 0 && !isPartial(was.coverage) && !isPartial(totals?.coverage);
     const change = (now?: number, then?: number) => {
-        const pct = changePct(now, then);
+        const pct = comparable ? changePct(now, then) : null;
         return pct === null ? undefined : t('energy.change', { pct: `${pct > 0 ? '+' : ''}${fmt(pct, 1, lang)}` });
     };
     const againstBaseline = (pct: number) => t(pct >= 0 ? 'energy.better' : 'energy.worse', { pct: fmt(Math.abs(pct), 1, lang) });
@@ -145,9 +139,10 @@ export default function EnergyDashboardPage() {
             )}
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
                 <PeriodPicker period={period} onPeriod={setPeriod} sites={sites} siteId={siteId} onSite={setSiteId} />
-                <p className="text-sm text-muted-foreground">
-                    {periodText(period, lang)}{was && (was.kwh > 0 ? `, ${t('energy.compared', { period: periodText(before, lang) })}` : `, ${t('energy.not_compared', { period: periodText(before, lang) })}`)}
-                </p>
+                <div className="text-sm text-muted-foreground">
+                    {periodText(period, lang)}{was && `, ${t(comparable ? 'energy.compared' : was.kwh > 0 ? 'energy.compared_partial' : 'energy.not_compared', { period: periodText(before, lang) })}`}
+                    {was && was.kwh > 0 && <PartNote coverage={was.coverage} />}
+                </div>
             </div>
             {error ? <ErrorState title={t('vx.energy.load_failed')} error={error} onRetry={() => void refetch()} /> : isLoading || !balance ? <PageSkeleton variant="cards" rows={3} /> : noData ? (
                 <Card>
@@ -162,8 +157,9 @@ export default function EnergyDashboardPage() {
                         <KpiTile label={t('energy.tiles.primary')} value={fmt((totals?.primary_kwh ?? 0) / 1000, 2, lang)} unit="MWh" period={change(totals?.primary_kwh, was?.primary_kwh)} help={t('vx.energy.kpi.primary')} />
                         <KpiTile label={t('energy.tiles.tep')} value={fmt(totals?.tep, 2, lang)} unit={t('energy.tep_unit')} period={change(totals?.tep, was?.tep)} help={t('vx.energy.kpi.tep')} />
                         <KpiTile label={t('energy.tiles.co2')} value={fmt((totals?.co2_location ?? 0) / 1000, 2, lang)} unit="t" period={change(totals?.co2_location, was?.co2_location)} help={t('vx.energy.kpi.co2')} />
-                        <KpiTile label={t('energy.tiles.unmetered')} value={fmt(unmeteredPct, 1, lang)} unit="%" help={t('vx.energy.kpi.unmetered')} />
+                        <KpiTile label={t('energy.tiles.unmetered')} value={fmt(unmetered.pct, 1, lang)} unit="%" period={isPartial(unmetered.coverage) && <PartNote coverage={unmetered.coverage} />} help={t('vx.energy.kpi.unmetered')} />
                     </KpiGrid>
+                    {isPartial(totals?.coverage) && <p className="text-sm text-status-warning">{t('vx.energy.partial', { value: coverageText(totals.coverage, lang) })}</p>}
                     <Consumption balance={balance} days={data?.days ?? []} before={old?.days ?? []} units={units} lang={lang} />
                     <Section title={t('vx.energy.where')}><MeterBalance balance={balance} units={units} lang={lang} /></Section>
                 </>
@@ -186,9 +182,11 @@ export default function EnergyDashboardPage() {
                         <KpiGrid className="md:grid-cols-3 xl:grid-cols-4">
                             {enpis.map((e, i) => {
                                 const r = enpiReports[i]?.data;
+                                const against = r && r.value === null && r.known_hours > 0 ? t('energy.no_variable') : r?.improvement_pct != null ? againstBaseline(r.improvement_pct) : null;
+                                const partial = isPartial(r?.coverage);
                                 return (
                                     <KpiTile key={e.id} label={e.name} value={fmt(r?.value, 3, lang)} unit={r?.value == null ? undefined : e.unit}
-                                        period={r && r.value === null ? t('energy.no_variable') : r?.improvement_pct != null ? againstBaseline(r.improvement_pct) : undefined}
+                                        period={(against || partial) && <>{against}{partial && <PartNote coverage={r?.coverage} />}</>}
                                         help={t('vx.energy.kpi.enpi', { unit: e.unit || 'kWh' })} />
                                 );
                             })}
@@ -212,6 +210,8 @@ export default function EnergyDashboardPage() {
                         <KpiTile label={t('energy.scope2_location')} value={fmt(co2?.scope2_location_t, 2, lang)} unit="t CO₂" help={t('vx.energy.kpi.scope2_location')} />
                         <KpiTile label={t('energy.scope2_market')} value={fmt(co2?.scope2_market_t, 2, lang)} unit="t CO₂" help={t('vx.energy.kpi.scope2_market')} />
                     </KpiGrid>
+                    {/* Of one site the line above speaks of that site alone. */}
+                    {siteId > 0 && <p><PartNote coverage={co2?.coverage} /></p>}
                 </Block>
             </Section>
         </div>

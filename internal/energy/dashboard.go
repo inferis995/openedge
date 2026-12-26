@@ -2,9 +2,9 @@ package energy
 
 import (
 	"context"
+	"sort"
 	"time"
 
-	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -16,30 +16,49 @@ type DayCarrier struct {
 	KWh         float64 `json:"kwh"`
 	Cost        float64 `json:"cost"`
 	CO2Location float64 `json:"co2_location_kg"`
+	Coverage
 }
 
 // DailyByCarrier is the roots' energy day by day and carrier by carrier
-// (siteID 0: every site).
+// (siteID 0: every site). A day of which nothing is known is there, covered
+// for nothing, when a meter should have measured it.
 func (st *Store) DailyByCarrier(ctx context.Context, org, siteID int, p Period) ([]DayCarrier, error) {
-	rows, err := st.DB.QueryContext(ctx, `
-		SELECT to_char(d.day, 'YYYY-MM-DD'), d.carrier, SUM(d.quantity), SUM(d.kwh), SUM(d.cost), SUM(d.co2_location_kg)
-		FROM energy_daily d JOIN energy_meters m ON m.id = d.meter_id
-		WHERE d.org_id = $1 AND m.org_id = $1 AND m.parent_id IS NULL AND ($2 = 0 OR m.site_id = $2)
-		  AND d.day >= $3 AND d.day < $4
-		GROUP BY d.day, d.carrier ORDER BY d.day, d.carrier`, org, siteID, p.From, p.To)
+	meters, err := st.ListMeters(ctx, org)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = rows.Close() }()
-	out := []DayCarrier{}
-	for rows.Next() {
-		var d DayCarrier
-		if err := rows.Scan(&d.Day, &d.Carrier, &d.Quantity, &d.KWh, &d.Cost, &d.CO2Location); err != nil {
-			return nil, err
+	var roots []Meter
+	for i := range meters {
+		if meters[i].ParentID == nil && (siteID == 0 || meters[i].SiteID == siteID) {
+			roots = append(roots, meters[i])
 		}
-		out = append(out, d)
 	}
-	return out, rows.Err()
+	days, err := st.meterDays(ctx, org, roots, p)
+	if err != nil {
+		return nil, err
+	}
+	out := []DayCarrier{}
+	at := map[[2]string]int{}
+	for i := range days {
+		d := &days[i]
+		k := [2]string{d.day, d.carrier}
+		n, ok := at[k]
+		if !ok {
+			n = len(out)
+			at[k] = n
+			out = append(out, DayCarrier{Day: d.day, Carrier: d.carrier})
+		}
+		c := &out[n]
+		c.Quantity, c.KWh, c.Cost, c.CO2Location = c.Quantity+d.Quantity, c.KWh+d.KWh, c.Cost+d.cost, c.CO2Location+d.CO2Location
+		c.Coverage = c.with(&d.Coverage)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Day != out[j].Day {
+			return out[i].Day < out[j].Day
+		}
+		return out[i].Carrier < out[j].Carrier
+	})
+	return out, nil
 }
 
 // Summary for the dashboard: the balance and the days.
@@ -64,13 +83,9 @@ func (st *Store) Dashboard(ctx context.Context, org, siteID int, p Period) (*Das
 // SiteZone is the time zone of a site's energy days: the report settings',
 // else the site's or the organization's own, else the server's.
 func (st *Store) SiteZone(ctx context.Context, org, siteID int) *time.Location {
-	rs, err := (&reports.Store{DB: st.DB}).GetSettings(ctx, org)
+	z, err := st.zones(ctx, org)
 	if err != nil {
 		return reports.ServerZone()
 	}
-	loc, err := rs.ZoneOr("", siteID, orgzone.Load(ctx, st.DB, org).Names(siteID)...)
-	if err != nil || loc == nil {
-		return reports.ServerZone()
-	}
-	return loc
+	return z.of(siteID)
 }

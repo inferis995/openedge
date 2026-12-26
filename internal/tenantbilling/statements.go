@@ -189,23 +189,23 @@ func numberPrefix(kind string) string {
 	return "R"
 }
 
-// Issue freezes a draft: it takes the next number of its kind and year
-// (R-2026-0001, NC-2026-0001…) and can never be changed or deleted again.
+// Issue freezes a draft: it takes the next number of its kind and of the year
+// it is in at the site (R-2026-0001, NC-2026-0001…) and can never be changed or deleted again.
 func (s *Store) Issue(ctx context.Context, org, id int, by string, now time.Time) (*Statement, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var kind, status string
-	if err = tx.QueryRowContext(ctx, `SELECT kind, status FROM tenant_statements WHERE org_id = $1 AND id = $2 FOR UPDATE`, org, id).
-		Scan(&kind, &status); err != nil {
+	var kind, status, zone string
+	if err = tx.QueryRowContext(ctx, `SELECT kind, status, zone FROM tenant_statements WHERE org_id = $1 AND id = $2 FOR UPDATE`, org, id).
+		Scan(&kind, &status, &zone); err != nil {
 		return nil, notFound(err)
 	}
 	if status == StatusIssued {
 		return nil, ErrLocked
 	}
-	year := now.Year()
+	year := now.In(zoneOf(zone)).Year()
 	var n int
 	if err = tx.QueryRowContext(ctx, `INSERT INTO tenant_counters (org_id, kind, year, last) VALUES ($1, $2, $3, 1)
 		ON CONFLICT (org_id, kind, year) DO UPDATE SET last = tenant_counters.last + 1 RETURNING last`, org, kind, year).Scan(&n); err != nil {

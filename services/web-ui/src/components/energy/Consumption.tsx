@@ -6,6 +6,7 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Segmented } from '@/components/ui/filters';
 import { bandTotals, type Balance, type CarrierKey, type DayCarrier } from '@/api/energy';
 import { chartBase, themedAxis, useChartTheme } from '@/hooks/useChartTheme';
+import { isPartial } from '@/lib/coverage';
 import { fmt } from '@/lib/energyFormat';
 import { cn } from '@/lib/utils';
 import { bandTint, Qty } from './common';
@@ -23,20 +24,29 @@ function DailyChart({ days, before, metric, lang }: { days: DayCarrier[]; before
         const base = chartBase(ct);
         const labels = [...new Set(days.map((d) => d.day))].sort();
         const carriers = [...new Set(days.filter((d) => d[metric] > 0).map((d) => d.carrier))];
-        const total = (list: DayCarrier[], day: string) => list.filter((x) => x.day === day).reduce((s, x) => s + x[metric], 0);
-        const old = [...new Set(before.map((d) => d.day))].sort().map((d) => total(before, d));
-        const compare = old.some((v) => v > 0);
+        // A day nobody measured is a gap, not a zero.
+        const known = (list: DayCarrier[]) => list.filter((x) => x.coverage !== 0);
+        // Water alone is no total either: a day counts when all that was used then is known.
+        const used = [...new Set(before.filter((d) => d[metric] > 0).map((d) => d.carrier))];
+        const old = [...new Set(before.map((d) => d.day))].sort().map((day) => {
+            const parts = known(before).filter((x) => x.day === day && used.includes(x.carrier));
+            return used.length > 0 && parts.length === used.length ? parts.reduce((s, x) => s + x[metric], 0) : null;
+        });
+        const compare = old.some((v) => v !== null && v > 0);
         return {
             ...base,
-            tooltip: { ...base.tooltip, trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v) => `${fmt(Number(v), metric === 'kwh' ? 0 : 2, lang)} ${unit}` },
+            tooltip: { ...base.tooltip, trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v) => (typeof v === 'number' ? `${fmt(v, metric === 'kwh' ? 0 : 2, lang)} ${unit}` : '–') },
             legend: { ...base.legend, show: carriers.length + (compare ? 1 : 0) > 1, top: 0, left: 0 },
-            grid: { left: 4, right: 8, top: carriers.length + (compare ? 1 : 0) > 1 ? 40 : 16, bottom: 0, containLabel: true },
+            grid: { left: 4, right: 18, top: carriers.length + (compare ? 1 : 0) > 1 ? 40 : 16, bottom: 0, containLabel: true },
             xAxis: themedAxis(ct, { type: 'category' as const, data: labels.map((d) => dayText(d, lang)), axisTick: { show: false } }),
             yAxis: themedAxis(ct, { type: 'value' as const, splitNumber: 4, axisLabel: { formatter: (v: number) => fmt(v, 0, lang) } }),
             series: [
                 ...carriers.map((c) => ({
                     name: t(`energy.carriers.${c}`), type: 'bar' as const, stack: 'day', barMaxWidth: 28, itemStyle: { color: ct.series[CARRIER_SERIES[c] ?? 0] },
-                    data: labels.map((d) => days.find((x) => x.day === d && x.carrier === c)?.[metric] ?? 0),
+                    data: labels.map((d) => {
+                        const x = known(days).find((y) => y.day === d && y.carrier === c);
+                        return x && isPartial(x.coverage) ? { value: x[metric], itemStyle: { opacity: 0.5 } } : x?.[metric] ?? null;
+                    }),
                 })),
                 ...(compare ? [{
                     name: t('energy.period_before'), type: 'line' as const, symbol: 'none', data: labels.map((_, i) => old[i] ?? null),
@@ -46,9 +56,12 @@ function DailyChart({ days, before, metric, lang }: { days: DayCarrier[]; before
         };
     }, [days, before, metric, unit, lang, t, ct]);
     return (
-        <div role="img" aria-label={`${t('energy.daily')} (${unit})`}>
-            <ReactECharts option={option} style={{ height: 300 }} notMerge />
-        </div>
+        <>
+            <div role="img" aria-label={`${t('energy.daily')} (${unit})`}>
+                <ReactECharts option={option} style={{ height: 300 }} notMerge />
+            </div>
+            {days.some((d) => isPartial(d.coverage) && d.coverage > 0) && <p className="mt-2 text-xs text-muted-foreground">{t('vx.energy.partial_days')}</p>}
+        </>
     );
 }
 
@@ -93,7 +106,7 @@ function Bill({ balance, units, lang }: { balance: Balance; units: Record<string
                             <div key={b} role="row" className={row}>
                                 <span role="rowheader" className="flex items-baseline gap-2">
                                     <span aria-hidden className={cn('size-2.5 shrink-0 rounded-[2px]', bandTint(i))} />
-                                    {b}<span className="text-muted-foreground">{fmt((quantities[b] / sum) * 100, 0, lang)} %</span>
+                                    {b}<span className="whitespace-nowrap text-muted-foreground">{fmt((quantities[b] / sum) * 100, 0, lang)} %</span>
                                 </span>
                                 <span role="cell" className="text-right"><Qty value={quantities[b]} unit={units[c]} decimals={0} lang={lang} /></span>
                                 <span role="cell" className="text-right text-muted-foreground max-xl:hidden">{price(costs[b] ?? 0, quantities[b])}</span>

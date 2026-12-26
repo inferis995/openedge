@@ -1,15 +1,5 @@
 {
-    "tagSearch": {
-        "no_tags": "Nessun tag disponibile",
-        "select_placeholder": "Scegli un tag da aggiungere…",
-        "search_placeholder": "Cerca tag…",
-        "select_all_one": "Seleziona tutti ({{count}})",
-        "select_all_other": "Seleziona tutti ({{count}})",
-        "deselect_all": "Deseleziona tutti",
-        "no_match": "Nessun tag trovato",
-        "available": "Tag disponibili",
-        "unnamed": "Tag senza nome"
-    },
+    "tagSearch": {},
     "tagAlarms": {
         "severity_info": "Informazione, solo nel registro",
         "severity_warning": "Allarme, avvisa l'operatore",
@@ -208,8 +198,6 @@
         "alias_placeholder": "es. Temperatura forno",
         "data_type": "Tipo di dato",
         "data_type_placeholder": "Scegli il tipo dato",
-        "historize": "Registra lo storico",
-        "deadband": "Banda morta",
         "json_path_placeholder": "es. data.values.0.temperature",
         "json_path_help": "Il campo da leggere quando il messaggio è JSON. Vuoto se il messaggio è già il valore.",
         "update_submit": "Salva tag",
@@ -240,7 +228,6 @@
         "col_history": "Storico",
         "col_alarms": "Allarmi",
         "write_value": "Scrivi valore",
-        "history_on": "Banda morta {{deadband}}",
         "browse_title": "Sfoglia server OPC UA",
         "browse_desc": "Apri le cartelle e scegli la variabile da cui creare il tag.",
         "browsing": "Lettura nodi…",
@@ -291,8 +278,6 @@
         "code_lorawan_help": "Formato: dispositivo/campo. Campi speciali: rssi, snr, f_port. */temperature vale per ogni dispositivo.",
         "code_required": "Scrivi l'indirizzo del tag.",
         "alias_required": "Scrivi il nome del tag.",
-        "historize_help": "I valori restano consultabili in Storico e Trend.",
-        "deadband_help": "Registra solo quando il valore cambia più di così.",
         "json_path_label": "Percorso JSON",
         "invert_help": "On diventa Off e Off diventa On.",
         "range_min": "Minimo",

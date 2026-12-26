@@ -247,6 +247,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.alarms', path: '/alarms', icon: Bell, hint: 'nav.hint.alarms', badge: 'alarms' },
                 { key: 'nav.trend', path: '/trend', icon: TrendingUp, hint: 'nav.hint.trend' },
                 { key: 'nav.historian', path: '/history', icon: History, hint: 'nav.hint.historian' },
+                { key: 'historyStorage.nav', path: '/history-storage', icon: Database, hint: 'historyStorage.nav_hint' },
                 { key: 'nav.uns', path: '/uns', icon: FolderTree, hint: 'nav.hint.uns' },
                 { key: 'nav.map', path: '/map', icon: Map, hint: 'nav.hint.map' },
             ],

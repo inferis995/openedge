@@ -1,8 +1,14 @@
 package energy
 
 import (
-	"sort"
+	"context"
+	"database/sql"
+	"math"
 	"time"
+
+	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 )
 
 // Peak demand: the Italian distributor bills (and a contract caps) the
@@ -20,111 +26,148 @@ const Quarter = 15 * time.Minute
 // is a whole number of quarter hours: all of them in use).
 func QuarterStart(t time.Time) time.Time { return t.Truncate(Quarter) }
 
-// Sample is a reading at a time.
-type Sample struct {
-	T time.Time
-	V float64
-}
-
 // QuarterForecast is the state of the current quarter hour.
 type QuarterForecast struct {
 	Start      time.Time `json:"start"`
 	End        time.Time `json:"end"`
 	ElapsedS   float64   `json:"elapsed_s"`
+	KnownS     float64   `json:"known_s"`     // of the time gone by, how much the meter's readings tell of
 	EnergyKWh  float64   `json:"energy_kwh"`  // taken so far
 	AverageKW  float64   `json:"average_kw"`  // energy so far over a whole quarter: where the average stands now
 	CurrentKW  float64   `json:"current_kw"`  // the power now
 	ForecastKW float64   `json:"forecast_kw"` // the quarter's average if the power stays as now
-	HasData    bool      `json:"has_data"`
+	HasData    bool      `json:"has_data"`    // false when less than half of the time gone by is known
 }
 
-// ForecastFromPower forecasts the quarter holding now from power samples
-// (kW), held from each sample to the next. before is the last sample before
-// the quarter (nil: the power is unknown, counted zero, until the first
-// sample of the quarter).
-func ForecastFromPower(now time.Time, before *Sample, samples []Sample) QuarterForecast {
-	q0 := QuarterStart(now)
-	f := QuarterForecast{Start: q0, End: q0.Add(Quarter), ElapsedS: now.Sub(q0).Seconds()}
-	sort.Slice(samples, func(i, j int) bool { return samples[i].T.Before(samples[j].T) })
-	cur, have := 0.0, false
-	if before != nil {
-		cur, have = before.V, true
-	}
-	t := q0
-	var e float64
-	for _, s := range samples {
-		if s.T.Before(q0) {
-			cur, have = s.V, true
-			continue
-		}
-		if !s.T.Before(now) {
-			break
-		}
-		e += cur * s.T.Sub(t).Hours()
-		t, cur, have = s.T, s.V, true
-	}
-	e += cur * now.Sub(t).Hours()
-	f.HasData = have
-	f.EnergyKWh = e
-	f.CurrentKW = cur
-	f.AverageKW = e / Quarter.Hours()
-	f.ForecastKW = (e + cur*f.End.Sub(now).Hours()) / Quarter.Hours()
-	return f
-}
+// lastRate is over how long before its last reading a counter's power is
+// worked out, when it is read more often than that.
+const lastRate = time.Minute
 
-// ForecastFromCounter forecasts from an energy counter (kWh): the energy so
-// far is its growth since the quarter began, the power its rate over the
-// last readings (at least a minute of them, when there is).
-func ForecastFromCounter(now time.Time, before *Sample, samples []Sample) QuarterForecast {
+// forecastQuarter forecasts the quarter holding now. so is what the meter
+// gave since the quarter began, power what it takes now (kW). A counter has
+// told of the time up to its last reading; from there on the power is taken
+// to stay as it was. Of a part of the quarter in which the meter could not be
+// read, the rest of it is the best guess.
+func forecastQuarter(now time.Time, so *measured, power float64) QuarterForecast {
 	q0 := QuarterStart(now)
-	f := QuarterForecast{Start: q0, End: q0.Add(Quarter), ElapsedS: now.Sub(q0).Seconds()}
-	sort.Slice(samples, func(i, j int) bool { return samples[i].T.Before(samples[j].T) })
-	var in []Sample
-	base := before
-	for i := range samples {
-		s := samples[i]
-		if s.T.After(now) {
-			break
-		}
-		if s.T.Before(q0) {
-			base = &samples[i]
-			continue
-		}
-		in = append(in, s)
-	}
-	if len(in) == 0 {
-		f.HasData = base != nil
-		f.ForecastKW = 0
+	gone := now.Sub(q0)
+	f := QuarterForecast{Start: q0, End: q0.Add(Quarter), ElapsedS: gone.Seconds(), KnownS: so.read.Seconds()}
+	if math.IsNaN(so.quantity) || math.IsNaN(power) || so.read <= 0 || 2*so.read < gone {
 		return f
 	}
+	told := gone
+	if !so.last.IsZero() {
+		told = so.last.Sub(q0)
+	}
 	f.HasData = true
-	start := in[0].V
-	if base != nil {
-		start = base.V
-	}
-	last := in[len(in)-1]
-	e := last.V - start
-	if e < 0 {
-		e = last.V // reset during the quarter
-	}
-	// The rate: back from the last reading to one at least a minute older.
-	ref := base
-	for i := len(in) - 2; i >= 0; i-- {
-		if last.T.Sub(in[i].T) >= time.Minute {
-			ref = &in[i]
-			break
-		}
-		if i == 0 {
-			ref = &in[0]
-		}
-	}
-	if ref != nil && last.T.After(ref.T) && last.V >= ref.V {
-		f.CurrentKW = (last.V - ref.V) / last.T.Sub(ref.T).Hours()
-	}
-	f.EnergyKWh = e
-	f.AverageKW = e / Quarter.Hours()
-	f.ForecastKW = (e + f.CurrentKW*f.End.Sub(now).Hours()) / Quarter.Hours()
+	f.EnergyKWh = so.quantity * float64(max(told, so.read)) / float64(so.read)
+	f.CurrentKW = power
+	f.AverageKW = f.EnergyKWh / Quarter.Hours()
+	f.ForecastKW = (f.EnergyKWh + power*(Quarter-told).Hours()) / Quarter.Hours()
 	return f
+}
+
+// forecast reads a watched meter's quarter so far and forecasts its average.
+func (s *Service) forecast(ctx context.Context, org int, pm *peakMeter, now time.Time) (QuarterForecast, error) {
+	q0 := QuarterStart(now)
+	f := QuarterForecast{Start: q0, End: q0.Add(Quarter), ElapsedS: now.Sub(q0).Seconds()}
+	if !now.After(q0) {
+		return f, nil
+	}
+	g := gauge{pm.tag, pm.counter}
+	got, err := measure(ctx, s.Aggregator.hist, org, []gauge{g}, []history.Window{{From: q0, To: now}})
+	if err != nil || got[g] == nil {
+		return f, err
+	}
+	so := &got[g][0]
+	power := so.value
+	if pm.counter {
+		if power, err = s.lastPower(ctx, org, g, so); err != nil {
+			return f, err
+		}
+	}
+	scaled := *so
+	scaled.quantity *= pm.Multiplier
+	return forecastQuarter(now, &scaled, power*pm.Multiplier), nil
+}
+
+// lastPower is what a counter went up per hour before its last reading. A
+// meter read less often than every quarter hour has none: what it shows is an
+// average over more than the quarter, and says nothing of the load now.
+func (s *Service) lastPower(ctx context.Context, org int, g gauge, so *measured) (float64, error) {
+	if so.read <= 0 || so.last.IsZero() {
+		return math.NaN(), nil
+	}
+	got, err := measure(ctx, s.Aggregator.hist, org, []gauge{g},
+		[]history.Window{{From: so.last.Add(-lastRate), To: so.last}, {From: so.last.Add(-Quarter), To: so.last}})
+	if err != nil || got[g] == nil {
+		return math.NaN(), err
+	}
+	minute, quarter := &got[g][0], &got[g][1]
+	if quarter.count == 0 || minute.known <= 0 {
+		return math.NaN(), nil
+	}
+	return minute.quantity / minute.known.Hours(), nil
+}
+
+// recordFor is how far back the quarters are worked out again when one ends:
+// a reading that arrives late changes those before it, and a meter read every
+// hour says what four of them were at once. recordAtMost is how far a server
+// that has been off goes back.
+const (
+	recordFor    = 24 * time.Hour
+	recordAtMost = 7 * 24 * time.Hour
+)
+
+// recordQuarters stores the average power of the quarters in [from, to) that
+// are over and at least half known. st, when given, is the quarter the job
+// was watching, with its highest forecast and its alarm. The answer is the
+// average of each.
+func (s *Service) recordQuarters(ctx context.Context, org int, pm *peakMeter, from, to time.Time, st *peakState) (map[time.Time]float64, error) {
+	if q := QuarterStart(s.now()); to.After(q) {
+		to = q
+	}
+	windows := quarters(QuarterStart(from), to)
+	g := gauge{pm.tag, pm.counter}
+	got, err := measure(ctx, s.Aggregator.hist, org, []gauge{g}, windows)
+	if err != nil {
+		return nil, err
+	}
+	out := map[time.Time]float64{}
+	var (
+		starts      []time.Time
+		kws, highs  []float64
+		alarms      []sql.NullInt64
+		quartersOut = got[g]
+	)
+	for i := range quartersOut {
+		q := &quartersOut[i]
+		if math.IsNaN(q.quantity) || 2*q.read < Quarter {
+			continue
+		}
+		kw := round3(q.quantity * pm.Multiplier / q.read.Hours())
+		high, alarm := kw, sql.NullInt64{}
+		if st != nil && st.quarter.Equal(windows[i].From) {
+			high = max(high, round3(st.maxF))
+			if st.alarm != nil {
+				alarm = sql.NullInt64{Int64: int64(*st.alarm), Valid: true}
+			}
+		}
+		out[windows[i].From] = kw
+		starts, kws, highs, alarms = append(starts, windows[i].From), append(kws, kw), append(highs, high), append(alarms, alarm)
+	}
+	if len(starts) == 0 {
+		return out, nil
+	}
+	_, err = s.DB.ExecContext(ctx, `INSERT INTO energy_peaks (meter_id, org_id, quarter_start, average_kw, max_forecast_kw, threshold_kw, exceeded, alarm_event_id)
+		SELECT $1, $2, x.q, x.kw, x.high, $3::float8, x.kw >= $3::float8, x.alarm
+		FROM unnest($4::timestamptz[], $5::float8[], $6::float8[], $7::int[]) AS x(q, kw, high, alarm)
+		ON CONFLICT (meter_id, quarter_start) DO UPDATE SET average_kw = EXCLUDED.average_kw,
+			max_forecast_kw = GREATEST(energy_peaks.max_forecast_kw, EXCLUDED.max_forecast_kw),
+			exceeded = EXCLUDED.average_kw >= COALESCE(energy_peaks.threshold_kw, EXCLUDED.threshold_kw),
+			alarm_event_id = COALESCE(EXCLUDED.alarm_event_id, energy_peaks.alarm_event_id)`,
+		pm.ID, org, pm.threshold, pq.Array(starts), pq.Array(kws), pq.Array(highs), pq.Array(alarms))
+	return out, err
 }
 
 // PeakDecision is what the forecast means for the alarm of one meter.
@@ -140,13 +183,17 @@ const (
 // DecidePeak decides on the alarm of a quarter: raise once the forecast
 // reaches the threshold, after minElapsed of the quarter (the first seconds
 // forecast from too little); clear when it drops 5 % below (the alarm does
-// not chatter at the threshold). The end of the quarter clears it too: the
-// job does that.
+// not chatter at the threshold). When the readings stop an open alarm stays:
+// that is no sign the load came down. The end of the quarter clears it too:
+// the job does that.
 func DecidePeak(open bool, f *QuarterForecast, threshold float64, minElapsed time.Duration) PeakDecision {
-	if threshold <= 0 || !f.HasData {
+	if threshold <= 0 {
 		if open {
 			return PeakClear
 		}
+		return PeakKeep
+	}
+	if !f.HasData {
 		return PeakKeep
 	}
 	if !open {

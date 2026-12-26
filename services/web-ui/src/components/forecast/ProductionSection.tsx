@@ -103,9 +103,9 @@ export function ProductionSection({ tags, tagsError, onRetryTags }: {
 function OeeTable({ rows }: { rows: OEEForecast[] }) {
     const { t, i18n } = useTranslation();
     const n = (x: number, d = 0) => formatLiveValue(x, d, i18n.language);
-    const pct = (x: number) => <>{n(x)} <span className="font-normal text-muted-foreground">%</span></>;
+    const pct = (x: number, d = 0) => <>{n(x, d)} <span className="font-normal text-muted-foreground">%</span></>;
     const dash = <span className="text-muted-foreground">–</span>;
-    const factor = (b: Band | undefined, missing = false) => (!b ? dash : missing ? <span className="text-muted-foreground">{t('forecast.oee_not_forecast')}</span> : pct(b.q50));
+    const factor = (b: Band | undefined, missing = false) => (b ? pct(b.q50) : missing ? <span className="text-muted-foreground">{t('forecast.oee_not_forecast')}</span> : dash);
     const until = (o: OEEForecast) => {
         if (!o.period || !o.end) return null;
         const at = t('forecast.oee_until', { at: new Date(o.end).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) });
@@ -120,7 +120,7 @@ function OeeTable({ rows }: { rows: OEEForecast[] }) {
                         <TableRow>
                             <TableHead>{t('forecast.oee_profile')}</TableHead>
                             <TableHead className="text-right">{t('forecast.oee_expected')}</TableHead>
-                            <TableHead className="w-[16%]" aria-hidden />
+                            <TableHead className="w-[16%] max-xl:hidden" aria-hidden />
                             <TableHead className="text-right">{t('forecast.oee_target')}</TableHead>
                             <TableHead className="text-right">{t('forecast.oee_availability')}</TableHead>
                             <TableHead className="text-right">{t('forecast.oee_performance')}</TableHead>
@@ -137,7 +137,7 @@ function OeeTable({ rows }: { rows: OEEForecast[] }) {
                                         <div className="min-w-0">
                                             <div className="font-medium">{o.name}</div>
                                             <div className="text-xs text-muted-foreground">
-                                                {o.oee ? until(o) : t('forecast.oee_no_pieces')}
+                                                {o.oee ? until(o) : t(o.missing.includes('planned_time') ? 'forecast.oee_no_plan' : 'forecast.oee_no_pieces')}
                                                 {o.oee && o.extrapolated && <span title={t('forecast.period_extrapolated_hint')}> ({t('forecast.period_extrapolated')})</span>}
                                             </div>
                                         </div>
@@ -150,10 +150,10 @@ function OeeTable({ rows }: { rows: OEEForecast[] }) {
                                             </div>
                                         ) : dash}
                                     </TableCell>
-                                    <TableCell className="max-sm:hidden" aria-hidden>
+                                    <TableCell className="max-sm:hidden max-xl:hidden" aria-hidden>
                                         {o.oee && <RangeBar value={o.oee.q50} target={o.target_oee > 0 ? o.target_oee : undefined} tone={below ? 'warning' : 'neutral'} />}
                                     </TableCell>
-                                    <TableCell className="whitespace-nowrap text-right text-muted-foreground"><span>{o.target_oee > 0 ? pct(o.target_oee) : dash}</span></TableCell>
+                                    <TableCell className="whitespace-nowrap text-right text-muted-foreground"><span>{o.target_oee > 0 ? pct(o.target_oee, Number.isInteger(o.target_oee) ? 0 : 1) : dash}</span></TableCell>
                                     <TableCell className="whitespace-nowrap text-right"><span>{factor(o.availability, o.missing.includes('run_time'))}</span></TableCell>
                                     <TableCell className="whitespace-nowrap text-right"><span>{factor(o.performance)}</span></TableCell>
                                     <TableCell className="whitespace-nowrap text-right"><span>{factor(o.quality, o.missing.includes('good'))}</span></TableCell>

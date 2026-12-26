@@ -6,7 +6,7 @@
             "writes_24h": "PLC writes (24h)",
             "recipe_loads_24h": "Recipes loaded (24h)",
             "logins_24h": "Sign-ins (24h)",
-            "bad_quality_1h": "Tags in error (1h)"
+            "bad_quality": "Tags in error"
         },
         "activity_write": "PLC write",
         "activity_login": "Sign-in by {{who}}",
@@ -18,7 +18,9 @@
         "system_health": "System health",
         "onboarding_has_sites_one": "There is already {{count}} site but no gateway: the guided setup connects the first PLC and its tags in a few minutes.",
         "onboarding_has_sites_other": "There are already {{count}} sites but no gateway: the guided setup connects the first PLC and its tags in a few minutes.",
-        "unit_per_day": "/day"
+        "kpi_unit": {
+            "alarms_per_day": "/day"
+        }
     },
     "coreTables": {
         "more_actions": "Actions for {{name}}",

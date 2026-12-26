@@ -5,13 +5,16 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
 	"github.com/ralph/industrial-edge-middleware/internal/energy"
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
+	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
 // The figures over a period, from the database: what the customers owe for
@@ -306,14 +309,20 @@ type KPIs struct {
 	People       int      `json:"people"`
 	EnergyKWh    *float64 `json:"energy_kwh"`
 	EnergySource string   `json:"energy_source"`
-	KWhPerPerson *float64 `json:"kwh_per_person"`
+	// EnergyCoverage is the part of the period gone by, 0 to 1, over which
+	// the energy is known.
+	EnergyCoverage *float64 `json:"energy_coverage"`
+	KWhPerPerson   *float64 `json:"kwh_per_person"`
 	// Utilization is the share of each resource's fixed schedule (the hours
 	// it is open) that was booked (%), Availability the share of the time
-	// its availability tag was on; each resource and on average.
-	Utilization      map[string]float64 `json:"utilization"`
-	UtilizationMean  *float64           `json:"utilization_mean"`
-	Availability     map[string]float64 `json:"availability"`
-	AvailabilityMean *float64           `json:"availability_mean"`
+	// known its availability tag was on; each resource and on average.
+	// AvailabilityCoverage is the part of the period gone by, 0 to 1, over
+	// which that is known.
+	Utilization          map[string]float64 `json:"utilization"`
+	UtilizationMean      *float64           `json:"utilization_mean"`
+	Availability         map[string]float64 `json:"availability"`
+	AvailabilityCoverage map[string]float64 `json:"availability_coverage"`
+	AvailabilityMean     *float64           `json:"availability_mean"`
 }
 
 // KPIsOver works out the KPIs over [from, to).
@@ -322,20 +331,20 @@ func (st *Store) KPIsOver(ctx context.Context, org int, from, to time.Time) (*KP
 	if err != nil {
 		return nil, err
 	}
-	k := &KPIs{From: from, To: to, Availability: map[string]float64{}, Utilization: map[string]float64{}}
+	k := &KPIs{From: from, To: to, Availability: map[string]float64{}, AvailabilityCoverage: map[string]float64{}, Utilization: map[string]float64{}}
 	if err = st.DB.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE NOT cancelled), count(*) FILTER (WHERE cancelled),
 		COALESCE(sum(people) FILTER (WHERE NOT cancelled), 0)
 		FROM resource_bookings WHERE org_id = $1 AND from_at >= $2 AND from_at < $3`, org, from, to).Scan(&k.Bookings, &k.Cancelled, &k.People); err != nil {
 		return nil, err
 	}
-	kwh, src, err := st.energy(ctx, org, &s, from, to)
+	used, err := st.energy(ctx, org, &s, from, to)
 	if err != nil {
 		return nil, err
 	}
-	if src != "" {
-		k.EnergyKWh, k.EnergySource = &kwh, src
+	if used != nil {
+		k.EnergyKWh, k.EnergySource, k.EnergyCoverage = &used.kwh, used.source, used.coverage
 		if k.People > 0 {
-			v := r3(kwh / float64(k.People))
+			v := r3(used.kwh / float64(k.People))
 			k.KWhPerPerson = &v
 		}
 	}
@@ -357,16 +366,9 @@ func (st *Store) KPIsOver(ctx context.Context, org int, from, to time.Time) (*KP
 		if hours := Overlap(open, from, to); hours > 0 && r.Enabled {
 			k.Utilization[r.Code] = r2(100 * Overlap(Intersect(open, Windows(by[r.Code], Params{})), from, to).Hours() / hours.Hours())
 		}
-		if r.AvailTagID == nil {
-			continue
-		}
-		share, known, err := st.available(ctx, r, from, to)
-		if err != nil {
-			return nil, err
-		}
-		if known {
-			k.Availability[r.Code] = r2(100 * share)
-		}
+	}
+	if err := st.available(ctx, org, list, k); err != nil {
+		return nil, err
 	}
 	k.UtilizationMean, k.AvailabilityMean = mean(k.Utilization), mean(k.Availability)
 	return k, nil
@@ -384,64 +386,100 @@ func mean(m map[string]float64) *float64 {
 	return &v
 }
 
-// available is the share of the time known of [from, to) a resource's
-// availability tag was on; false when none is known.
-func (st *Store) available(ctx context.Context, r *Resource, from, to time.Time) (float64, bool, error) {
-	to, begun := elapsed(from, to)
-	if !begun {
-		return 0, false, nil
+// available works out for how much of the period each resource was available, of
+// the time that is known: one nothing is known about has no figure.
+func (st *Store) available(ctx context.Context, org int, list []Resource, k *KPIs) error {
+	var ids []int
+	on := map[int]history.Band{}
+	for i := range list {
+		if id := list[i].AvailTagID; id != nil {
+			ids, on[*id] = append(ids, *id), history.Band{Low: 0.5, High: math.Inf(1)}
+		}
 	}
-	var on, known time.Duration
-	err := st.stretches(ctx, []*int{r.AvailTagID}, from, to, func(h [][]calc.Sample, from, to time.Time) {
-		calc.Segments(h[0], from.UnixMilli(), to.UnixMilli(), func(v float64, ms int64) {
-			d := time.Duration(ms) * time.Millisecond
-			if known += d; v > 0.5 {
-				on += d
-			}
-		})
-	})
-	if err != nil || known == 0 {
-		return 0, false, err
+	to, begun := elapsed(k.From, k.To)
+	if len(ids) == 0 || !begun {
+		return nil
 	}
-	return on.Hours() / known.Hours(), true, nil
+	hist := history.New(st.DB)
+	tags, _, err := hist.Tags(ctx, history.Caller{Org: org}, ids)
+	if err != nil {
+		return err
+	}
+	for i, t := range tags {
+		state := *t
+		state.Line = history.Step // available or not, whatever the tag's type
+		tags[i] = &state
+	}
+	got, err := hist.Windows(ctx, tags, []history.Window{{From: k.From, To: k.To}}, on)
+	if err != nil {
+		return err
+	}
+	byTag := map[int]*history.Bucket{}
+	for i, t := range tags {
+		byTag[t.ID] = &got[i][0]
+	}
+	for i := range list {
+		r := &list[i]
+		if r.AvailTagID == nil {
+			continue
+		}
+		b := byTag[*r.AvailTagID]
+		if b == nil || b.GoodMs == 0 {
+			continue
+		}
+		k.Availability[r.Code] = r2(100 * float64(b.InMs) / float64(b.GoodMs))
+		k.AvailabilityCoverage[r.Code] = r3(reports.Coverage(time.Duration(b.GoodMs)*time.Millisecond, to.Sub(k.From)))
+	}
+	return nil
 }
 
-// energy is the organization's electricity over [from, to) and where it
-// comes from: the general electricity meters of the Energia pack when it is
-// on and has them (whole days), else the configured energy counter tag, else
-// "" (not known).
-func (st *Store) energy(ctx context.Context, org int, s *Settings, from, to time.Time) (float64, string, error) {
+// consumed is the electricity taken over a period, where it comes from and the
+// part of the period it is known for.
+type consumed struct {
+	kwh      float64
+	source   string
+	coverage *float64
+}
+
+// energy is the organization's electricity over [from, to), nil when nothing is
+// known: the general electricity meters of the Energia pack when it is on and
+// has them (whole days), else the configured energy counter tag.
+func (st *Store) energy(ctx context.Context, org int, s *Settings, from, to time.Time) (*consumed, error) {
 	if modules.Enabled(ctx, st.DB, org, modules.Energy) {
-		if kwh, ok, err := st.metered(ctx, org, s.Location(), from, to); ok || err != nil {
-			return kwh, "energy", err
+		if c, err := st.metered(ctx, org, s.Location(), from, to); c != nil || err != nil {
+			return c, err
 		}
 	}
-	if s.EnergyTagID == nil {
-		return 0, "", nil
+	until, begun := elapsed(from, to)
+	if s.EnergyTagID == nil || !begun {
+		return nil, nil
 	}
-	var sum, last float64
-	source := ""
-	err := st.stretches(ctx, []*int{s.EnergyTagID}, from, to, func(h [][]calc.Sample, _, _ time.Time) {
-		for _, x := range h[0] {
-			if x.Q != calc.Good {
-				continue
-			}
-			if source != "" {
-				sum += calc.CounterIncrement(last, x.V, 0)
-			}
-			last, source = x.V, "counter"
-		}
-	})
-	return r3(sum), source, err
+	hist := history.New(st.DB)
+	tags, _, err := hist.Tags(ctx, history.Caller{Org: org}, []int{*s.EnergyTagID})
+	if err != nil || len(tags) == 0 {
+		return nil, err
+	}
+	counter := *tags[0]
+	counter.Line = history.Linear // energy goes on between two readings of its counter
+	got, err := hist.Meters(ctx, []*history.Tag{&counter}, []history.Window{{From: from, To: to}}, nil)
+	if err != nil {
+		return nil, err
+	}
+	m := &got[0][0]
+	if math.IsNaN(m.Increase) {
+		return nil, nil
+	}
+	c := reports.Coverage(time.Duration(m.CoveredMs())*time.Millisecond, until.Sub(from))
+	return &consumed{kwh: r3(m.Increase), source: "counter", coverage: &c}, nil
 }
 
-// metered is the general electricity meters' energy over the days of
-// [from, to).
-func (st *Store) metered(ctx context.Context, org int, loc *time.Location, from, to time.Time) (float64, bool, error) {
+// metered is what the general electricity meters took over the days of
+// [from, to), nil when there are none or none of their days is known.
+func (st *Store) metered(ctx context.Context, org int, loc *time.Location, from, to time.Time) (*consumed, error) {
 	es := &energy.Store{DB: st.DB}
 	meters, err := es.ListMeters(ctx, org)
 	if err != nil {
-		return 0, false, err
+		return nil, err
 	}
 	p := energy.Period{From: from.In(loc).Format("2006-01-02"), To: to.In(loc).Format("2006-01-02")}
 	if p.To == p.From {
@@ -449,18 +487,20 @@ func (st *Store) metered(ctx context.Context, org int, loc *time.Location, from,
 	}
 	amounts, err := es.Amounts(ctx, org, p)
 	if err != nil {
-		return 0, false, err
+		return nil, err
 	}
-	total, found := 0.0, false
+	var total energy.Amount
 	for i := range meters {
 		m := &meters[i]
 		if m.Kind != energy.KindGeneral || m.Carrier != energy.Electricity {
 			continue
 		}
-		if a, ok := amounts[m.ID]; ok && a.Days > 0 {
-			total += a.KWh
-			found = true
+		if a, ok := amounts[m.ID]; ok { // one without data takes from the coverage
+			total = total.Plus(&a)
 		}
 	}
-	return r3(total), found, nil
+	if total.Days == 0 {
+		return nil, nil
+	}
+	return &consumed{kwh: r3(total.KWh), source: "energy", coverage: total.Part}, nil
 }

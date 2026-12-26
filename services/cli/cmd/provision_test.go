@@ -59,6 +59,7 @@ func run(t *testing.T, args ...string) {
 	t.Helper()
 	// Flags are package globals: reset the ones a previous run may have set.
 	flagJSON, tagsImportApply, flagOrg = false, false, 0
+	t.Cleanup(func() { flagURL, flagToken, flagOrg = "", "", 0 })
 	rootCmd.SetArgs(args)
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("%v: %v", args, err)

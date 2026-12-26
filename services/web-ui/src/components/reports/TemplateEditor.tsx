@@ -19,10 +19,11 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useOrgModules } from '@/hooks/useOrgModules';
+import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/useAuthStore';
 import type { Site } from '@/types';
 import type { TagWithHierarchy } from '@/types/trend';
-import { AGGREGATES, sectionName } from './shared';
+import { AGGREGATES, sectionName, templateProblems } from './shared';
 import TagMultiPicker from './TagMultiPicker';
 
 // The server's own section on how the alarm system behaves (ISA-18.2): it has no settings.
@@ -236,9 +237,11 @@ function SectionBody({ s, id, tags, bands, hasCalendar, onChange }: {
  * The template editor: what the document says about itself, then its
  * sections in the order they are printed.
  */
-export default function TemplateEditor({ draft, onChange, tags, sites, presets, calendars }: {
+export default function TemplateEditor({ draft, onChange, checked, tags, sites, presets, calendars }: {
     draft: TemplateDraft;
     onChange: (d: TemplateDraft) => void;
+    /** What was asked of the draft and could not be done: what is missing is marked. */
+    checked: 'save' | 'print' | null;
     tags: TagWithHierarchy[];
     sites: Site[];
     presets: Record<string, { name: string; calendar: Calendar }>;
@@ -266,18 +269,21 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
         setDef({ sections: s });
     };
     const bands = bandKeys(def.calendar, presets, calendars);
+    const problems = templateProblems(draft.name, def);
+    const noName = checked === 'save' && problems.name;
+    const noTitle = !!checked && problems.title;
 
     return (
         <div className="space-y-6">
             <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-6">
-                <Field label={t('scheduledReports.editor.name')} htmlFor="tpl-name" className="md:col-span-3">
-                    <Input id="tpl-name" value={draft.name} onChange={(e) => onChange({ ...draft, name: e.target.value })} />
+                <Field label={t('scheduledReports.editor.name')} htmlFor="tpl-name" className="md:col-span-3" error={noName && t('scheduledReports.editor.need.name')}>
+                    <Input id="tpl-name" value={draft.name} aria-invalid={noName} onChange={(e) => onChange({ ...draft, name: e.target.value })} />
                 </Field>
                 <Field label={t('scheduledReports.editor.description')} htmlFor="tpl-desc" optional className="md:col-span-3">
                     <Input id="tpl-desc" value={draft.description} onChange={(e) => onChange({ ...draft, description: e.target.value })} />
                 </Field>
-                <Field label={t('scheduledReports.editor.title')} htmlFor="tpl-title" className="md:col-span-3">
-                    <Input id="tpl-title" value={def.title} onChange={(e) => setDef({ title: e.target.value })} />
+                <Field label={t('scheduledReports.editor.title')} htmlFor="tpl-title" className="md:col-span-3" error={noTitle && t('scheduledReports.editor.need.title')}>
+                    <Input id="tpl-title" value={def.title} maxLength={200} aria-invalid={noTitle} onChange={(e) => setDef({ title: e.target.value })} />
                 </Field>
                 <Field label={t('scheduledReports.editor.subtitle')} htmlFor="tpl-sub" optional className="md:col-span-3">
                     <Input id="tpl-sub" value={def.header.subtitle ?? ''} onChange={(e) => setHeader({ subtitle: e.target.value })} />
@@ -334,7 +340,10 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                     </DropdownMenu>
                 </div>
                 {def.sections.length === 0 ? (
-                    <p className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">{t('scheduledReports.editor.no_sections')}</p>
+                    <p role={checked ? 'alert' : undefined} data-missing={!!checked}
+                        className={cn('rounded-md border border-dashed px-4 py-8 text-center text-sm', checked ? 'border-status-critical font-medium text-status-critical' : 'text-muted-foreground')}>
+                        {t('scheduledReports.editor.no_sections')}
+                    </p>
                 ) : (
                     <ol className="divide-y rounded-md border">
                         {def.sections.map((s, i) => (
@@ -351,6 +360,9 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                                     <Input id={`tpl-s${i}-title`} value={s.title ?? ''} onChange={(e) => setSection(i, { title: e.target.value })} />
                                 </Field>
                                 <SectionBody s={s} id={`tpl-s${i}`} tags={tags} bands={bands} hasCalendar={!!def.calendar} onChange={(p) => setSection(i, p)} />
+                                {checked && problems.sections[i] && (
+                                    <p role="alert" data-missing="true" className="text-xs font-medium text-status-critical">{t(`scheduledReports.editor.need.${problems.sections[i]}`)}</p>
+                                )}
                             </li>
                         ))}
                     </ol>

@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { RowActions, type RowAction } from '@/components/table/RowActions';
 import i18n from '@/i18n';
 import { timeAgo } from '@/lib/relativeTime';
+import { storageOfTag, storageWords } from '@/lib/storageSettings';
 import { cn } from '@/lib/utils';
 import type { Tag } from '@/types';
 import { TagStateBadge } from './TagStateBadge';
@@ -29,6 +30,8 @@ interface Props {
     /** The first values have come: until then every value is a skeleton, so rows do not jump. */
     valuesReady: boolean;
     show: (column: string) => boolean;
+    /** The installation's longest interval between two readings, for the tags without their own. */
+    defaultMaxS: number;
     /** Administrators select rows for the bulk actions. */
     selectable: boolean;
     allSelected: boolean;
@@ -104,7 +107,7 @@ export function TagList(props: Props) {
     );
 }
 
-function TagTable({ rows, valuesReady, show, selectable, allSelected, onSelectAll, onSelect, sort, onSort, actions, onHistory }: Props) {
+function TagTable({ rows, valuesReady, show, defaultMaxS, selectable, allSelected, onSelectAll, onSelect, sort, onSort, actions, onHistory }: Props) {
     const { t } = useTranslation();
     // With every column on, the table scrolls in its panel rather than squeezing the names out.
     const min = WIDTHS.reduce((sum, [id, w]) => sum + (show(id) ? w : 0), 13 + 2.75 + 5.5);
@@ -132,7 +135,6 @@ function TagTable({ rows, valuesReady, show, selectable, allSelected, onSelectAl
             <TableBody>
                 {rows.map((row) => {
                     const { tag, name, state } = row;
-                    const deadband = tag.historize_deadband ?? tag.deadband_value;
                     return (
                         <TableRow key={tag.id} data-state={row.selected ? 'selected' : undefined}>
                             {selectable && (
@@ -154,7 +156,7 @@ function TagTable({ rows, valuesReady, show, selectable, allSelected, onSelectAl
                             {show('type') && <TableCell className={cn(WIDE, 'text-xs text-muted-foreground')}>{tag.data_type}</TableCell>}
                             {show('history') && (
                                 <TableCell className={cn(WIDE, 'text-muted-foreground')}
-                                    title={tag.historize && deadband != null ? t('tagsPage.history_on', { deadband }) : undefined}>
+                                    title={storageWords(storageOfTag(tag), { data_type: tag.data_type, unit: tag.eu_unit ?? '' }, defaultMaxS, i18n.language, t)}>
                                     {tag.historize ? t('common.yes') : t('common.no')}
                                 </TableCell>
                             )}

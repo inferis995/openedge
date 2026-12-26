@@ -148,6 +148,8 @@ const CalculatedTagsPage = () => {
                 alias: draft.alias.trim(), unit: draft.unit.trim(), decimals, expression: draft.expression,
                 trigger: draft.trigger, period_ms: draft.trigger === 'periodic' ? periodMs ?? 0 : 0,
                 description: draft.description, enabled: draft.enabled, historize: draft.historize,
+                // Set on the page of what is stored: left out, the server would take it as 0.
+                deadband: editing?.deadband,
             };
             if (editing) return calcApi.update(editing.tag_id, body);
             return calcApi.create({ ...body, area_id: draft.area_id ?? undefined });
@@ -243,7 +245,7 @@ const CalculatedTagsPage = () => {
                                                 <TableHead className="text-right">{t('calcPage.last_value')}</TableHead>
                                                 <TableHead>{t('calcPage.expression')}</TableHead>
                                                 <TableHead>{t('calcPage.trigger')}</TableHead>
-                                                <TableHead>{t('calcPage.last_eval')}</TableHead>
+                                                <TableHead className="max-xl:hidden">{t('calcPage.last_eval')}</TableHead>
                                                 <TableHead className="w-0"><span className="sr-only">{t('common.actions')}</span></TableHead>
                                             </TableRow>
                                         </TableHeader>
@@ -263,8 +265,11 @@ const CalculatedTagsPage = () => {
                                                         <ExpressionView expression={c.expression} inputs={c.inputs} className="line-clamp-3" />
                                                         {c.status.last_error && <p className="mt-0.5 text-xs text-status-critical">{c.status.last_error}</p>}
                                                     </TableCell>
-                                                    <TableCell className="whitespace-nowrap">{pace(c)}</TableCell>
-                                                    <TableCell className="whitespace-nowrap text-muted-foreground">{formatMoment(c.status.last_eval_at)}</TableCell>
+                                                    <TableCell className="xl:whitespace-nowrap">
+                                                        {pace(c)}
+                                                        {c.status.last_eval_at && <span className="block text-xs text-muted-foreground xl:hidden">{t('calcPage.last_eval')}: {formatMoment(c.status.last_eval_at)}</span>}
+                                                    </TableCell>
+                                                    <TableCell className="whitespace-nowrap text-muted-foreground max-xl:hidden">{formatMoment(c.status.last_eval_at)}</TableCell>
                                                     <TableCell><RowActions label={c.alias} actions={rowActions(c)} /></TableCell>
                                                 </TableRow>
                                             ))}

@@ -9,6 +9,7 @@ import (
 	"github.com/xuri/excelize/v2"
 
 	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
 // Tag is a tag as written to a sheet.
@@ -18,16 +19,21 @@ type Tag struct {
 	DataType  string
 	Historize bool
 	Deadband  float64
-	Unit      string
-	Decimals  int
-	Scaling   bool
-	RawMin    float64
-	RawMax    float64
-	EuMin     float64
-	EuMax     float64
-	Clamp     bool
-	Invert    bool
-	JSONPath  string
+	// How its readings are stored: see models.Tag.
+	Mode          string
+	MinIntervalMs int
+	MaxIntervalS  *int
+	TrendLine     string
+	Unit          string
+	Decimals      int
+	Scaling       bool
+	RawMin        float64
+	RawMax        float64
+	EuMin         float64
+	EuMax         float64
+	Clamp         bool
+	Invert        bool
+	JSONPath      string
 }
 
 // lang returns a language the sheet can be written in.
@@ -54,8 +60,13 @@ func yesNo(l string, b bool) string {
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
 func (t *Tag) cells(l string) []string {
+	most := say(l, FMost, "")
+	if t.MaxIntervalS != nil {
+		most = strconv.Itoa(*t.MaxIntervalS)
+	}
 	return []string{
-		t.Alias, t.Address, t.DataType, yesNo(l, t.Historize), num(t.Deadband), t.Unit,
+		t.Alias, t.Address, t.DataType, yesNo(l, t.Historize), num(t.Deadband),
+		say(l, FMode, t.Mode), num(float64(t.MinIntervalMs) / 1000), most, say(l, FLine, t.TrendLine), t.Unit,
 		strconv.Itoa(t.Decimals), yesNo(l, t.Scaling), num(t.RawMin), num(t.RawMax),
 		num(t.EuMin), num(t.EuMax), yesNo(l, t.Clamp), yesNo(l, t.Invert), t.JSONPath,
 	}
@@ -137,13 +148,26 @@ func WriteXLSX(l string, tags []Tag) ([]byte, error) {
 		_ = f.SetColWidth(sheetTags, col, col, width)
 	}
 
-	// The type column offers the valid types as a drop-down, so the most common
-	// mistake — "FLOAT", "WORD" — cannot be typed in the first place.
-	typeCol, _ := excelize.ColumnNumberToName(3)
-	dv := excelize.NewDataValidation(true)
-	dv.Sqref = fmt.Sprintf("%s2:%s%d", typeCol, typeCol, MaxRows+1)
-	if dvErr := dv.SetDropList(DataTypes); dvErr == nil {
-		_ = f.AddDataValidation(sheetTags, dv)
+	// The columns with a few values offer them as a drop-down, so the most
+	// common mistake — "FLOAT", "WORD" — cannot be typed in the first place.
+	for i, field := range Columns {
+		var list []string
+		switch field {
+		case FDataType:
+			list = DataTypes
+		case FMode, FLine:
+			for _, w := range words[field] {
+				list = append(list, say(l, field, w.value))
+			}
+		default:
+			continue
+		}
+		col, _ := excelize.ColumnNumberToName(i + 1)
+		dv := excelize.NewDataValidation(true)
+		dv.Sqref = fmt.Sprintf("%s2:%s%d", col, col, MaxRows+1)
+		if dvErr := dv.SetDropList(list); dvErr == nil {
+			_ = f.AddDataValidation(sheetTags, dv)
+		}
 	}
 
 	help := helpSheet[l]
@@ -193,7 +217,7 @@ func Examples(l, driverType string) []Tag {
 	default: // S7
 		a = [4]ex{{"DB1.DBD0", "REAL"}, {"M10.0", "BOOL"}, {"DB1.DBW4", "INT"}, {"DB1.DBD8", "DINT"}}
 	}
-	return []Tag{
+	examples := []Tag{
 		{Alias: name("Temperatura_Forno", "Oven_Temperature"), Address: a[0].addr, DataType: a[0].typ, Historize: true,
 			Deadband: 0.5, Unit: "°C", Decimals: 1, RawMin: 0, RawMax: 100, EuMin: 0, EuMax: 100, Clamp: true},
 		{Alias: name("Motore_In_Marcia", "Motor_Running"), Address: a[1].addr, DataType: a[1].typ, Historize: true,
@@ -203,6 +227,10 @@ func Examples(l, driverType string) []Tag {
 		{Alias: name("Pezzi_Prodotti", "Parts_Produced"), Address: a[3].addr, DataType: a[3].typ,
 			Historize: true, RawMax: 100, EuMax: 100, Clamp: true},
 	}
+	for i := range examples {
+		examples[i].Mode, examples[i].TrendLine = models.HistorizeOnChange, models.TrendLineAuto
+	}
+	return examples
 }
 
 var helpSheet = map[string]struct {
@@ -216,6 +244,10 @@ var helpSheet = map[string]struct {
 		{"Tipo", "Obbligatorio. BOOL, INT, DINT, REAL o STRING."},
 		{"Storicizza", "sì / no. Salva i valori nello storico."},
 		{"Banda morta", "Variazione minima per salvare un nuovo valore (0 = ogni variazione). Si può scrivere 0,5 o 0.5."},
+		{"Cosa salvare", "variazione (ogni variazione, oltre la banda morta), tutte (ogni lettura che arriva, anche uguale), intervallo (una lettura per ogni intervallo minimo)."},
+		{"Intervallo minimo (s)", "Tempo minimo fra due valori salvati, in secondi (0 = nessun limite). Con «intervallo» è ogni quanto si salva."},
+		{"Intervallo massimo (s)", "Dopo questo tempo la lettura successiva si salva anche se non è cambiata: conferma che il dato arriva ancora. 0 = mai; «predefinito» = quello delle impostazioni."},
+		{"Linea nel trend", "automatica, lineare (il valore scorre fra due letture, come una temperatura) o a gradini (resta fermo fino alla lettura dopo, come un setpoint)."},
 		{"Unità", "Unità di misura mostrata accanto al valore (°C, bar, pz/h…)."},
 		{"Decimali", "Cifre decimali mostrate (0–10)."},
 		{"Scalatura", "sì / no. Converte il valore grezzo del PLC in unità ingegneristiche con i quattro limiti seguenti."},
@@ -235,6 +267,10 @@ var helpSheet = map[string]struct {
 		{"Type", "Required. BOOL, INT, DINT, REAL or STRING."},
 		{"Historize", "yes / no. Store the values in the history."},
 		{"Deadband", "Minimum change before a new value is stored (0 = every change)."},
+		{"What to store", "change (every change, beyond the deadband), all (every reading that arrives, equal ones included), interval (one reading for every shortest interval)."},
+		{"Shortest interval (s)", "Shortest time between two stored values, in seconds (0 = no limit). With “interval” it is how often one is stored."},
+		{"Longest interval (s)", "After this time the next reading is stored even when it did not change: it confirms that data still arrives. 0 = never; “default” = the one in the settings."},
+		{"Trend line", "auto, linear (the value moves between two readings, like a temperature) or step (it stays until the next reading, like a setpoint)."},
 		{"Unit", "Unit shown next to the value (°C, bar, parts/h…)."},
 		{"Decimals", "Decimal places shown (0–10)."},
 		{"Scaling", "yes / no. Converts the PLC's raw value to engineering units with the four limits below."},

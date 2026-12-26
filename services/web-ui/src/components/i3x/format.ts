@@ -2,6 +2,7 @@ import i18n from '@/i18n';
 import type { I3XEquipment } from '@/api/i3x';
 import { fmtWhen } from '@/lib/mesFormat';
 import type { StatusTone } from '@/lib/status';
+import { typedNumber } from '@/lib/typedNumber';
 
 export const BASE = '/api/i3x/v1';
 
@@ -15,6 +16,19 @@ export function formatValue(v: unknown): string {
     if (v === null || v === undefined) return '–';
     if (typeof v === 'number') return v.toLocaleString(i18n.language, { maximumFractionDigits: 4 });
     return String(v);
+}
+
+/**
+ * What is written for what was typed; undefined when it does not fit the type.
+ * Nothing typed is no number: it must not reach the plant as a zero.
+ */
+export function valueToWrite(text: string, dataType: string, lang: string): string | number | boolean | undefined {
+    if (dataType === 'Float' || dataType === 'Int32') return typedNumber(text, lang) ?? undefined;
+    if (dataType === 'Boolean') {
+        const word = text.trim().toLowerCase();
+        return ['true', '1'].includes(word) ? true : ['false', '0'].includes(word) ? false : undefined;
+    }
+    return text;
 }
 
 /** Today's readings to the second, older ones with their day. */

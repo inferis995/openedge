@@ -48,7 +48,9 @@ func testDB(t *testing.T) *sql.DB {
 		`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`,
 		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT, driver_type TEXT DEFAULT 'MODBUS_TCP')`,
 		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, alias TEXT, code TEXT DEFAULT '', data_type TEXT DEFAULT 'REAL',
-			eu_unit TEXT, historize BOOL DEFAULT true, historize_deadband FLOAT8, scaling_enabled BOOL,
+			eu_unit TEXT, historize BOOL DEFAULT true, historize_deadband FLOAT8, historize_mode TEXT DEFAULT 'change', historize_min_interval_ms INT DEFAULT 0, historize_max_interval_s INT,
+			trend_line TEXT DEFAULT 'auto', value_labels JSONB,
+			scaling_enabled BOOL,
 			scaling_eu_min FLOAT8, scaling_eu_max FLOAT8, eu_decimals INT)`,
 		`CREATE TABLE assets (id SERIAL PRIMARY KEY, org_id INT, name TEXT, description TEXT DEFAULT '',
 			area_id INT, line TEXT NOT NULL DEFAULT '', equipment_type TEXT NOT NULL DEFAULT '')`,
@@ -92,6 +94,17 @@ func TestDirectoryChecksTheTopicIsTheTags(t *testing.T) {
 	}
 	if _, ok := d.Check(1, "uns/1/plant/line/_unassigned/gw-1/mandata"); !ok {
 		t.Error("the renamed tag's new topic refused")
+	}
+	// What was sent before is still its, for the history: whose it is depends
+	// on the organization alone.
+	if _, ok := d.Check(1, own); ok {
+		t.Error("the topic it had taken for its own")
+	}
+	if tg, err := d.Owner(1, own); err != nil || tg == nil || tg.ID != 1 {
+		t.Errorf("the owner of a value sent before the rename: %+v %v", tg, err)
+	}
+	if tg, err := d.Owner(2, own); err != nil || tg != nil {
+		t.Errorf("Rival's tag owns a value of Acme's: %+v %v", tg, err)
 	}
 	if tg, ok := d.ByTopic("uns/1/plant/line/_unassigned/gw-1/mandata"); !ok || tg.ID != 1 {
 		t.Errorf("by topic: %+v %v", tg, ok)

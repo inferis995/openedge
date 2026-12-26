@@ -25,27 +25,29 @@ type Calendar struct {
 	Maintenance [][2]time.Time
 }
 
+// day is the midnight t's day began with, on the plant's clock.
+func (c *Calendar) day(t time.Time) time.Time {
+	lt := t.In(c.Loc)
+	return time.Date(lt.Year(), lt.Month(), lt.Day(), 0, 0, 0, 0, c.Loc)
+}
+
+// on is the shift that begins on a day. It keeps its hours on the clock on the
+// days the clock changes.
+func (s *ShiftWindow) on(day time.Time) (from, to time.Time) {
+	at := func(days int, d time.Duration) time.Time {
+		return time.Date(day.Year(), day.Month(), day.Day()+days, 0, int(d.Minutes()), 0, 0, day.Location())
+	}
+	next := 0
+	if s.End <= s.Start {
+		next = 1
+	}
+	return at(0, s.Start), at(next, s.End)
+}
+
 // on reports whether t falls in one of the shifts.
 func (c *Calendar) on(t time.Time) bool {
-	lt := t.In(c.Loc)
-	midnight := time.Date(lt.Year(), lt.Month(), lt.Day(), 0, 0, 0, 0, c.Loc)
-	since := lt.Sub(midnight)
-	for _, s := range c.Shifts {
-		if s.End > s.Start {
-			if s.Weekdays[lt.Weekday()] && since >= s.Start && since < s.End {
-				return true
-			}
-			continue
-		}
-		// Past midnight: started today, or yesterday and not over yet.
-		if s.Weekdays[lt.Weekday()] && since >= s.Start {
-			return true
-		}
-		if s.Weekdays[lt.AddDate(0, 0, -1).Weekday()] && since < s.End {
-			return true
-		}
-	}
-	return false
+	_, ok := c.currentShift(t)
+	return ok
 }
 
 func (c *Calendar) inMaintenance(t time.Time) bool {

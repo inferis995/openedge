@@ -74,8 +74,10 @@ func CORS(allowed []string) gin.HandlerFunc {
 		AllowOriginWithContextFunc: func(c *gin.Context, _ string) bool { return ok(c.Request) },
 		AllowMethods:               []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowHeaders:               []string{"Origin", "Content-Type", "Authorization", "X-Organization-ID"},
-		ExposeHeaders:              []string{"Content-Length", pagecursor.Header},
-		AllowCredentials:           true,
-		MaxAge:                     12 * time.Hour,
+		// What a page of another address may read: the name of a file, how many
+		// rows it or an answer has, and when to try again.
+		ExposeHeaders:    []string{"Content-Length", "Content-Disposition", "Retry-After", "X-Rows", "X-Truncated", pagecursor.Header},
+		AllowCredentials: true,
+		MaxAge:           12 * time.Hour,
 	})
 }

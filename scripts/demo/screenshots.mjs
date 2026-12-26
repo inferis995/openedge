@@ -80,11 +80,10 @@ async function machineOf(name) {
   return found.asset_id ?? found.id
 }
 
-/** The trend's address for the tags of these names, in the first colours of the palette. */
+/** The trend's address for the tags of these names. */
 async function trendOf(names) {
   const tags = await (await fetch(`${url}/api/tags?limit=500`, { headers: { authorization: `Bearer ${auth.token}` } })).json()
-  const colors = ['0074b9', 'd57113', '00a692']
-  const pens = names.map((name) => tags.find((t) => t.alias === name)?.id).filter(Boolean).map((id, i) => `${id}:${colors[i]}`)
+  const pens = names.map((name) => tags.find((t) => t.alias === name)?.id).filter(Boolean)
   if (pens.length < names.length) throw new Error(`trend: not every tag of ${names.join(', ')} exists`)
   return `?pens=${pens.join(',')}&range=24h`
 }

@@ -62,6 +62,8 @@ export function BaselineReport({ baselines, lang }: { baselines: Baseline[]; lan
     });
     const settings = <Link to="/settings/modules/energy?tab=enpi" className="font-medium text-primary hover:underline">{t('energy.open_baselines')}</Link>;
     const model = data?.baseline.model;
+    // Totals over no day at all are not zero: they are not there.
+    const known = (v: number) => (data?.points.length ? v : null);
     return (
         <Section title={t('energy.enpi_title')} description={t('energy.baseline_help')} actions={baselines.length > 1 && (
             <NativeSelect value={chosen ?? ''} aria-label={t('energy.baseline')} onChange={(e) => setPicked(Number(e.target.value) || null)}>
@@ -77,14 +79,17 @@ export function BaselineReport({ baselines, lang }: { baselines: Baseline[]; lan
                                     <KpiTile label={t('energy.savings')} value={fmt(data.savings_pct, 1, lang)} unit="%" help={t('vx.energy.kpi.savings')}
                                         // More than the model's own error over the expected: worth a look.
                                         tone={model && (data.savings_pct ?? 0) < -model.cv_rmse * 100 ? 'warning' : undefined} />
-                                    <KpiTile label={t('energy.actual')} value={fmt(data.actual, 0, lang)} unit={data.unit} />
-                                    <KpiTile label={t('energy.expected')} value={fmt(data.expected, 0, lang)} unit={data.unit} />
+                                    <KpiTile label={t('energy.actual')} value={fmt(known(data.actual), 0, lang)} unit={data.unit} />
+                                    <KpiTile label={t('energy.expected')} value={fmt(known(data.expected), 0, lang)} unit={data.unit} />
                                     <KpiTile label="R²" value={fmt(model?.r2, 3, lang)} help={t('vx.energy.kpi.model')} />
                                     <KpiTile label="CV(RMSE)" value={fmt((model?.cv_rmse ?? 0) * 100, 1, lang)} unit="%" help={t('vx.energy.kpi.model')} className="max-md:col-span-2" />
                                 </KpiGrid>
                                 <Card>
                                     <CardHeader className="flex-row items-center gap-1 space-y-0"><CardTitle>{baseline.name}</CardTitle><InfoTip label={t('energy.cusum')}>{t('energy.cusum_help')}</InfoTip></CardHeader>
-                                    <div className="px-4 pb-4"><CusumChart data={data} lang={lang} /></div>
+                                    <div className="px-4 pb-4">
+                                        <CusumChart data={data} lang={lang} />
+                                        {data.skipped_days > 0 && <p className="mt-2 text-xs text-muted-foreground">{t('vx.energy.skipped_days', { count: data.skipped_days })}</p>}
+                                    </div>
                                 </Card>
                             </>
                         )}

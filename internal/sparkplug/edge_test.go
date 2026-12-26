@@ -1,6 +1,7 @@
 package sparkplug
 
 import (
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -437,6 +438,42 @@ func TestThePublisherFollowsThePublishMode(t *testing.T) {
 	}
 	if last := c.messages()[len(c.messages())-1]; !strings.Contains(last.topic, "/NDEATH/plc-linea-1_7") {
 		t.Fatalf("the old node did not die: %s", last.topic)
+	}
+}
+
+// A transmitter in fault leaves a NaN or an infinity in its register: a value
+// that is lost, not the last good one still standing.
+func TestANumberThatIsNotFiniteIsALostValue(t *testing.T) {
+	b := &fakeBroker{}
+	ns := &fakeConn{subs: map[string]mqtt.RetainedHandler{}}
+	mode := models.PublishModeDual
+	p := NewPublisher(ns, &Setup{Dial: b.dial, Mode: func() models.PublishMode { return mode }})
+	p.Define(Gateway{OrgID: 3, ID: 7, Name: "PLC Linea 1", Protocol: "MODBUS_TCP"}, plant())
+	defer p.Close()
+	c := b.conn(t, 0)
+	for _, mode = range []models.PublishMode{models.PublishModeDual, models.PublishModeLegacyOnly, models.PublishModeSparkplugOnly} {
+		for _, v := range []any{math.NaN(), float32(math.NaN()), math.Inf(1), float32(math.Inf(-1))} {
+			_ = p.Publish(11, float32(4.5), 0, 1000, false)
+			values, metrics := len(ns.messages()), len(c.messages())
+			if err := p.Publish(11, v, 0, 2000, false); err != nil {
+				t.Errorf("%s, %v: %v", mode, v, err)
+			}
+			if mode != models.PublishModeSparkplugOnly {
+				got := ns.messages()[values:]
+				if len(got) != 1 || string(got[0].payload) != `{"tag_id":11,"org_id":3,"v":null,"ts":2000,"q":2}` {
+					t.Errorf("%s, %v: %+v", mode, v, got)
+				}
+			}
+			if mode != models.PublishModeLegacyOnly {
+				got := c.messages()[metrics:]
+				if len(got) != 1 {
+					t.Fatalf("%s, %v: %d metrics", mode, v, len(got))
+				}
+				if m := decode(t, got[0]).Metrics[0]; !m.IsNull || m.Value != nil || m.Quality != QualityBad {
+					t.Errorf("%s, %v: %+v", mode, v, m)
+				}
+			}
+		}
 	}
 }
 

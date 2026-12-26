@@ -124,6 +124,8 @@ func (p *HPoint) dict(m *Mapping, siteRef func(int) hs.Value, machineName map[in
 	}
 	if p.Historize {
 		d["his"] = hs.Marker{}
+	} else {
+		d["oeHis"] = false // a grid without his says nothing of the history
 	}
 	if p.Writable {
 		d["writable"] = hs.Marker{}
@@ -199,7 +201,7 @@ type HaystackOptions struct {
 var structural = map[string]bool{
 	"id": true, "dis": true, "navName": true, "equipRef": true, "siteRef": true, "kind": true, "unit": true,
 	"his": true, "writable": true, "point": true, "equip": true, "site": true, "enum": true,
-	"oeCode": true, "oeGateway": true, "oeRole": true, "oeStates": true, "oeTemplate": true, "oeType": true,
+	"oeCode": true, "oeGateway": true, "oeHis": true, "oeRole": true, "oeStates": true, "oeTemplate": true, "oeType": true,
 	"bacnetCur": true, "bacnetDevice": true, "curVal": true, "curStatus": true, "writeVal": true, "mod": true,
 }
 
@@ -268,9 +270,11 @@ func haystackPoint(r hs.Dict, line int, d *Desired, machineOf map[string]int, m 
 	if alias == "" {
 		alias = refID(r["id"])
 	}
-	hist := r.Has("his")
-	unit := r.Str("unit")
-	row := tagsheet.Row{Line: line, Alias: alias, Historize: &hist, Unit: &unit, DataType: kindType(r.Str("kind"))}
+	row := tagsheet.Row{Line: line, Alias: alias, Historize: haystackHistory(r)}
+	row.DataType, dp.Kind = kindType(r.Str("kind"))
+	if unit := r.Str("unit"); unit != "" {
+		row.Unit = &unit
+	}
 	row.Address = haystackAddress(r, gw, opt)
 	if row.Address == "" {
 		prob("address", "no_address", "")
@@ -281,14 +285,31 @@ func haystackPoint(r hs.Dict, line int, d *Desired, machineOf map[string]int, m 
 	return dp
 }
 
-func kindType(kind string) string {
+// haystackHistory is what a point says of its history: his is a marker, which
+// can be there or not, and not there it says nothing; oeHis says no.
+func haystackHistory(r hs.Dict) *bool {
+	if said, ok := r["oeHis"].(bool); ok {
+		return &said
+	}
+	if !r.Has("his") {
+		return nil
+	}
+	yes := true
+	return &yes
+}
+
+// kindType is the data type of a new tag for a Haystack kind, and what the
+// kind says of one that exists.
+func kindType(kind string) (string, valueKind) {
 	switch kind {
 	case "Bool":
-		return "BOOL"
+		return "BOOL", 0
 	case "Str":
-		return "STRING"
+		return "STRING", 0
+	case "":
+		return "REAL", kindNotGiven
 	}
-	return "REAL"
+	return "REAL", kindNumber
 }
 
 // haystackStates are a point's value labels: oeStates, or a Bool's enum

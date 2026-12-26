@@ -3,6 +3,8 @@ package middleware
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -75,6 +77,14 @@ func TestThePagesOfThisServerMayCallIt(t *testing.T) {
 	w := call(http.MethodOptions, "https://portal.example.com", "scada.plant.local")
 	if w.Code != http.StatusNoContent || w.Header().Get("Access-Control-Allow-Origin") != "https://portal.example.com" {
 		t.Errorf("preflight of a page in the list: %d %v", w.Code, w.Header())
+	}
+	// The page that exports the history takes from these the file's name, its
+	// rows, and when to ask again.
+	exposed := call(http.MethodPost, "https://portal.example.com", "scada.plant.local").Header().Get("Access-Control-Expose-Headers")
+	for _, name := range []string{"Content-Disposition", "X-Rows", "X-Truncated", "Retry-After", "X-Next-Cursor"} {
+		if !slices.Contains(strings.Split(exposed, ","), name) {
+			t.Errorf("a page of another address cannot read %s: %s", name, exposed)
+		}
 	}
 	if w := call(http.MethodOptions, "https://evil.example", "scada.plant.local"); w.Code != http.StatusForbidden || w.Header().Get("Access-Control-Allow-Origin") != "" {
 		t.Errorf("preflight of somebody else's page: %d %v", w.Code, w.Header())

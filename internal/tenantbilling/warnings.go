@@ -21,6 +21,12 @@ var warningsIt = []struct {
 		`Il contratto copre solo una parte del periodo: le quote non sono riproporzionate.`},
 	{regexp.MustCompile(`^no rule allocates anything to this tenant$`),
 		`Nessuna regola assegna consumi a questo inquilino.`},
+	{regexp.MustCompile(`^rule "(.*)": the formula is negative in band .*: the sub-meters measure more than the main meter; counted as 0$`),
+		`Regola "$1": i sotto-contatori misurano più del contatore generale, la differenza conta zero.`},
+	{regexp.MustCompile(`^no tariff for \w+: rule "(.*)" not priced$`),
+		`Regola "$1": manca la tariffa, i consumi non hanno un prezzo.`},
+	{regexp.MustCompile(`^tariff "(.*)" has no price for band (\w+)$`),
+		`La tariffa "$1" non ha un prezzo per la fascia $2.`},
 }
 
 // WarningText is a warning in the reader's language; one that is not known

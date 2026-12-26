@@ -65,7 +65,7 @@ func ShorterRetention(current, next int) bool {
 
 // HistorianRetentionDays reads the configured window. An error means the
 // window is unknown: callers must not apply one.
-func HistorianRetentionDays(ctx context.Context, db *sql.DB) (int, error) {
+func HistorianRetentionDays(ctx context.Context, db Execer) (int, error) {
 	days, found, err := readDays(ctx, db, historianRetentionKey)
 	if err != nil {
 		return 0, err
@@ -76,7 +76,7 @@ func HistorianRetentionDays(ctx context.Context, db *sql.DB) (int, error) {
 	return days, nil
 }
 
-func readDays(ctx context.Context, db *sql.DB, key string) (days int, found bool, err error) {
+func readDays(ctx context.Context, db Execer, key string) (days int, found bool, err error) {
 	var raw string
 	err = db.QueryRowContext(ctx, `SELECT value FROM global_settings WHERE key = $1`, key).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -240,7 +240,7 @@ func policyDays(ctx context.Context, db *sql.DB, relation string) (days int, ok 
 	return int(math.Round(d)), true, nil
 }
 
-func isContinuousAggregate(ctx context.Context, db *sql.DB, view string) bool {
+func isContinuousAggregate(ctx context.Context, db Execer, view string) bool {
 	var exists bool
 	if err := db.QueryRowContext(ctx, `
 		SELECT EXISTS (SELECT 1 FROM timescaledb_information.continuous_aggregates WHERE view_name = $1)`,
@@ -281,7 +281,7 @@ var rollupRefresh = []struct {
 // left of the raw samples. That limit is not a matter of speed: refreshed over
 // a stretch whose samples were deleted, a rollup loses it too, and the 1-hour
 // and 1-day ones are kept precisely because they outlive the samples.
-func applyRefreshWindows(ctx context.Context, db *sql.DB, retentionDays int) {
+func applyRefreshWindows(ctx context.Context, db Execer, retentionDays int) {
 	for _, r := range rollupRefresh {
 		if !isContinuousAggregate(ctx, db, r.view) {
 			continue
@@ -292,7 +292,7 @@ func applyRefreshWindows(ctx context.Context, db *sql.DB, retentionDays int) {
 	}
 }
 
-func setRefreshWindow(ctx context.Context, db *sql.DB, view string, retentionDays int, least time.Duration) error {
+func setRefreshWindow(ctx context.Context, db Execer, view string, retentionDays int, least time.Duration) error {
 	var (
 		job  int
 		have sql.NullFloat64 // seconds; NULL: from the beginning

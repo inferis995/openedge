@@ -63,9 +63,6 @@ export function OpcUaBrowseDialog({ open, onOpenChange, gatewayId, onPick }: {
             code: node.node_id,
             alias: node.display_name || node.name,
             data_type: mapOpcUaDataType(node.data_type),
-            historize: false,
-            deadband_value: 0.1,
-            json_path: '',
             gateway_id: gatewayId,
         });
     };
@@ -126,8 +123,8 @@ function NodeRow({ node, onOpen, onAdd }: { node: OpcUaNode; onOpen: (n: OpcUaNo
         <>
             <Icon size={16} aria-hidden className="shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{node.display_name || node.name}</span>
-                <span className="block truncate font-mono text-xs text-muted-foreground">{node.node_id}</span>
+                <span className="block break-words text-sm font-medium">{node.display_name || node.name}</span>
+                <span className="block break-all font-mono text-xs text-muted-foreground">{node.node_id}</span>
             </span>
         </>
     );

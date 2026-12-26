@@ -353,9 +353,16 @@ func ensureTag(gw int, t *tagSpec) int {
 			return num(get(it, "id"))
 		}
 	}
-	_, out = api.do("POST", "/tags", map[string]interface{}{
+	tag := map[string]interface{}{
 		"gateway_id": gw, "code": t.code, "alias": t.alias, "data_type": t.dataType, "historize": true,
-		"eu_unit": t.unit, "eu_decimals": 1})
+		"eu_unit": t.unit, "eu_decimals": 1}
+	if t.dataType == "REAL" {
+		// The samples of history() are ten minutes apart. Stored on change they
+		// would be ten minutes of silence and a jump, for a driver sends what
+		// changes: here they are what they are, samples.
+		tag["historize_mode"], tag["historize_min_interval_ms"] = "interval", 60000
+	}
+	_, out = api.do("POST", "/tags", tag)
 	return num(get(out, "id"))
 }
 

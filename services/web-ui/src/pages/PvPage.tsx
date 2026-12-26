@@ -21,6 +21,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { utilityApi, type Performance, type Plant, type PlantDay } from '@/api/utility';
+import { useKnownPlantZone } from '@/hooks/usePlantZone';
+import { coverageText, isPartial } from '@/lib/coverage';
 import { errorMessage, prVerdict } from '@/lib/waterForm';
 import { confirmAction } from '@/lib/confirm';
 import { cn } from '@/lib/utils';
@@ -28,7 +30,7 @@ import { chartBase, themedAxis, useChartTheme } from '@/hooks/useChartTheme';
 import { TagSelect } from '@/components/mes/common';
 import { FieldGroup } from '@/components/energy/common';
 import { dayText } from '@/components/energy/period';
-import { KpiGrid, KpiTile, Section } from '@/components/verticals/kit';
+import { KpiGrid, KpiTile, PartNote, Section } from '@/components/verticals/kit';
 
 const TONE = { good: '', fair: 'text-status-warning', poor: 'text-status-critical', none: 'text-muted-foreground' };
 const KPI_TONE = { good: undefined, fair: 'warning', poor: 'critical', none: undefined } as const;
@@ -36,7 +38,7 @@ const DAYS = { '1d': 1, '7d': 7, '30d': 30 };
 type Span = keyof typeof DAYS;
 
 // More than the sun gave: a wrong unit or a wrong tag, not a good plant.
-const impossible = (pr?: number) => (pr ?? 0) > 1.2;
+const impossible = (pr: number | null | undefined) => (pr ?? 0) > 1.2;
 
 function DailyEnergy({ days, lang }: { days: PlantDay[]; lang: string }) {
     const { t } = useTranslation();
@@ -47,8 +49,8 @@ function DailyEnergy({ days, lang }: { days: PlantDay[]; lang: string }) {
         return {
             ...base,
             legend: { show: false },
-            tooltip: { ...base.tooltip, trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v) => `${n(Number(v))} kWh` },
-            grid: { left: 4, right: 8, top: 12, bottom: 0, containLabel: true },
+            tooltip: { ...base.tooltip, trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v) => (typeof v === 'number' ? `${n(v)} kWh` : '–') },
+            grid: { left: 4, right: 18, top: 12, bottom: 0, containLabel: true },
             xAxis: themedAxis(ct, { type: 'category' as const, data: days.map((d) => dayText(d.day, lang)), axisTick: { show: false } }),
             yAxis: themedAxis(ct, { type: 'value' as const, splitNumber: 4, axisLabel: { formatter: n } }),
             series: [{ name: t('utility.pv.energy'), type: 'bar', barMaxWidth: 28, data: days.map((d) => d.energy_kwh), itemStyle: { color: ct.series[0] } }],
@@ -66,29 +68,34 @@ function PlantSection({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
         const to = new Date();
         return { from: new Date(to.getTime() - DAYS[period] * 24 * 3600_000).toISOString(), to: to.toISOString() };
     }, [period]);
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const perf = useQuery({ queryKey: ['pv-perf', p.id, range.from], queryFn: () => utilityApi.performance(p.id, range.from, range.to, tz) });
+    const tz = useKnownPlantZone();
+    const perf = useQuery({ queryKey: ['pv-perf', p.id, range.from, tz], queryFn: () => utilityApi.performance(p.id, range.from, range.to, tz), enabled: !!tz });
     const remove = useMutation({
         mutationFn: () => utilityApi.deletePlant(p.id),
         onSuccess: () => qc.invalidateQueries({ queryKey: ['pv-plants'] }),
         onError: e => toast.error(errorMessage(e)),
     });
-    const n = (v: number | undefined, dec = 1) => (v === undefined ? '–' : v.toLocaleString(lang, { maximumFractionDigits: dec }));
-    const whole = (v: number) => n(v, v >= 1000 ? 0 : 1);
-    const perKwp = (v: number | undefined) => n(v, v !== undefined && v >= 1000 ? 0 : 2);
+    const n = (v: number | null | undefined, dec = 1) => (v === null || v === undefined ? '–' : v.toLocaleString(lang, { maximumFractionDigits: dec }));
+    const whole = (v: number | null | undefined) => n(v, (v ?? 0) >= 1000 ? 0 : 1);
+    const perKwp = (v: number | null | undefined) => n(v, (v ?? 0) >= 1000 ? 0 : 2);
     // Beyond 100 000 kWh the figure no longer fits a phone's tile.
-    const inMwh = (total: Performance | undefined) => (total?.energy_kwh ?? 0) >= 100_000;
+    const energy = (kwh: number | null | undefined) => ((kwh ?? 0) >= 100_000 ? figure(n((kwh ?? 0) / 1000, 2), 'MWh') : figure(whole(kwh), 'kWh'));
+    // A figure with its unit, or the dash alone.
+    const figure = (text: string, unit: string) => ({ value: text, unit: text === '–' ? undefined : unit });
     const ratio = (x?: Performance) => {
         const v = x?.performance_ratio ?? 0;
-        const { tone } = prVerdict(v);
-        return { tone: impossible(v) ? 'none' as const : tone, text: tone === 'none' ? '–' : v >= 10 ? n(100 * v, 0) : (100 * v).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), known: tone !== 'none' };
+        const { tone, pct } = prVerdict(v, lang);
+        return { tone: impossible(v) ? 'none' as const : tone, text: v >= 10 ? n(100 * v, 0) : pct };
     };
     // No hour of sun, no availability to speak of: 0 % would read as a fault.
-    const available = (x?: Performance) => (x && x.sun_hours > 0 ? n(x.availability_pct) : '–');
+    const available = (x?: Performance) => ((x?.sun_hours ?? 0) > 0 ? n(x?.availability_pct) : '–');
     const total = perf.data?.performance;
     const pr = ratio(total);
     const days = perf.data?.days ?? [];
     const none = <span className="text-muted-foreground">–</span>;
+    const cell = (text: string) => (text === '–' ? none : text);
+    // In a line of the phone's list: the figure with its unit, or nothing.
+    const part = (text: string, unit: string) => (text === '–' ? '' : `${text} ${unit}`);
     return (
         <Section title={p.name} description={t('utility.pv.peak', { kwp: n(p.peak_power_kwp, 2) })}
             actions={<>
@@ -99,17 +106,22 @@ function PlantSection({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
                     })(),
                 }]} />}
             </>}>
-            <QueryState isLoading={perf.isLoading} error={perf.error} onRetry={() => void perf.refetch()} skeleton="cards">
+            <QueryState isLoading={perf.isPending} error={perf.error} onRetry={() => void perf.refetch()} skeleton="cards">
                 {impossible(total?.performance_ratio) && (
                     <Alert variant="warning"><TriangleAlert aria-hidden /><AlertDescription>{t('utility.pv.impossible')}</AlertDescription></Alert>
                 )}
-                <KpiGrid className="md:grid-cols-5 xl:grid-cols-5">
-                    <KpiTile label={t('utility.pv.pr')} value={pr.text} unit={pr.known ? '%' : undefined} tone={KPI_TONE[pr.tone]} help={t('vx.pv.kpi.pr')} className="max-md:col-span-2" />
-                    <KpiTile label={t('utility.pv.energy')} value={!total ? '–' : inMwh(total) ? n(total.energy_kwh / 1000, 2) : whole(total.energy_kwh)} unit={inMwh(total) ? 'MWh' : 'kWh'} help={t('vx.pv.kpi.energy')} />
-                    <KpiTile label={t('utility.pv.yield')} value={perKwp(total?.specific_yield_kwh_kwp)} unit="kWh/kWp" help={t('vx.pv.kpi.yield')} />
-                    <KpiTile label={t('utility.pv.irradiation')} value={n(total?.irradiation_kwh_m2, 2)} unit="kWh/m²" help={t('vx.pv.kpi.irradiation')} />
-                    <KpiTile label={t('utility.pv.availability')} value={available(total)} unit={total && total.sun_hours > 0 ? '%' : undefined} help={t('vx.pv.kpi.availability')} />
+                <KpiGrid className="md:grid-cols-3 xl:grid-cols-5">
+                    <KpiTile label={t('utility.pv.pr')} {...figure(pr.text, '%')} tone={KPI_TONE[pr.tone]} help={t('vx.pv.kpi.pr')} className="max-md:col-span-2" />
+                    <KpiTile label={t('utility.pv.energy')} {...energy(total?.energy_kwh)} help={t('vx.pv.kpi.energy')}
+                        period={isPartial(total?.energy_coverage) && <PartNote coverage={total.energy_coverage} />} />
+                    <KpiTile label={t('utility.pv.yield')} {...figure(perKwp(total?.specific_yield_kwh_kwp), 'kWh/kWp')} help={t('vx.pv.kpi.yield')} />
+                    <KpiTile label={t('utility.pv.irradiation')} {...figure(n(total?.irradiation_kwh_m2, 2), 'kWh/m²')} help={t('vx.pv.kpi.irradiation')}
+                        period={isPartial(total?.irradiation_coverage) && <PartNote coverage={total.irradiation_coverage} />} />
+                    <KpiTile label={t('utility.pv.availability')} {...figure(available(total), '%')} help={t('vx.pv.kpi.availability')} />
                 </KpiGrid>
+                {isPartial(total?.coverage) && total.coverage > 0 && (
+                    <p className="text-sm text-status-warning">{t('vx.pv.partial', { value: coverageText(total.coverage, lang) })}</p>
+                )}
                 <Card className="overflow-hidden">
                     <CardHeader><CardTitle>{t('utility.pv.daily')}</CardTitle></CardHeader>
                     {days.length === 0 ? <p className="px-4 pb-4 text-sm text-muted-foreground">{t('vx.pv.no_days')}</p> : (
@@ -132,12 +144,12 @@ function PlantSection({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
                                             const r = ratio(d);
                                             return (
                                                 <TableRow key={d.day}>
-                                                    <TableCell>{dayText(d.day, lang, { weekday: 'short', day: 'numeric', month: 'short' })}</TableCell>
-                                                    <TableCell className="text-right font-medium">{whole(d.energy_kwh)}</TableCell>
-                                                    <TableCell className="text-right">{n(d.specific_yield_kwh_kwp, 2)}</TableCell>
-                                                    <TableCell className="text-right">{n(d.irradiation_kwh_m2, 2)}</TableCell>
-                                                    <TableCell className={cn('text-right font-medium', TONE[r.tone])}>{r.known ? r.text : none}</TableCell>
-                                                    <TableCell className="text-right">{d.sun_hours > 0 ? available(d) : none}</TableCell>
+                                                    <TableCell className="whitespace-nowrap">{dayText(d.day, lang, { weekday: 'short', day: 'numeric', month: 'short' })}</TableCell>
+                                                    <TableCell className="text-right font-medium">{cell(whole(d.energy_kwh))}</TableCell>
+                                                    <TableCell className="text-right">{cell(n(d.specific_yield_kwh_kwp, 2))}</TableCell>
+                                                    <TableCell className="text-right">{cell(n(d.irradiation_kwh_m2, 2))}</TableCell>
+                                                    <TableCell className={cn('text-right font-medium', TONE[r.tone])}>{cell(r.text)}</TableCell>
+                                                    <TableCell className="text-right">{cell(available(d))}</TableCell>
                                                 </TableRow>
                                             );
                                         })}
@@ -151,13 +163,13 @@ function PlantSection({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
                                         <li key={d.day} className="space-y-0.5 px-4 py-2.5 text-sm">
                                             <div className="flex items-baseline justify-between gap-3">
                                                 <span className="font-medium">{dayText(d.day, lang, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-                                                <span><span className="font-semibold">{whole(d.energy_kwh)}</span> <span className="text-muted-foreground">kWh</span></span>
+                                                <span className="font-semibold">{cell(whole(d.energy_kwh))}{d.energy_kwh != null && <span className="font-normal text-muted-foreground"> kWh</span>}</span>
                                             </div>
                                             <div className="flex flex-wrap justify-between gap-x-3 text-muted-foreground [&>span]:whitespace-nowrap">
-                                                <span>PR <span className={TONE[r.tone]}>{r.text}</span>{r.known && ' %'}</span>
-                                                <span>{perKwp(d.specific_yield_kwh_kwp)} kWh/kWp</span>
-                                                <span>{n(d.irradiation_kwh_m2, 2)} kWh/m²</span>
-                                                {d.sun_hours > 0 && <span className="basis-full">{t('utility.pv.availability')} {available(d)} %</span>}
+                                                <span>PR <span className={TONE[r.tone]}>{r.text}</span>{r.text !== '–' && ' %'}</span>
+                                                <span>{part(perKwp(d.specific_yield_kwh_kwp), 'kWh/kWp')}</span>
+                                                <span>{part(n(d.irradiation_kwh_m2, 2), 'kWh/m²')}</span>
+                                                {available(d) !== '–' && <span className="basis-full">{t('utility.pv.availability')} {available(d)} %</span>}
                                             </div>
                                         </li>
                                     );

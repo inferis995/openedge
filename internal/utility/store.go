@@ -1,3 +1,7 @@
+// Package utility computes the indicators of the Utility pack from the tags'
+// history: water balance and minimum night flow of a district, and the
+// performance of a photovoltaic plant (IEC 61724-1 basic: performance ratio,
+// reference and final yields, availability).
 package utility
 
 import (
@@ -9,55 +13,6 @@ import (
 
 	"github.com/lib/pq"
 )
-
-// LoadSeries reads tags' history in [from, to) and each one's last value
-// before from.
-func LoadSeries(ctx context.Context, db *sql.DB, ids []int, from, to time.Time) (map[int]*Series, error) {
-	out := map[int]*Series{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	arr := make([]int64, len(ids))
-	for i, id := range ids {
-		arr[i] = int64(id)
-		out[id] = &Series{}
-	}
-	rows, err := db.QueryContext(ctx, `
-		SELECT DISTINCT ON (tag_id) tag_id, time, value FROM tag_history
-		WHERE tag_id = ANY($1) AND time < $2 AND time > $2 - interval '7 days' AND value IS NOT NULL
-		ORDER BY tag_id, time DESC`, pq.Array(arr), from)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var id int
-		var s Sample
-		if serr := rows.Scan(&id, &s.T, &s.V); serr != nil {
-			_ = rows.Close()
-			return nil, serr
-		}
-		cp := s
-		out[id].Prev = &cp
-	}
-	_ = rows.Close()
-	rows, err = db.QueryContext(ctx, `
-		SELECT tag_id, time, value FROM tag_history
-		WHERE tag_id = ANY($1) AND time >= $2 AND time < $3 AND value IS NOT NULL
-		ORDER BY tag_id, time LIMIT 2000000`, pq.Array(arr), from, to)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var id int
-		var s Sample
-		if err := rows.Scan(&id, &s.T, &s.V); err != nil {
-			return nil, err
-		}
-		out[id].Samples = append(out[id].Samples, s)
-	}
-	return out, rows.Err()
-}
 
 // District is a water district.
 type District struct {
@@ -133,69 +88,6 @@ func (d *District) Location() *time.Location {
 	return time.UTC
 }
 
-// NightWindow is the night of a local date: [start, end) on that date.
-func (d *District) NightWindow(night time.Time) (time.Time, time.Time) {
-	loc := d.Location()
-	day := time.Date(night.Year(), night.Month(), night.Day(), 0, 0, 0, 0, loc)
-	return day.Add(time.Duration(d.NightStart) * time.Minute), day.Add(time.Duration(d.NightEnd) * time.Minute)
-}
-
-func (d *District) series(ctx context.Context, db *sql.DB, from, to time.Time) ([]Series, []Series, error) {
-	ids := append(append([]int{}, d.Inputs...), d.Outputs...)
-	all, err := LoadSeries(ctx, db, ids, from, to)
-	if err != nil {
-		return nil, nil, err
-	}
-	var in, out []Series
-	for _, id := range d.Inputs {
-		in = append(in, *all[id])
-	}
-	for _, id := range d.Outputs {
-		out = append(out, *all[id])
-	}
-	return in, out, nil
-}
-
-// Balance is the district's water balance over [from, to).
-func (d *District) Balance(ctx context.Context, db *sql.DB, from, to time.Time) (Balance, error) {
-	in, out, err := d.series(ctx, db, from, to)
-	if err != nil {
-		return Balance{}, err
-	}
-	return WaterBalance(in, out, d.Measure, from, to), nil
-}
-
-// Night is the minimum night flow of a local date. A district measured by
-// totalizers has no flow to take a minimum of: its night flow is the
-// volume of each bucket over the bucket's hours.
-func (d *District) Night(ctx context.Context, db *sql.DB, night time.Time) (NightFlow, bool, error) {
-	from, to := d.NightWindow(night)
-	width := time.Duration(d.BucketMin) * time.Minute
-	in, out, err := d.series(ctx, db, from, to)
-	if err != nil {
-		return NightFlow{}, false, err
-	}
-	if d.Measure == "volume" {
-		in, out = rates(in, from, to, width), rates(out, from, to, width)
-	}
-	nf, ok := MinimumNightFlow(in, out, from, to, width)
-	return nf, ok, nil
-}
-
-// rates turns totalizers into flows: per bucket, its growth over its hours.
-func rates(list []Series, from, to time.Time, width time.Duration) []Series {
-	out := make([]Series, len(list))
-	for i := range list {
-		var s Series
-		for a := from; a.Before(to); a = a.Add(width) {
-			b := a.Add(width)
-			s.Samples = append(s.Samples, Sample{T: a, V: list[i].Increase(a, b) / width.Hours()})
-		}
-		out[i] = s
-	}
-	return out
-}
-
 // Plant is a photovoltaic plant.
 type Plant struct {
 	ID              int       `json:"id"`
@@ -245,99 +137,6 @@ func LoadPlant(ctx context.Context, db *sql.DB, org, id int) (Plant, error) {
 	err := scanPlant(db.QueryRowContext(ctx, `SELECT `+plantCols+` FROM pv_plants WHERE id = $1 AND ($2 = 0 OR org_id = $2)`,
 		id, org), &p)
 	return p, err
-}
-
-// kilo is the factor to kWh or kW.
-func kilo(unit string) float64 {
-	switch unit {
-	case "W", "Wh":
-		return 0.001
-	case "MW", "MWh":
-		return 1000
-	}
-	return 1
-}
-
-func idOf(p *int) []int {
-	if p == nil {
-		return nil
-	}
-	return []int{*p}
-}
-
-// Performance computes the plant's performance over [from, to).
-func (p *Plant) Performance(ctx context.Context, db *sql.DB, from, to time.Time) (PVPerformance, error) {
-	ids := append(append(append(idOf(p.EnergyTagID), idOf(p.PowerTagID)...), idOf(p.IrradianceTagID)...), idOf(p.ExportTagID)...)
-	all, err := LoadSeries(ctx, db, ids, from, to)
-	if err != nil {
-		return PVPerformance{}, err
-	}
-	return p.compute(all, from, to), nil
-}
-
-func (p *Plant) compute(all map[int]*Series, from, to time.Time) PVPerformance {
-	var r PVPerformance
-	switch {
-	case p.EnergyTagID != nil:
-		r.EnergyKWh = all[*p.EnergyTagID].Increase(from, to) * kilo(p.EnergyUnit)
-	case p.PowerTagID != nil:
-		e, _ := all[*p.PowerTagID].Integral(from, to)
-		r.EnergyKWh = e * kilo(p.PowerUnit)
-	}
-	if p.ExportTagID != nil {
-		r.ExportKWh = all[*p.ExportTagID].Increase(from, to) * kilo(p.ExportUnit)
-	}
-	if p.IrradianceTagID != nil {
-		h, _ := all[*p.IrradianceTagID].Integral(from, to)
-		r.IrradiationKWhM2 = h / 1000
-	}
-	r.Ratios(p.PeakKWp)
-	if p.IrradianceTagID != nil && p.PowerTagID != nil {
-		pw := scaled(all[*p.PowerTagID], kilo(p.PowerUnit))
-		r.AvailabilityPct, r.SunHours, r.ProducingSunHours = Availability(all[*p.IrradianceTagID], &pw, from, to, p.ThresholdWm2, 0)
-	}
-	return r
-}
-
-func scaled(s *Series, k float64) Series {
-	out := Series{}
-	if s.Prev != nil {
-		v := Sample{T: s.Prev.T, V: s.Prev.V * k}
-		out.Prev = &v
-	}
-	for _, x := range s.Samples {
-		out.Samples = append(out.Samples, Sample{T: x.T, V: x.V * k})
-	}
-	return out
-}
-
-// PlantDay is one day of a plant.
-type PlantDay struct {
-	Day string `json:"day"`
-	PVPerformance
-}
-
-// Days computes the performance of each local day in [from, to).
-func (p *Plant) Days(ctx context.Context, db *sql.DB, from, to time.Time, loc *time.Location) ([]PlantDay, error) {
-	ids := append(append(append(idOf(p.EnergyTagID), idOf(p.PowerTagID)...), idOf(p.IrradianceTagID)...), idOf(p.ExportTagID)...)
-	all, err := LoadSeries(ctx, db, ids, from, to)
-	if err != nil {
-		return nil, err
-	}
-	var out []PlantDay
-	f := from.In(loc)
-	day := time.Date(f.Year(), f.Month(), f.Day(), 0, 0, 0, 0, loc)
-	for ; day.Before(to) && len(out) < 400; day = day.AddDate(0, 0, 1) {
-		a, b := day, day.AddDate(0, 0, 1)
-		if a.Before(from) {
-			a = from
-		}
-		if b.After(to) {
-			b = to
-		}
-		out = append(out, PlantDay{Day: day.Format("2006-01-02"), PVPerformance: p.compute(all, a, b)})
-	}
-	return out, nil
 }
 
 // ArrivalTracker remembers, per tag, when its last value arrived and the

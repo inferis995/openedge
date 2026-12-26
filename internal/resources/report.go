@@ -63,6 +63,44 @@ func tile(env *reports.SectionEnv, it, en string, v float64, dec int, unit strin
 	return reports.TileValue{Label: env.Word(it, en), Value: reports.FormatNumber(v, dec, env.Language), Num: &x, Unit: unit, Decimals: dec}
 }
 
+// energyTile is a figure of the energy, with how much of the period it is made
+// of when that is less than nearly all of it.
+func energyTile(env *reports.SectionEnv, k *KPIs, it, en string, v float64, dec int) reports.TileValue {
+	t := tile(env, it, en, v, dec, "kWh")
+	if c := k.EnergyCoverage; c != nil && reports.Partial(*c) {
+		t.Note = reports.PartialText(*c, env.Language)
+	}
+	return t
+}
+
+// perResource is the table of the resources: how much each was booked and
+// available, with a note under it for those known for part of the period.
+func perResource(env *reports.SectionEnv, k *KPIs) reports.Table {
+	tbl := reports.Table{Caption: env.Word("Per risorsa", "Per resource"),
+		Columns: []string{env.Word("Risorsa", "Resource"), env.Word("Utilizzo %", "Utilization %"), env.Word("Disponibilità %", "Availability %")}}
+	codes := map[string]bool{}
+	for _, m := range []map[string]float64{k.Utilization, k.Availability} {
+		for c := range m {
+			codes[c] = true
+		}
+	}
+	for _, code := range sorted(codes) {
+		row := []reports.Cell{{Text: code}}
+		for _, m := range []map[string]float64{k.Utilization, k.Availability} {
+			if v, ok := m[code]; ok {
+				row = append(row, cell(v, 1, env.Language))
+			} else {
+				row = append(row, reports.Cell{Text: "–"})
+			}
+		}
+		tbl.Rows = append(tbl.Rows, row)
+		if c, ok := k.AvailabilityCoverage[code]; ok && reports.Partial(c) {
+			tbl.Notes = append(tbl.Notes, reports.CoverageNote(code, c, env.Language))
+		}
+	}
+	return tbl
+}
+
 func renderKPIs(ctx context.Context, env *reports.SectionEnv, st *Store) (reports.Block, error) {
 	k, err := st.KPIsOver(ctx, env.OrgID, env.From, env.To)
 	if err != nil {
@@ -76,41 +114,23 @@ func renderKPIs(ctx context.Context, env *reports.SectionEnv, st *Store) (report
 	for _, t := range []struct {
 		it, en string
 		v      *float64
-		dec    int
-		unit   string
 	}{
-		{"Utilizzo medio", "Mean utilization", k.UtilizationMean, 1, "%"},
-		{"Disponibilità media", "Mean availability", k.AvailabilityMean, 1, "%"},
-		{"Energia", "Energy", k.EnergyKWh, 0, "kWh"},
-		{"Energia per persona", "Energy per person", k.KWhPerPerson, 2, "kWh"},
+		{"Utilizzo medio", "Mean utilization", k.UtilizationMean},
+		{"Disponibilità media", "Mean availability", k.AvailabilityMean},
 	} {
 		if t.v != nil {
-			b.Tiles = append(b.Tiles, tile(env, t.it, t.en, *t.v, t.dec, t.unit))
+			b.Tiles = append(b.Tiles, tile(env, t.it, t.en, *t.v, 1, "%"))
 		}
 	}
-	codes := map[string]bool{}
-	for _, m := range []map[string]float64{k.Utilization, k.Availability} {
-		for c := range m {
-			codes[c] = true
-		}
+	if k.EnergyKWh != nil {
+		b.Tiles = append(b.Tiles, energyTile(env, k, "Energia", "Energy", *k.EnergyKWh, 0))
 	}
-	if len(codes) == 0 {
-		return b, nil
+	if k.KWhPerPerson != nil {
+		b.Tiles = append(b.Tiles, energyTile(env, k, "Energia per persona", "Energy per person", *k.KWhPerPerson, 2))
 	}
-	tbl := reports.Table{Caption: env.Word("Per risorsa", "Per resource"),
-		Columns: []string{env.Word("Risorsa", "Resource"), env.Word("Utilizzo %", "Utilization %"), env.Word("Disponibilità %", "Availability %")}}
-	for _, c := range sorted(codes) {
-		row := []reports.Cell{{Text: c}}
-		for _, m := range []map[string]float64{k.Utilization, k.Availability} {
-			if v, ok := m[c]; ok {
-				row = append(row, cell(v, 1, env.Language))
-			} else {
-				row = append(row, reports.Cell{Text: "—"})
-			}
-		}
-		tbl.Rows = append(tbl.Rows, row)
+	if len(k.Utilization)+len(k.Availability) > 0 {
+		b.Tables = append(b.Tables, perResource(env, k))
 	}
-	b.Tables = append(b.Tables, tbl)
 	return b, nil
 }
 
