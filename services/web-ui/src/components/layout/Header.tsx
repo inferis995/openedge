@@ -120,10 +120,10 @@ const Header = ({ onMenuClick }: HeaderProps) => {
                 {/* Site / area context, when a page narrowed to one. It gives
                     way to the breadcrumb: long names are cut here first. */}
                 {(site || area || (isOrgScoped() && org)) && (
-                    <div className="hidden min-w-0 shrink-[8] xl:flex h-8 items-center border-l pl-4 text-sm text-muted-foreground"
+                    <div className="hidden min-w-0 shrink-[999] xl:flex h-8 items-center border-l pl-4 text-sm text-muted-foreground"
                         title={[isOrgScoped() ? org?.name : '', site?.name, area?.name].filter(Boolean).join(' / ')}>
                         {isOrgScoped() && org && (
-                            <span className="flex min-w-0 items-center gap-1.5"><Building2 size={16} className="shrink-0" aria-hidden /><span className="truncate">{org.name}</span></span>
+                            <span className="flex min-w-0 shrink-[4] items-center gap-1.5"><Building2 size={16} className="shrink-0" aria-hidden /><span className="truncate">{org.name}</span></span>
                         )}
                         {site && (
                             <span className="flex min-w-0 items-center gap-1.5">

@@ -149,7 +149,7 @@
         "synoptic_title": "Un sinottico per iniziare",
         "synoptic_desc": "Facoltativo. Una pagina grafica già impostata: nell'editor si collegano i tag ai simboli.",
         "synoptic_name": "Nome del sinottico",
-        "synoptic_default_name": "{{area}} - panoramica",
+        "synoptic_default_name": "Panoramica {{area}}",
         "synoptic_create": "Crea il sinottico",
         "done_title": "Impianto pronto",
         "done_desc": "«{{gateway}}» è in «{{area}}», nel sito «{{site}}», con {{count}} tag. Adesso puoi:",

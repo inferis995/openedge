@@ -348,6 +348,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                         name: area.name,
                         center_lon: center[0],
                         center_lat: center[1],
+                        top_lat: Math.max(...ring.map((c) => c[1])),
                     },
                 }];
             }),
@@ -666,8 +667,10 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                             <Marker
                                 key={`area-label-${f.properties.id}`}
                                 longitude={f.properties.center_lon}
-                                latitude={f.properties.center_lat}
-                                anchor="center"
+                                // Along the top edge: in the middle it lay under the pins.
+                                latitude={f.properties.top_lat}
+                                anchor="top"
+                                offset={[0, 4]}
                             >
                                 <button
                                     type="button"

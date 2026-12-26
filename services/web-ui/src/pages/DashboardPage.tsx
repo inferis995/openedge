@@ -433,7 +433,7 @@ const RecentAlarmsCard = ({ alarms }: { alarms: AlarmSummary[] }) => {
                                         <SeverityBadge severity={a.severity} active={open} className="w-24 shrink-0" />
                                         <div className="min-w-0 flex-1">
                                             <p className={cn('truncate', open ? 'font-medium' : 'text-muted-foreground')}>{a.message || a.tag_alias || t('dashboardPage.alarm_n', { id: a.id })}</p>
-                                            <p className="truncate text-xs text-muted-foreground">{[a.tag_alias, a.gateway_name].filter(Boolean).join(', ')}</p>
+                                            <p className="truncate text-xs text-muted-foreground">{[a.tag_alias, a.gateway_name === 'calculated' ? t('gatewaysPage.calculated_name') : a.gateway_name].filter(Boolean).join(', ')}</p>
                                         </div>
                                         <div className="shrink-0 text-right text-xs text-muted-foreground">
                                             <p>{formatRelative(a.trigger_time)}</p>

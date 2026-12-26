@@ -90,7 +90,7 @@
         "delete": {
             "help": "Delete the chosen tags with all their history. The preview says exactly which.",
             "machines": "Also delete the units left with no tag",
-            "summary": "{{count}} tags and {{machines}} units will be deleted, with their history.",
+            "summary": "To delete, with their history: tags {{count}}, units {{machines}}.",
             "done": "{{count}} tags deleted.",
             "do_one": "Delete {{count}} tag",
             "do_other": "Delete {{count}} tags",

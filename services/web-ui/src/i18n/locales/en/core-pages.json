@@ -149,7 +149,7 @@
         "synoptic_title": "A synoptic to start with",
         "synoptic_desc": "Optional. A graphic page already laid out: in the editor you bind tags to its symbols.",
         "synoptic_name": "Synoptic name",
-        "synoptic_default_name": "{{area}} - overview",
+        "synoptic_default_name": "{{area}} overview",
         "synoptic_create": "Create the synoptic",
         "done_title": "Plant ready",
         "done_desc": "\"{{gateway}}\" is in \"{{area}}\", at \"{{site}}\", with {{count}} tags. Now you can:",

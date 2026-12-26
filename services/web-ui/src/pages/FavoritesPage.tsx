@@ -88,6 +88,8 @@ export default function FavoritesPage() {
                 <ol className="divide-y rounded-lg border bg-card" aria-label={t('mobile.favorites.title')}>
                     {fav.favorites.map((f, i) => {
                         const name = f.tag?.name ?? f.machine?.name ?? '';
+                        // The server calls the gateway of every calculated tag "calculated".
+                        const gateway = f.tag?.gateway_name === 'calculated' ? t('gatewaysPage.calculated_name') : f.tag?.gateway_name;
                         return (
                             <li key={f.id} className="flex min-h-14 items-center gap-1 py-1.5 pl-4 pr-2">
                                 <span className="min-w-0 flex-1">
@@ -95,7 +97,7 @@ export default function FavoritesPage() {
                                     <span className="block truncate text-xs text-muted-foreground">
                                         {f.kind === 'machine'
                                             ? (f.missing ? t('mobile.home.machine_missing') : f.machine?.path)
-                                            : [f.tag?.gateway_name, f.tag?.unit].filter(Boolean).join(', ')}
+                                            : [gateway, f.tag?.unit].filter(Boolean).join(', ')}
                                     </span>
                                 </span>
                                 <IconButton icon={ArrowUp} className="max-sm:size-11" disabled={i === 0}

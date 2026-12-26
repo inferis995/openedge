@@ -27,7 +27,7 @@ const SHOTS = [
   { name: '01-dashboard', path: '/', site: true },
   { name: '02-synoptic', path: '/synoptics/1', site: true },
   { name: '03-alarms', path: '/alarms', site: true },
-  { name: '04-trend', path: '/trend', site: true, trend: true },
+  { name: '04-trend', path: '/trend', site: true, pens: ['Portata latte', 'Livello silo latte crudo', 'Potenza attiva generale'] },
   { name: '05-production-orders', path: '/production-orders', site: true },
   { name: '06-scheduling', path: '/scheduling', site: true },
   { name: '07-operator-panel', path: '/operator-panel', view: TABLET, touch: true, site: true },
@@ -72,6 +72,15 @@ const login = await fetch(`${url}/api/auth/login`, {
 if (!login.ok) throw new Error(`sign-in as ${user}: ${login.status}`)
 const auth = await login.json()
 
+/** The trend's address for the tags of these names, in the first colours of the palette. */
+async function trendOf(names) {
+  const tags = await (await fetch(`${url}/api/tags?limit=500`, { headers: { authorization: `Bearer ${auth.token}` } })).json()
+  const colors = ['0074b9', 'd57113', '00a692']
+  const pens = names.map((name) => tags.find((t) => t.alias === name)?.id).filter(Boolean).map((id, i) => `${id}:${colors[i]}`)
+  if (pens.length < names.length) throw new Error(`trend: not every tag of ${names.join(', ')} exists`)
+  return `?pens=${pens.join(',')}&range=24h`
+}
+
 async function shoot(shot, lang) {
   const context = await browser.newContext({
     viewport: shot.view ?? DESKTOP, deviceScaleFactor: 2, hasTouch: !!shot.touch, isMobile: !!shot.mobile,
@@ -85,7 +94,7 @@ async function shoot(shot, lang) {
     localStorage.setItem('navigation-storage', JSON.stringify({ state: { selectedOrgId: auth.user.org_id, selectedSiteId: null, selectedAreaId: null }, version: 0 }))
   }, { auth, theme: shot.theme ?? 'light', lang })
   const page = await context.newPage()
-  await page.goto(url + shot.path + (shot.query ?? ''))
+  await page.goto(url + shot.path + (shot.pens ? await trendOf(shot.pens) : ''))
   await page.waitForLoadState('networkidle').catch(() => {})
   await page.waitForTimeout(4000) // live values, charts
   const png = await page.screenshot()

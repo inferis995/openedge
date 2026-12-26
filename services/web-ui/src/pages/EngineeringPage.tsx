@@ -434,7 +434,7 @@ export default function EngineeringPage() {
                     {preview.kind === 'plan' && <Check checked={onlyChanges} onChange={setOnlyChanges}>{t('engineering.only_changes')}</Check>}
                     {preview.kind === 'plan' && <PlanView plan={preview.plan} onlyChanges={onlyChanges} />}
                     {preview.kind === 'rename' && <RenameView plan={preview.plan} />}
-                    {preview.kind === 'delete' && <DeleteView plan={preview.plan} />}
+                    {preview.kind === 'delete' && preview.plan.count > 0 && <DeleteView plan={preview.plan} />}
                 </div>
             )}
 

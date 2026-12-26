@@ -90,7 +90,7 @@
         "delete": {
             "help": "Elimina i tag scelti con tutto il loro storico. L'anteprima dice esattamente quali.",
             "machines": "Elimina anche le apparecchiature che restano senza tag",
-            "summary": "Verranno eliminati {{count}} tag e {{machines}} apparecchiature, con il loro storico.",
+            "summary": "Da eliminare, con il loro storico: tag {{count}}, apparecchiature {{machines}}.",
             "done": "{{count}} tag eliminati.",
             "do_one": "Elimina {{count}} tag",
             "do_other": "Elimina {{count}} tag",

@@ -15,7 +15,8 @@ site/
     page.js         differito: la linea simulata della prima schermata,
                     le schede delle immagini, il menu del telefono
     fonts/          Sofia Sans e Iosevka (OFL, licenze accanto)
-  img/              screenshot (WebP, 1600 px più varianti -800), immagine Open Graph (la disegna services/web-ui/scripts/brand-icons.mjs)
+  img/              screenshot in italiano (WebP, 1600 px più varianti -800), `en/` in inglese,
+                    immagine Open Graph (la disegna services/web-ui/scripts/brand-icons.mjs)
   favicon.svg, robots.txt, sitemap.xml
   vercel.json       hosting statico: URL puliti, header di sicurezza, cache
 ```
@@ -27,13 +28,13 @@ npx http-server site -p 8080      # oppure: python3 -m http.server -d site 8080
 ```
 
 Gli screenshot provengono dall'impianto dimostrativo
-([scripts/demo](../scripts/demo/README.md)); sono copie di
-`docs/img/screenshots/` ridimensionate a 1600 px, con una variante da 800 px
-(`-800.webp`) per `srcset`, così la pagina si può pubblicare da sola:
+([scripts/demo](../scripts/demo/README.md)). Un solo comando li rifà tutti,
+quelli della documentazione e quelli della pagina nelle due lingue e nelle due
+misure:
 
 ```bash
-ffmpeg -i docs/img/screenshots/NN-nome.webp -vf scale=1600:-2 -c:v libwebp -quality 78 site/img/NN-nome.webp
-ffmpeg -i site/img/NN-nome.webp -vf scale=800:-2 -c:v libwebp -quality 74 site/img/NN-nome-800.webp
+node scripts/demo/screenshots.mjs --url http://localhost:3000
+node services/web-ui/scripts/brand-icons.mjs    # poi l'immagine Open Graph, che usa la dashboard
 ```
 
 ## La linea simulata
