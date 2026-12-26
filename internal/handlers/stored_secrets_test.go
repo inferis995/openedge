@@ -14,6 +14,7 @@ import (
 	"github.com/pquerna/otp/totp"
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
@@ -159,6 +160,7 @@ func TestTheSecondFactorFromSetupToReset(t *testing.T) {
 	if left := oneValue(t, conn, `SELECT count(*) || ',' || (SELECT token_version FROM users WHERE id = 1) FROM mfa_recovery_codes`); left != "0,1" {
 		t.Errorf("recovery codes left and token version: %s", left)
 	}
+	record.Flush(10 * time.Second) // the audit row is written in the background
 	if n := oneValue(t, conn, `SELECT count(*) FROM audit_logs WHERE action = 'users.mfa_reset' AND username = 'anna' AND details->>'username' = 'mario'`); n != "1" {
 		t.Errorf("%s entries in the audit log", n)
 	}

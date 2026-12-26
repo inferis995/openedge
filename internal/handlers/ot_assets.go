@@ -18,10 +18,10 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
-	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 	"github.com/ralph/industrial-edge-middleware/internal/otassets"
 	"github.com/ralph/industrial-edge-middleware/internal/otident"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -438,15 +438,15 @@ func (h *OTAssetsHandler) Options(c *gin.Context) {
 	people, _ := h.Access.People(ctx, org)
 	plant := plantscope.From(c) // the rows are no more than a name
 	c.JSON(http.StatusOK, gin.H{
-		"sites":       read(`SELECT id, name, 0, '' FROM sites WHERE org_id = $1 ORDER BY name`),
-		"areas":       read(`SELECT a.id, a.name, a.site_id, '' FROM areas a JOIN sites s ON s.id = a.site_id WHERE s.org_id = $1 ORDER BY a.name`),
-		"gateways":    read(`SELECT g.id, g.name, a.id, g.driver_type FROM gateways g JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id WHERE s.org_id = $1 ORDER BY g.name`),
+		"sites":    read(`SELECT id, name, 0, '' FROM sites WHERE org_id = $1 ORDER BY name`),
+		"areas":    read(`SELECT a.id, a.name, a.site_id, '' FROM areas a JOIN sites s ON s.id = a.site_id WHERE s.org_id = $1 ORDER BY a.name`),
+		"gateways": read(`SELECT g.id, g.name, a.id, g.driver_type FROM gateways g JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id WHERE s.org_id = $1 ORDER BY g.name`),
 		"cmms_assets": read(`SELECT x.id, x.code || ' · ' || x.name, 0, x.kind FROM cmms_assets x LEFT JOIN assets a ON a.id = x.machine_id
 			WHERE x.org_id = $1 AND ` + plant.Row("a.area_id", "", "a.state_tag_id") + ` ORDER BY x.code`),
-		"machines":    read(`SELECT id, name, 0, '' FROM assets WHERE org_id = $1 AND ` + plant.Row("area_id", "", "state_tag_id") + ` ORDER BY name`),
-		"zones":       read(`SELECT id, name, sl_target, '' FROM ot_zones WHERE org_id = $1 ORDER BY name`),
-		"people":      people,
-		"roles":       otassets.Roles,
+		"machines": read(`SELECT id, name, 0, '' FROM assets WHERE org_id = $1 AND ` + plant.Row("area_id", "", "state_tag_id") + ` ORDER BY name`),
+		"zones":    read(`SELECT id, name, sl_target, '' FROM ot_zones WHERE org_id = $1 ORDER BY name`),
+		"people":   people,
+		"roles":    otassets.Roles,
 	})
 }
 

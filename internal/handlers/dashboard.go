@@ -311,7 +311,7 @@ func (h *DashboardHandler) alarms(sc dashScope) AlarmsBlock {
 		}
 	}
 	// Fired last 24h.
-	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM alarm_events WHERE trigger_time > NOW() - INTERVAL '24 hours' AND ` + sc.tags("tag_id")).
+	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM alarm_events WHERE trigger_time > NOW() - INTERVAL '24 hours' AND `+sc.tags("tag_id")).
 		Scan(&out.Last24hFired)
 
 	// 7d trend — one bucket per day, oldest first. Empty days are zero
@@ -416,9 +416,9 @@ func (h *DashboardHandler) operations(sc dashScope) OperationsBlock {
 	}
 
 	// Conteggio attività operatori ultime 24h — recipe_runs, audit_logs(tag.write), audit_logs(login).
-	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM recipe_runs WHERE triggered_at > NOW() - INTERVAL '24 hours' AND ` + sc.orgCol("org_id") + ` AND ` + sc.recipes("recipe_id")).Scan(&out.RecipeLoads24h)
-	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_logs WHERE action = 'tag.write' AND created_at > NOW() - INTERVAL '24 hours' AND ` + sc.users("user_id")).Scan(&out.Writes24h)
-	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_logs WHERE action = 'login' AND success = true AND created_at > NOW() - INTERVAL '24 hours' AND ` + sc.users("user_id")).Scan(&out.Logins24h)
+	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM recipe_runs WHERE triggered_at > NOW() - INTERVAL '24 hours' AND `+sc.orgCol("org_id")+` AND `+sc.recipes("recipe_id")).Scan(&out.RecipeLoads24h)
+	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_logs WHERE action = 'tag.write' AND created_at > NOW() - INTERVAL '24 hours' AND `+sc.users("user_id")).Scan(&out.Writes24h)
+	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_logs WHERE action = 'login' AND success = true AND created_at > NOW() - INTERVAL '24 hours' AND `+sc.users("user_id")).Scan(&out.Logins24h)
 	return out
 }
 
@@ -537,7 +537,7 @@ func (h *DashboardHandler) kpis(sc dashScope) []KPIWidget {
 
 	// KPI #2 — Allarmi critical aperti (snapshot, no delta).
 	var crit int
-	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM alarm_events WHERE status IN ('ACTIVE','ACKNOWLEDGED') AND LOWER(severity)='critical' AND ` + sc.tags("tag_id")).Scan(&crit)
+	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM alarm_events WHERE status IN ('ACTIVE','ACKNOWLEDGED') AND LOWER(severity)='critical' AND `+sc.tags("tag_id")).Scan(&crit)
 	out = append(out, KPIWidget{
 		Key: "open_critical", Label: "Critical attivi", Value: float64(crit),
 		Unit: "", Trend: "flat", DeltaPct: 0, GoodWhen: "down",
