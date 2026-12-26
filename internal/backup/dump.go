@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -74,10 +75,15 @@ func (e *Engine) dump(ctx context.Context, s *Settings, progress func(phase stri
 		recipients, m.verify = append(recipients, r), []age.Identity{id}
 	}
 
-	m.Name = FileName(e.Conn.Database, e.now().In(Location()), m.Encrypted)
-	m.Path = filepath.Join(e.Dir, m.Name)
-	if _, err := os.Stat(m.Path); err == nil {
-		return nil, fmt.Errorf("%s already exists", m.Name)
+	// Names go by the second: a small database makes two backups in one.
+	for at := e.now().In(Location()); ; at = at.Add(time.Second) {
+		m.Name = FileName(e.Conn.Database, at, m.Encrypted)
+		m.Path = filepath.Join(e.Dir, m.Name)
+		if _, err := os.Lstat(m.Path); errors.Is(err, fs.ErrNotExist) {
+			break
+		} else if err != nil {
+			return nil, err
+		}
 	}
 	tmp := filepath.Join(e.Dir, "."+m.Name+extPartial)
 	defer func() { _ = os.Remove(tmp) }() // nothing to remove once it has its name

@@ -158,9 +158,12 @@ jobs:
           OPENEDGE_TEST_DSN: postgres://test:test@127.0.0.1:5432/postgres?sslmode=disable
           OPENEDGE_TEST_MQTT: 127.0.0.1:18839
         # One package at a time: they share the database and wipe their tables.
+        # A copy of the broker's binary: the runner's AppArmor profile confines
+        # /usr/sbin/mosquitto to files under /etc/mosquitto.
         run: |
           printf 'listener 18839 127.0.0.1\nallow_anonymous true\n' > "$RUNNER_TEMP/test-broker.conf"
-          mosquitto -d -c "$RUNNER_TEMP/test-broker.conf"
+          cp "$(command -v mosquitto)" "$RUNNER_TEMP/test-broker"
+          "$RUNNER_TEMP/test-broker" -d -c "$RUNNER_TEMP/test-broker.conf"
           go test -p 1 ./internal/... ./services/...
 
       # Postgres stopped, the broker restarted, the historian killed, under

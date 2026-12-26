@@ -55,7 +55,8 @@ check "the administrator makes it security officer and contact" 200 "$(api PUT "
 check "now it manages" True "$(fapi GET /incidents/me > /dev/null; json '["manager"]')"
 check "the officer sets the identity the notifications carry and warnings at 6 h and 1 h by e-mail" "200 important IT-NIS-ACC-0001" \
 	"$(fapi PUT /incidents/settings '{"legal_name":"Acceptance S.p.A.","entity_type":"important","sector":"Fabbricazione","acn_code":"IT-NIS-ACC-0001",
-		"contact_name":"Rita Referente","contact_email":"sicurezza@acceptance.test","alert_hours":[6,1],"alert_channels":["email"]}') \
+		"contact_name":"Rita Referente","contact_email":"sicurezza@acceptance.test",
+		"csirt_name":"Rita Referente","csirt_email":"csirt@acceptance.test","csirt_phone":"+39 081 0000000","alert_hours":[6,1],"alert_channels":["email"]}') \
 $(json '["entity_type"]') $(json '["acn_code"]')"
 check "the operator cannot" 403 "$(aapi PUT /incidents/settings '{"acn_code":"x"}')"
 
