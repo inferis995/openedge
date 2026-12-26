@@ -149,6 +149,48 @@ func TestBalanceOfTotalizers(t *testing.T) {
 	}
 }
 
+// The input is read every ten minutes, 100 m³/h; the output is a logger that
+// sends its 80 m³/h at six, once a day. What flowed since is not known yet, and
+// is no loss.
+func TestBalanceSinceTheLastReading(t *testing.T) {
+	now := at(12, 0)
+	db, h := waterworks(t, &now)
+	db.Exec(`INSERT INTO tags (gateway_id, code, alias, data_type) VALUES (1, '7', 'out', 'DINT')`)
+	for m := -36 * 60; m <= 12*60; m += 10 {
+		db.Put(4, at(0, m), math.Round(float64(m)*100/60)+90_000)
+	}
+	for hour := -42; hour <= 6; hour += 24 {
+		db.Put(7, at(hour, 0), 9000+80*float64(hour))
+	}
+	db.Refresh()
+	d := &District{OrgID: 1, Inputs: []int{4}, Outputs: []int{7}, Measure: "volume"}
+	b := balance(t, d, h, at(-12, 0), at(12, 0))
+	same(t, "in", b.InputM3, 1800)
+	same(t, "out", b.OutputM3, 1440)
+	same(t, "loss %", b.LossPct, 20)
+	if b.Coverage != 0.75 {
+		t.Errorf("coverage %v", b.Coverage)
+	}
+	b = balance(t, d, h, at(7, 0), at(12, 0))
+	same(t, "since then", b.LossM3, unknown)
+	same(t, "the input alone", b.Meters[0].M3, 500)
+
+	// Of the last quarter of an hour of the night only the first minutes were
+	// read: it is not the lowest flow of the night.
+	now = at(4, 1)
+	db.Exec(`DELETE FROM tag_history WHERE tag_id = 4 AND time > $1`, at(3, 50))
+	night := &District{OrgID: 1, Inputs: []int{4}, Measure: "volume", NightStart: 120, NightEnd: 240, BucketMin: 15, TimeZone: "Europe/Rome"}
+	nf, err := night.Night(context.Background(), h, day)
+	if err != nil || math.Abs(nf.MNF-100) > 4 || nf.Buckets != 7 {
+		t.Errorf("night: %+v, %v", nf, err)
+	}
+
+	// Silent for more than a day: the valve is closed.
+	now = at(31, 0)
+	b = balance(t, &District{OrgID: 1, Inputs: []int{7}, Measure: "volume"}, h, at(6, 0), at(30, 0))
+	same(t, "closed", b.InputM3, 0)
+}
+
 func TestNight(t *testing.T) {
 	now := at(24, 0)
 	db, h := waterworks(t, &now)
