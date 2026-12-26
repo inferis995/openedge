@@ -55,6 +55,20 @@ describe('pages of readings', () => {
         expect(p.rows).toHaveLength(50);
         expect(ask.mock.calls.length).toBeLessThan(8);
     });
+    it('of a period whose readings are gone end where they are', async () => {
+        // Only the last reading of each of the older days is still known, from its figures.
+        const day = 86400e3, kept = every(day / 4, 8, 400 * day), ask = server(kept);
+        ask.mockImplementation(async (start, end, limit) => {
+            const a = await server(kept)(start, end, limit);
+            const last = Math.min(400, Math.ceil(start / day)) * day - 60e3;
+            if (!a.series[0].before && last > 0) a.series[0].before = { time: last, value: 1, quality: 0 };
+            return a;
+        });
+        const p = await newestPage(ask, 0, 402 * day, 50);
+        expect(times(p)).toEqual(kept.map((r) => r[0]).reverse());
+        expect(p.next).toBeUndefined();
+        expect(ask.mock.calls.length).toBeLessThan(5);
+    });
     it('of an empty period are one, and say what the value was', async () => {
         const p = await newestPage(server([[5, 42]]), 10, 1000, 50);
         expect(p.rows).toEqual([]);

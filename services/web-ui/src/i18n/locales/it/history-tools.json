@@ -87,6 +87,19 @@
       "1w": "1 settimana",
       "1mo": "1 mese"
     },
+    "each": {
+      "1s": "secondo",
+      "10s": "10 secondi",
+      "1m": "minuto",
+      "5m": "5 minuti",
+      "15m": "15 minuti",
+      "30m": "30 minuti",
+      "1h": "ora",
+      "8h": "8 ore",
+      "1d": "giorno",
+      "1w": "settimana",
+      "1mo": "mese"
+    },
     "function": {
       "average": {
         "name": "Media nel tempo",
@@ -185,11 +198,14 @@
       "done": "File scaricato",
       "done_file": "{{name}}, {{rows}} righe",
       "too_big": "Il file sarebbe troppo grande",
-      "too_big_xlsx": "Avrebbe circa {{rows}} righe, e in un foglio Excel ne stanno al massimo {{max}}. Puoi:",
-      "too_big_csv": "Avrebbe circa {{rows}} righe, e il massimo è {{max}}. Puoi:",
+      "too_big_xlsx": "Avrebbe circa {{rows}} righe, e con questi tag in un file Excel ne stanno al massimo {{max}}. Puoi:",
+      "too_big_csv": "Avrebbe circa {{rows}} righe, e con questi tag il massimo è {{max}}. Puoi:",
       "use_interval": "Scrivere un valore ogni {{interval}}",
       "use_period": "Esportare solo una parte: {{period}}",
       "use_csv": "Usare il formato CSV, che ne tiene di più",
+      "not_kept_readings": "Le letture prima del {{since}} non ci sono più",
+      "not_kept_values": "Prima del {{since}} non ci sono valori così fitti",
+      "not_kept_help": "Del periodo più vecchio lo storico tiene solo un valore ogni {{interval}}. Puoi:",
       "too_many_intervals": "Gli intervalli sono troppi per questo periodo",
       "busy": "Si stanno preparando altri file",
       "busy_help": "Il server ne fa due alla volta. Riprova tra qualche istante.",
@@ -379,7 +395,8 @@
       "newer": "Più recenti",
       "older": "Più vecchie",
       "empty_cell": "Una cella vuota vuol dire che in quell'istante il tag non è stato letto: vale ancora la lettura precedente.",
-      "before_gap": "All'inizio del periodo non c'erano dati, dal"
+      "before_gap": "All'inizio del periodo non c'erano dati, dal",
+      "kept": "Le letture si conservano {{days}} giorni: prima del {{since}} non ce ne sono più. I valori a intervalli arrivano più indietro."
     },
     "choose": {
       "title": "Scegli i tag",

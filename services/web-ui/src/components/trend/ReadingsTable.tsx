@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { HISTORY_FUNCTIONS, type HistoryFunction } from '@/api/history';
+import { HISTORY_FUNCTIONS, historyApi, type HistoryFunction } from '@/api/history';
 import { ChevronDown, Table2 } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -13,7 +14,7 @@ import { useTagNames, type ReadingsOrder } from '@/components/trend/panels/useRe
 import { usePhone } from '@/hooks/usePhone';
 import { MAX_ANALYSED } from '@/lib/historyAnalysis';
 import { niceInterval, usefulIntervals } from '@/lib/historyExport';
-import { browserZone, zoneDiffers } from '@/lib/historyFormat';
+import { browserZone, formatDay, formatNumber, zoneDiffers } from '@/lib/historyFormat';
 
 export interface ReadingsTableProps {
     /** Without a name it is asked for: to choose among them it takes one. */
@@ -66,7 +67,7 @@ export function ReadingsTable({ pens, period, tz, onInstant }: ReadingsTableProp
                 {content === 'values' && (
                     <>
                         <NativeSelect aria-label={t('historyTools.export.interval')} value={interval} onChange={(e) => setPicked(e.target.value)} className="max-sm:min-w-0 max-sm:flex-1 max-sm:basis-[45%]">
-                            {intervals.map((iv) => <option key={iv} value={iv}>{t('historyTools.readings.every', { interval: t(`historyTools.interval.${iv}`) })}</option>)}
+                            {intervals.map((iv) => <option key={iv} value={iv}>{t('historyTools.readings.every', { interval: t(`historyTools.each.${iv}`) })}</option>)}
                         </NativeSelect>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -91,10 +92,25 @@ export function ReadingsTable({ pens, period, tz, onInstant }: ReadingsTableProp
                     options={[{ value: 'newest', label: t('historyTools.readings.newest_first') }, { value: 'oldest', label: t('historyTools.readings.oldest_first') }]} />
             </div>
             {pens.length > MAX_ANALYSED && only === null && <p className="text-sm text-status-warning">{t('historyTools.readings.first_only', { n: MAX_ANALYSED })}</p>}
+            {content === 'readings' && <Kept tag={shown[0].id} from={period.from} tz={tz} />}
             {content === 'readings'
                 ? <StoredReadings {...shared} />
                 : <IntervalValues {...shared} interval={interval} functions={functions} />}
             {zoneDiffers(tz, period.to) && <p className="text-xs text-muted-foreground">{t('historyTools.period.zone', { zone: tz, mine: browserZone() })}</p>}
         </div>
     );
+}
+
+/** Of a period that begins before the oldest readings that are kept: that they are gone, and what is left. */
+function Kept({ tag, from, tz }: { tag: number; from: number; tz: string }) {
+    const { t, i18n } = useTranslation();
+    const [now] = useState(() => Date.now());
+    const { data: days } = useQuery({
+        queryKey: ['history', 'kept'],
+        queryFn: async ({ signal }) => (await historyApi.storage.list({ tag_ids: [tag], limit: 1 }, signal)).retention_days,
+        enabled: from < now - 86400e3, staleTime: 10 * 60_000, retry: false,
+    });
+    const since = days ? now - days * 86400e3 : -Infinity;
+    if (from >= since) return null;
+    return <p className="text-sm text-status-warning">{t('historyTools.readings.kept', { days: formatNumber(days, 0, i18n.language), since: formatDay(since, tz, i18n.language) })}</p>;
 }

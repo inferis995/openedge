@@ -194,7 +194,7 @@ var words = map[string]map[string]string{
 
 func (q *ExportQuery) word(k string) string { return words[q.Lang][k] }
 
-// words is the interval as a person says it: "15 minuti", "1 hour".
+// words is the interval as it follows "every": "15 minuti", "hour".
 func (iv Interval) words(lang string) string {
 	names := map[string][2]string{
 		"ms": {"ms", "ms"}, "s": {"second", "seconds"}, "m": {"minute", "minutes"}, "h": {"hour", "hours"},
@@ -210,7 +210,7 @@ func (iv Interval) words(lang string) string {
 	n := strings.TrimRight(s, "abcdefghijklmnopqrstuvwxyz")
 	name := names[s[len(n):]]
 	if n == "1" {
-		return n + " " + name[0]
+		return name[0]
 	}
 	return n + " " + name[1]
 }

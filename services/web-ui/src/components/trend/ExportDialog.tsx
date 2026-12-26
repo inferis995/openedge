@@ -20,7 +20,7 @@ import {
     buildExport, estimateRows, exportProblem, loadChoice, MAX_ROWS, periodBounds, saveChoice, usefulIntervals, waysToFit,
     type ExportChoice, type ExportProblem,
 } from '@/lib/historyExport';
-import { formatNumber, periodWords, zoneDiffers } from '@/lib/historyFormat';
+import { formatInstant, formatNumber, periodWords, zoneDiffers } from '@/lib/historyFormat';
 import { cn } from '@/lib/utils';
 
 export interface ExportDialogProps {
@@ -168,7 +168,7 @@ function ExportForm({ tags: given, period: asked, tz, onClose }: Omit<ExportDial
                         <div className="mt-4 grid gap-4">
                             <Field label={t('historyTools.export.interval')} htmlFor="export-interval">
                                 <NativeSelect id="export-interval" value={choice.interval} onChange={(e) => change({ interval: e.target.value })} className="w-full sm:w-56">
-                                    {usefulIntervals(span, 100_000).map((iv) => <option key={iv} value={iv}>{t(`historyTools.interval.${iv}`)}</option>)}
+                                    {usefulIntervals(span, 100_000, choice.interval).map((iv) => <option key={iv} value={iv}>{t(`historyTools.interval.${iv}`)}</option>)}
                                 </NativeSelect>
                             </Field>
                             <div role="group" aria-label={t('historyTools.export.functions')}>
@@ -284,16 +284,24 @@ function Problem({ problem, choice, bounds, tags, names, tz, onChange, onShorter
             title = t('historyTools.export.too_big');
             text = t(`historyTools.export.too_big_${choice.format}`, { rows: formatNumber(problem.rows, 0, lang), max: formatNumber(problem.max, 0, lang) });
             const ways = waysToFit(choice, problem, bounds, tags);
-            actions.push(action(t('historyTools.export.use_interval', { interval: t(`historyTools.interval.${ways.interval}`) }), () => onChange({ content: 'values', interval: ways.interval })));
+            actions.push(action(t('historyTools.export.use_interval', { interval: t(`historyTools.each.${ways.interval}`) }), () => onChange({ content: 'values', interval: ways.interval })));
             const { period } = ways;
             if (period) actions.push(action(t('historyTools.export.use_period', { period: periodWords(period, tz, lang, t) }), () => onShorter(period)));
             if (ways.csv) actions.push(action(t('historyTools.export.use_csv'), () => onChange({ format: 'csv' })));
             break;
         }
+        case 'not_kept': {
+            title = t(`historyTools.export.not_kept_${choice.content}`, { since: formatInstant(problem.since, tz, lang, 'minute') });
+            text = t('historyTools.export.not_kept_help', { interval: t(`historyTools.each.${problem.interval}`) });
+            actions.push(action(t('historyTools.export.use_interval', { interval: t(`historyTools.each.${problem.interval}`) }), () => onChange({ content: 'values', interval: problem.interval })));
+            const rest = { from: problem.since, to: bounds.to };
+            if (rest.to > rest.from) actions.push(action(t('historyTools.export.use_period', { period: periodWords(rest, tz, lang, t) }), () => onShorter(rest)));
+            break;
+        }
         case 'too_many_intervals': {
             title = t('historyTools.export.too_many_intervals');
             const { interval } = waysToFit(choice, { rows: 0, max: 100_000 }, bounds, tags);
-            actions.push(action(t('historyTools.export.use_interval', { interval: t(`historyTools.interval.${interval}`) }), () => onChange({ interval })));
+            actions.push(action(t('historyTools.export.use_interval', { interval: t(`historyTools.each.${interval}`) }), () => onChange({ interval })));
             break;
         }
         case 'busy':
@@ -316,7 +324,7 @@ function Problem({ problem, choice, bounds, tags, names, tz, onChange, onShorter
             actions.push(action(t('common.retry'), onRetry));
     }
     return (
-        <Alert variant={problem.kind === 'too_big' || problem.kind === 'busy' ? 'warning' : 'destructive'}>
+        <Alert variant={problem.kind === 'too_big' || problem.kind === 'not_kept' || problem.kind === 'busy' ? 'warning' : 'destructive'}>
             <AlertTriangle aria-hidden />
             <AlertTitle>{title}</AlertTitle>
             <AlertDescription>

@@ -38,9 +38,9 @@ export const countIntervals = (span: number, interval: string) => Math.max(1, Ma
 export const niceInterval = (span: number, most: number) =>
     (INTERVALS.find(([, ms]) => span / ms <= most) ?? INTERVALS[INTERVALS.length - 1])[0];
 
-/** The intervals that make sense for a period: more than one value, and not more than `most`. */
-export const usefulIntervals = (span: number, most: number) => {
-    const fit = INTERVALS.filter(([, ms]) => span / ms <= most && span / ms > 1).map(([k]) => k);
+/** The intervals that make sense for a period: more than one value, and not more than `most`; and the one chosen, whatever it is. */
+export const usefulIntervals = (span: number, most: number, chosen?: string) => {
+    const fit = INTERVALS.filter(([k, ms]) => k === chosen || (span / ms <= most && span / ms > 1)).map(([k]) => k);
     return fit.length ? fit : [niceInterval(span, most)];
 };
 
@@ -135,6 +135,8 @@ export function estimateRows(c: ExportChoice, tags: number, span: number, readin
 
 export type ExportProblem =
     | { kind: 'too_big'; rows: number; max: number }
+    /** Before `since` only values over `interval` or longer are kept. */
+    | { kind: 'not_kept'; since: number; interval: string }
     | { kind: 'busy' }
     | { kind: 'tags_not_found'; ids: number[] }
     | { kind: 'forbidden' }
@@ -143,9 +145,10 @@ export type ExportProblem =
 
 export function exportProblem(e: unknown): ExportProblem {
     if (axios.isAxiosError(e) && e.response) {
-        const d = e.response.data as { rows?: number; max?: number; tag_ids?: number[] } | undefined;
+        const d = e.response.data as { rows?: number; max?: number; tag_ids?: number[]; since?: number; interval?: string } | undefined;
         switch (historyErrorCode(e)) {
             case 'file_too_big': return { kind: 'too_big', rows: d?.rows ?? 0, max: d?.max ?? 0 };
+            case 'not_kept': return { kind: 'not_kept', since: d?.since ?? 0, interval: d?.interval ?? '1d' };
             case 'busy': return { kind: 'busy' };
             case 'tags_not_found': return { kind: 'tags_not_found', ids: d?.tag_ids ?? [] };
             case 'too_many_intervals': return { kind: 'too_many_intervals' };

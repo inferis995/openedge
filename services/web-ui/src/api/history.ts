@@ -261,7 +261,7 @@ export type StorageChange = { tag_ids: number[] }
 /** Why the server refused, where a page says something of its own about it. */
 export type HistoryErrorCode =
     | 'bad_request' | 'tag_count' | 'tags_not_found' | 'time_zone' | 'period' | 'too_many_intervals'
-    | 'too_much' | 'file_too_big' | 'busy' | 'read_failed';
+    | 'too_much' | 'file_too_big' | 'not_kept' | 'busy' | 'read_failed';
 
 export function historyErrorCode(e: unknown): HistoryErrorCode | undefined {
     if (!axios.isAxiosError(e)) return undefined;
