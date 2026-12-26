@@ -238,12 +238,7 @@ func (h *HealthHandler) dbStats(ctx context.Context) (*dbStats, error) {
 // EdgeHeartbeat handles POST /api/edge/heartbeat.
 //
 // Authenticated with the box's API key, which is also what says which box it
-// is. It used to sit behind RequireAuth and read the organization out of the
-// request body — two problems in one line. The body is written by the caller,
-// so any authenticated user of any tenant could refresh another organization's
-// gateways and make a dead plant look alive; and the only thing that ever calls
-// this sends an API key, which RequireAuth parses as a JWT and rejects. The
-// heartbeat has never once arrived.
+// is and whose: the body, which the caller writes, only tells its version.
 func (h *HealthHandler) EdgeHeartbeat(c *gin.Context) {
 	orgRaw, ok := c.Get(middleware.APIKeyContextKey)
 	if !ok {
