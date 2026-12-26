@@ -15,7 +15,7 @@ site/
     page.js         differito: la linea simulata della prima schermata,
                     le schede delle immagini, il menu del telefono
     fonts/          Sofia Sans e Iosevka (OFL, licenze accanto)
-  img/              screenshot (WebP, 1600 px più varianti -800), logo, immagine Open Graph
+  img/              screenshot (WebP, 1600 px più varianti -800), immagine Open Graph (la disegna services/web-ui/scripts/brand-icons.mjs)
   favicon.svg, robots.txt, sitemap.xml
   vercel.json       hosting statico: URL puliti, header di sicurezza, cache
 ```

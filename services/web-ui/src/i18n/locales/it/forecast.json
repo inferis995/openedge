@@ -53,7 +53,7 @@
     "engine_statistical": "statistico",
     "engine_timestral": "Timestral",
     "no_model": "Il modello Timestral non è configurato su questo server: le previsioni usano il motore statistico.",
-    "search": "Cerca tag, gateway, area…",
+    "search": "Cerca tag, gateway, area",
     "all_sites": "Tutti i siti",
     "col_tag": "Tag",
     "col_kind": "Tipo",

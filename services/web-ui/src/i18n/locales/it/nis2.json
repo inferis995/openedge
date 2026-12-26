@@ -426,7 +426,7 @@
       "team_empty": "Nessun contatto: gli avvisi andranno agli amministratori dell'organizzazione.",
       "team_assessor": "Un consulente assegnato all'organizzazione come valutatore può essere aggiunto al team: vede e gestisce gli incidenti solo da membro del team.",
       "member": "Persona",
-      "pick_member": "Aggiungi una persona…",
+      "pick_member": "Aggiungi una persona",
       "officer": "Referente di sicurezza",
       "contact": "Riceve gli avvisi",
       "external": "esterno",

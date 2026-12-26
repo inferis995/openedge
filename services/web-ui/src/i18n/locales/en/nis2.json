@@ -426,7 +426,7 @@
       "team_empty": "No contacts: warnings go to the organization's administrators.",
       "team_assessor": "A consultant assigned to the organization as assessor can be added to the team: it sees and handles incidents only as a team member.",
       "member": "Person",
-      "pick_member": "Add a person…",
+      "pick_member": "Add a person",
       "officer": "Security officer",
       "contact": "Receives warnings",
       "external": "external",

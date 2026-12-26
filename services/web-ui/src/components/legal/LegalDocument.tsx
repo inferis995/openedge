@@ -47,6 +47,19 @@ export function LegalDocument({ doc }: { doc: 'privacy' | 'terms' }) {
         const first = !(window.history.state as { idx?: number } | null)?.idx;
         if (first) navigate('/'); else navigate(-1);
     };
+    const contents = (
+        <ol className="mt-2 border-l">
+            {list.map((s, i) => (
+                <li key={i}>
+                    {/* Replaces the address, so that Back leaves the document. */}
+                    <Link to={{ hash: id(i) }} replace onClick={() => document.getElementById(id(i))?.scrollIntoView({ block: 'start' })}
+                        className="flex gap-2 py-1 pl-4 text-muted-foreground hover:text-foreground max-lg:py-2">
+                        <span className="w-5 shrink-0 text-right">{i + 1}.</span><span>{s.title}</span>
+                    </Link>
+                </li>
+            ))}
+        </ol>
+    );
     return (
         <div className="min-h-dvh bg-background text-foreground print:bg-white print:text-black">
             <header className="border-b bg-card print:hidden">
@@ -64,6 +77,10 @@ export function LegalDocument({ doc }: { doc: 'privacy' | 'terms' }) {
                 <main className="max-w-[72ch] lg:col-start-2 lg:row-start-1">
                     <h1 className="text-3xl font-semibold">{t(`legal.${doc}.title`)}</h1>
                     <p className="mt-2 text-sm text-muted-foreground print:text-black">{t('legal.updated', { date: t(`legal.${doc}.updated`) })}</p>
+                    <details className="mt-6 rounded-lg border bg-card px-4 py-3 text-sm lg:hidden print:hidden">
+                        <summary className="cursor-pointer font-semibold">{t('legal.contents')}</summary>
+                        {contents}
+                    </details>
                     <div className="mt-8 space-y-8 text-base leading-relaxed">
                         {list.map((s, i) => (
                             <section key={i} aria-labelledby={id(i)} className="space-y-3">
@@ -81,17 +98,7 @@ export function LegalDocument({ doc }: { doc: 'privacy' | 'terms' }) {
                 </main>
                 <nav aria-label={t('legal.contents')} className="text-sm max-lg:mt-12 max-lg:border-t max-lg:pt-6 lg:sticky lg:top-8 lg:col-start-1 lg:row-start-1 lg:self-start print:hidden">
                     <p className="font-semibold max-lg:hidden">{t('legal.contents')}</p>
-                    <ol className="mt-2 border-l max-lg:hidden">
-                        {list.map((s, i) => (
-                            <li key={i}>
-                                {/* Replaces the address, so that Back leaves the document. */}
-                                <Link to={{ hash: id(i) }} replace onClick={() => document.getElementById(id(i))?.scrollIntoView({ block: 'start' })}
-                                    className="flex gap-2 py-1 pl-4 text-muted-foreground hover:text-foreground">
-                                    <span className="w-5 shrink-0 text-right">{i + 1}.</span><span>{s.title}</span>
-                                </Link>
-                            </li>
-                        ))}
-                    </ol>
+                    <div className="max-lg:hidden">{contents}</div>
                     <p className="lg:mt-6">{t('legal.see_also')} <Link to={`/${other}`} className={link}>{t(`legal.${other}.title`)}</Link></p>
                 </nav>
             </div>

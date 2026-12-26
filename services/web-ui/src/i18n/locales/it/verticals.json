@@ -79,7 +79,7 @@
         "downtime": {
             "help": "Dove si perde il tempo macchina, i fermi da giustificare e le causali tra cui sceglie l'operatore.",
             "tab_analysis": "Analisi",
-            "search": "Cerca macchina, causale, ordine…",
+            "search": "Cerca macchina, causale, ordine",
             "load_failed": "I fermi non sono stati caricati",
             "empty": "Nessun fermo registrato",
             "empty_hint": "I fermi si registrano da soli quando si ferma una macchina con il rilevamento attivo (scheda Rilevamento).",
@@ -356,7 +356,7 @@
             "departed": "Partito",
             "scheduled": "Programmato",
             "board_help": "Da 3 ore fa alle prossime 24 ore. Il ritardo è la differenza tra orario stimato e programmato.",
-            "search": "Cerca volo, compagnia, gate…",
+            "search": "Cerca volo, compagnia, gate",
             "direction": "Direzione",
             "all_flights": "Arrivi e partenze",
             "arrivals": "Solo arrivi",

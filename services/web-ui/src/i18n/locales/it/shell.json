@@ -63,10 +63,10 @@
     },
     "search": {
       "open": "Cerca pagine, tag, macchine, gateway e allarmi",
-      "button": "Cerca…",
+      "button": "Cerca",
       "title": "Cerca",
       "description": "Pagine, impostazioni, tag, macchine, gateway e allarmi attivi. Frecce per scegliere, Invio per aprire.",
-      "placeholder": "Cerca una pagina, un tag, una macchina, un gateway, un allarme…",
+      "placeholder": "Cerca una pagina, un tag, una macchina, un gateway, un allarme",
       "empty": "Niente trovato.",
       "tags": "Tag",
       "machines": "Macchine",
@@ -82,7 +82,7 @@
       "empty": "Nessun dato."
     },
     "table": {
-      "search": "Cerca…",
+      "search": "Cerca",
       "clear_search": "Cancella la ricerca",
       "columns": "Colonne",
       "show_columns": "Colonne visibili",

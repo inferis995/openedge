@@ -79,7 +79,7 @@
         "downtime": {
             "help": "Where machine time is lost, the stops to justify and the reasons the operator picks from.",
             "tab_analysis": "Analysis",
-            "search": "Search machine, reason, order…",
+            "search": "Search machine, reason, order",
             "load_failed": "The stops did not load",
             "empty": "No stops recorded",
             "empty_hint": "Stops are recorded by themselves when a machine with detection on stops running (Detection tab).",
@@ -356,7 +356,7 @@
             "departed": "Departed",
             "scheduled": "Scheduled",
             "board_help": "From 3 hours ago to the next 24 hours. The delay is the estimated minus the scheduled time.",
-            "search": "Search flight, airline, gate…",
+            "search": "Search flight, airline, gate",
             "direction": "Direction",
             "all_flights": "Arrivals and departures",
             "arrivals": "Arrivals only",

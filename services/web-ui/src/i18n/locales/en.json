@@ -99,8 +99,8 @@
     "mqtt_connecting": "Connecting to live values…",
     "mqtt_connected_hint": "Live values are reaching the browser",
     "mqtt_disconnected_hint": "Live values are not arriving: check the network or the MQTT broker",
-    "search_placeholder": "Search a page…",
-    "search_input": "Type what you need: shifts, alarms, import tags…",
+    "search_placeholder": "Search a page",
+    "search_input": "Type what you need: shifts, alarms, import tags",
     "search_empty": "No page found.",
     "section": {
       "overview": "Overview",

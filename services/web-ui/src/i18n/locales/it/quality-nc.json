@@ -242,7 +242,7 @@
       "first_why": "Perché è successo?",
       "next_why": "Perché «{{answer}}»?",
       "why_q": "Perché {{answer}}?",
-      "because": "Perché…",
+      "because": "Perché",
       "why_n": "Perché {{n}}",
       "because_n": "Risposta {{n}}",
       "add_why": "Ancora perché",

@@ -63,10 +63,10 @@
     },
     "search": {
       "open": "Search pages, tags, machines, gateways and alarms",
-      "button": "Search…",
+      "button": "Search",
       "title": "Search",
       "description": "Pages, settings, tags, machines, gateways and active alarms. Arrows to choose, Enter to open.",
-      "placeholder": "Search a page, a tag, a machine, a gateway, an alarm…",
+      "placeholder": "Search a page, a tag, a machine, a gateway, an alarm",
       "empty": "Nothing found.",
       "tags": "Tags",
       "machines": "Machines",
@@ -82,7 +82,7 @@
       "empty": "No data."
     },
     "table": {
-      "search": "Search…",
+      "search": "Search",
       "clear_search": "Clear the search",
       "columns": "Columns",
       "show_columns": "Visible columns",

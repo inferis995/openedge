@@ -302,7 +302,7 @@
       "macro": "Macro-area",
       "category": "Categoria di rilevanza",
       "all_categories": "Tutte le categorie",
-      "pick": "Scegli…",
+      "pick": "Scegli",
       "preassigned": "Il modello ACN assegna: {{category}}.",
       "use_preassigned": "Quella del modello ({{category}})",
       "no_model": "Scegli nelle impostazioni il modello di categorizzazione per vedere la categoria assegnata.",
