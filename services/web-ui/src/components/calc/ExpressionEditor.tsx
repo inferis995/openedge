@@ -144,7 +144,7 @@ export function ExpressionEditor({ id, value, onChange, test, excludeTagId, plac
                                             {[tg.site_name, tg.area_name, tg.gateway_name].filter(Boolean).join(' / ')}
                                         </span>
                                     </span>
-                                    <span className="shrink-0 font-mono text-xs text-muted-foreground">t{tg.id}{tg.eu_unit ? ` · ${tg.eu_unit}` : ''}</span>
+                                    <span className="shrink-0 font-mono text-xs text-muted-foreground">t{tg.id}{tg.eu_unit ? `, ${tg.eu_unit}` : ''}</span>
                                 </button>
                             ))}
                         </div>
@@ -160,7 +160,7 @@ export function ExpressionEditor({ id, value, onChange, test, excludeTagId, plac
             <div className="rounded-md border bg-muted/30 p-2 text-sm min-h-[2.5rem]" aria-live="polite">
                 {busy && <span className="flex items-center gap-2 text-muted-foreground"><Loader2 size={16} className="animate-spin" /> {t('calcPage.evaluating')}</span>}
                 {!busy && error && (
-                    <pre className="flex items-start gap-2 whitespace-pre-wrap font-mono text-xs text-red-500">
+                    <pre className="flex items-start gap-2 whitespace-pre-wrap font-mono text-xs text-status-critical">
                         <AlertCircle size={16} className="mt-0.5 shrink-0" />{error}
                     </pre>
                 )}
@@ -168,18 +168,18 @@ export function ExpressionEditor({ id, value, onChange, test, excludeTagId, plac
                     <div className="grid gap-1">
                         <div className="flex items-center gap-2">
                             {result.quality === 0
-                                ? <CheckCircle2 size={16} className="text-emerald-500" />
-                                : <AlertCircle size={16} className="text-amber-500" />}
+                                ? <CheckCircle2 size={16} className="text-status-good" />
+                                : <AlertCircle size={16} className="text-status-warning" />}
                             <span>{t('calcPage.preview_now')}</span>
                             <span className="font-mono font-semibold">
                                 {result.value === null ? '—' : result.is_bool ? String(result.value !== 0) : result.value}
                             </span>
                             <span className="text-xs text-muted-foreground">({qualityLabel(result.quality, t)})</span>
                         </div>
-                        {result.error && <p className="text-xs text-amber-600">{result.error}</p>}
+                        {result.error && <p className="text-xs text-status-warning">{result.error}</p>}
                         {result.inputs.length > 0 && (
                             <p className="text-xs text-muted-foreground">
-                                {result.inputs.map((i) => `${i.alias || 't' + i.id} = ${i.value ?? '—'}`).join(' · ')}
+                                {result.inputs.map((i) => `${i.alias || 't' + i.id} = ${i.value ?? '—'}`).join(', ')}
                             </p>
                         )}
                     </div>
