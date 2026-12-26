@@ -93,7 +93,7 @@ export default function FavoritesPage() {
                         return (
                             <li key={f.id} className="flex min-h-14 items-center gap-1 py-1.5 pl-4 pr-2">
                                 <span className="min-w-0 flex-1">
-                                    <span className="block truncate text-sm font-medium">{name}</span>
+                                    <span className="line-clamp-2 text-sm font-medium">{name}</span>
                                     <span className="block truncate text-xs text-muted-foreground">
                                         {f.kind === 'machine'
                                             ? (f.missing ? t('mobile.home.machine_missing') : f.machine?.path)

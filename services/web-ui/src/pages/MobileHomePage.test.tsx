@@ -38,7 +38,7 @@ describe('phone home', () => {
         vi.spyOn(favoritesApi, 'list').mockResolvedValue([]);
         renderHome();
         expect(await screen.findByText('Nessun allarme da confermare.')).toBeTruthy();
-        expect(await screen.findByText('Ancora nessun preferito')).toBeTruthy();
+        expect(await screen.findByText(i18n.t('mobile.home.no_favorites'))).toBeTruthy();
     });
 
     it('does not call a plant quiet when nothing could be read', async () => {
@@ -50,6 +50,6 @@ describe('phone home', () => {
         expect(await screen.findByText(i18n.t('mobile.favorites.load_failed'))).toBeTruthy();
         expect(await screen.findByText(i18n.t('coreTables.gw.load_error'))).toBeTruthy();
         expect(screen.queryByText('Nessun allarme da confermare.')).toBeNull();
-        expect(screen.queryByText('Ancora nessun preferito')).toBeNull();
+        expect(screen.queryByText(i18n.t('mobile.home.no_favorites'))).toBeNull();
     });
 });

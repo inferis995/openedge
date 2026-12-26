@@ -166,7 +166,7 @@ function Register() {
                                 <TableHead>{t('lab.operator')}</TableHead><TableHead>{t('lab.activity')}</TableHead><TableHead>{t('lab.on')}</TableHead>
                                 <TableHead>{t('lab.start')}</TableHead><TableHead>{t('lab.end')}</TableHead>
                                 <TableHead className="text-right">{t('lab.clock_h')}</TableHead><TableHead className="text-right">{t('lab.credited_h')}</TableHead>
-                                {me.data?.admin && <TableHead className="text-right">{t('lab.cost')}</TableHead>}{canCorrect && <TableHead className="w-12" />}
+                                {me.data?.admin && <TableHead className="text-right">{t('lab.cost')}</TableHead>}{canCorrect && <TableHead className="w-12"><span className="sr-only">{t('common.actions')}</span></TableHead>}
                             </TableRow></TableHeader>
                             <TableBody>
                                 {page.visible.map((e) => {

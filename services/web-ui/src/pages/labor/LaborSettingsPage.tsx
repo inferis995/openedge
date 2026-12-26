@@ -144,20 +144,22 @@ function Activities({ admin }: { admin: boolean }) {
         <Section title={t('lab.settings.activities')} description={t('lab.settings.activities_help')}
             actions={admin && <Button variant="outline" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />{t('lab.settings.add_activity')}</Button>}>
             <QueryState isLoading={q.isLoading} error={q.error} onRetry={() => void q.refetch()}>
-                <Table>
-                    <TableHeader><TableRow><TableHead>{t('lab.settings.name')}</TableHead><TableHead>{t('lab.settings.code')}</TableHead>
-                        <TableHead>{t('lab.settings.kind')}</TableHead><TableHead>{t('lab.settings.target')}</TableHead>{admin && <TableHead className="w-12" />}</TableRow></TableHeader>
-                    <TableBody>
-                        {(q.data ?? []).map((a) => (
-                            <TableRow key={a.id}>
-                                <TableCell className={a.active ? 'font-medium' : 'text-muted-foreground'}><span>{a.name}{!a.active && <Badge variant="outline" className="ml-2">{t('qnc.settings.inactive')}</Badge>}</span></TableCell>
-                                <TableCell><span className="font-mono text-xs">{a.code}</span></TableCell>
-                                <TableCell>{t(`lab.kind_name.${a.kind}`)}</TableCell><TableCell>{t(`lab.target.${a.target}`)}</TableCell>
-                                {admin && <TableCell className="text-right"><IconButton icon={Trash2} label={t('lab.settings.delete', { name: a.name })} onClick={() => void remove(a)} /></TableCell>}
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
+                <div className="overflow-hidden rounded-lg border bg-card">
+                    <Table>
+                        <TableHeader><TableRow><TableHead>{t('lab.settings.name')}</TableHead><TableHead>{t('lab.settings.code')}</TableHead>
+                            <TableHead>{t('lab.settings.kind')}</TableHead><TableHead>{t('lab.settings.target')}</TableHead>{admin && <TableHead className="w-12"><span className="sr-only">{t('common.actions')}</span></TableHead>}</TableRow></TableHeader>
+                        <TableBody>
+                            {(q.data ?? []).map((a) => (
+                                <TableRow key={a.id}>
+                                    <TableCell className={a.active ? 'font-medium' : 'text-muted-foreground'}><span>{a.name}{!a.active && <Badge variant="outline" className="ml-2">{t('qnc.settings.inactive')}</Badge>}</span></TableCell>
+                                    <TableCell><span className="font-mono text-xs">{a.code}</span></TableCell>
+                                    <TableCell>{t(`lab.kind_name.${a.kind}`)}</TableCell><TableCell>{t(`lab.target.${a.target}`)}</TableCell>
+                                    {admin && <TableCell className="text-right"><IconButton icon={Trash2} label={t('lab.settings.delete', { name: a.name })} onClick={() => void remove(a)} /></TableCell>}
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </div>
             </QueryState>
             {adding && <NewActivity onClose={() => setAdding(false)} onSaved={refresh} />}
         </Section>
@@ -255,21 +257,23 @@ function Operators({ admin }: { admin: boolean }) {
                     {(ops.data ?? []).length === 0 ? (
                         <div className="rounded-lg border bg-card"><EmptyState icon={Timer} title={t('lab.settings.no_operators')} description={t('lab.settings.no_operators_hint')} /></div>
                     ) : (
-                        <Table>
-                            <TableHeader><TableRow><TableHead>{t('lab.settings.name')}</TableHead><TableHead>{t('lab.settings.user')}</TableHead><TableHead>{t('lab.settings.badge')}</TableHead>
-                                <TableHead>{t('lab.settings.role')}</TableHead><TableHead>{t('lab.settings.area')}</TableHead>{admin && <TableHead className="text-right">{t('lab.settings.rate')}</TableHead>}{admin && <TableHead className="w-12" />}</TableRow></TableHeader>
-                            <TableBody>
-                                {(ops.data ?? []).map((o) => (
-                                    <TableRow key={o.id}>
-                                        <TableCell className={o.active ? 'font-medium' : 'text-muted-foreground'}><span>{o.name}{!o.active && <Badge variant="outline" className="ml-2">{t('qnc.settings.inactive')}</Badge>}</span></TableCell>
-                                        <TableCell>{o.username || '–'}</TableCell><TableCell>{o.badge || '–'}</TableCell>
-                                        <TableCell>{o.role || '–'}</TableCell><TableCell>{o.area || '–'}</TableCell>
-                                        {admin && <TableCell className="whitespace-nowrap text-right">{o.rate != null ? rate(o.rate) : '–'}</TableCell>}
-                                        {admin && <TableCell className="text-right"><IconButton icon={Trash2} label={t('lab.settings.delete', { name: o.name })} onClick={() => void remove(o)} /></TableCell>}
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
+                        <div className="overflow-hidden rounded-lg border bg-card">
+                            <Table>
+                                <TableHeader><TableRow><TableHead>{t('lab.settings.name')}</TableHead><TableHead>{t('lab.settings.user')}</TableHead><TableHead>{t('lab.settings.badge')}</TableHead>
+                                    <TableHead>{t('lab.settings.role')}</TableHead><TableHead>{t('lab.settings.area')}</TableHead>{admin && <TableHead className="text-right">{t('lab.settings.rate')}</TableHead>}{admin && <TableHead className="w-12"><span className="sr-only">{t('common.actions')}</span></TableHead>}</TableRow></TableHeader>
+                                <TableBody>
+                                    {(ops.data ?? []).map((o) => (
+                                        <TableRow key={o.id}>
+                                            <TableCell className={o.active ? 'font-medium' : 'text-muted-foreground'}><span>{o.name}{!o.active && <Badge variant="outline" className="ml-2">{t('qnc.settings.inactive')}</Badge>}</span></TableCell>
+                                            <TableCell>{o.username || '–'}</TableCell><TableCell>{o.badge || '–'}</TableCell>
+                                            <TableCell>{o.role || '–'}</TableCell><TableCell>{o.area || '–'}</TableCell>
+                                            {admin && <TableCell className="whitespace-nowrap text-right">{o.rate != null ? rate(o.rate) : '–'}</TableCell>}
+                                            {admin && <TableCell className="text-right"><IconButton icon={Trash2} label={t('lab.settings.delete', { name: o.name })} onClick={() => void remove(o)} /></TableCell>}
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
                     )}
                 </QueryState>
             </Section>

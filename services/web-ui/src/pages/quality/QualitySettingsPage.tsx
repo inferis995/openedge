@@ -147,25 +147,27 @@ function DefectCatalog({ manager }: { manager: boolean }) {
                 {rows.length === 0 ? (
                     <div className="rounded-lg border bg-card"><EmptyState icon={ClipboardX} title={t('qnc.settings.no_defects')} description={t('qnc.settings.no_defects_hint')} /></div>
                 ) : (
-                    <Table>
-                        <TableHeader><TableRow>
-                            <TableHead>{t('qnc.settings.code')}</TableHead><TableHead>{t('qnc.settings.name')}</TableHead>
-                            <TableHead>{t('qnc.settings.category')}</TableHead><TableHead>{t('qnc.severity_field')}</TableHead>{manager && <TableHead className="w-12" />}
-                        </TableRow></TableHeader>
-                        <TableBody>
-                            {rows.map((d) => (
-                                <TableRow key={d.id}>
-                                    <TableCell><span className="font-mono text-xs">{d.code}</span></TableCell>
-                                    <TableCell className={d.active ? 'font-medium' : 'text-muted-foreground'}><span>{d.name}{!d.active && <Badge variant="outline" className="ml-2">{t('qnc.settings.inactive')}</Badge>}</span></TableCell>
-                                    <TableCell>{t(`qnc.six_m.${d.category}`)}</TableCell><TableCell>{t(`qnc.severity.${d.severity}`)}</TableCell>
-                                    {manager && <TableCell className="text-right">
-                                        <IconButton icon={Trash2} label={t('qnc.settings.delete_defect', { code: d.code })}
-                                            onClick={async () => { if (await confirmAction({ title: t('qnc.settings.delete_defect_q', { name: d.name }), description: t('qnc.settings.delete_defect_hint'), destructive: true })) del.mutate(d.id); }} />
-                                    </TableCell>}
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
+                    <div className="overflow-hidden rounded-lg border bg-card">
+                        <Table>
+                            <TableHeader><TableRow>
+                                <TableHead>{t('qnc.settings.name')}</TableHead><TableHead>{t('qnc.settings.code')}</TableHead>
+                                <TableHead>{t('qnc.settings.category')}</TableHead><TableHead>{t('qnc.severity_field')}</TableHead>{manager && <TableHead className="w-12"><span className="sr-only">{t('common.actions')}</span></TableHead>}
+                            </TableRow></TableHeader>
+                            <TableBody>
+                                {rows.map((d) => (
+                                    <TableRow key={d.id}>
+                                        <TableCell className={d.active ? 'font-medium' : 'text-muted-foreground'}><span>{d.name}{!d.active && <Badge variant="outline" className="ml-2">{t('qnc.settings.inactive')}</Badge>}</span></TableCell>
+                                        <TableCell><span className="font-mono text-xs">{d.code}</span></TableCell>
+                                        <TableCell>{t(`qnc.six_m.${d.category}`)}</TableCell><TableCell>{t(`qnc.severity.${d.severity}`)}</TableCell>
+                                        {manager && <TableCell className="text-right">
+                                            <IconButton icon={Trash2} label={t('qnc.settings.delete_defect', { code: d.code })}
+                                                onClick={async () => { if (await confirmAction({ title: t('qnc.settings.delete_defect_q', { name: d.name }), description: t('qnc.settings.delete_defect_hint'), destructive: true })) del.mutate(d.id); }} />
+                                        </TableCell>}
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </div>
                 )}
             </QueryState>
             {adding && <NewDefect onClose={() => setAdding(false)} onSaved={refresh} />}
