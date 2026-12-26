@@ -79,6 +79,7 @@ describe('figures and times', () => {
         expect(formatValue(123456.7, 1, 'en')).toBe('123,456.7');
         expect(formatValue(0.00042, 2, 'it')).toBe('0,00042');
         expect(formatValue(0, 2, 'it')).toBe('0,00');
+        expect(formatValue(-0, 1, 'it')).toBe('0,0');
         expect(formatValue(null, 2, 'it')).toBe('–');
     });
     it('are read with a comma or a point', () => {

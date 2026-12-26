@@ -139,6 +139,7 @@
     "read_changed": "changed in these {{every}}",
     "read_uncertain": "uncertain reading",
     "read_at": "read {{time}}",
+    "read_between": "between two readings: {{period}}",
     "read_known": "latest value: {{time}}",
     "read_forecast": "forecast, from {{lo}} to {{hi}}",
     "read_bad": "no data",

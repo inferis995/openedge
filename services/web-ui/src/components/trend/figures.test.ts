@@ -7,6 +7,7 @@ import type { ChartPen, Scene } from './chart/scene';
 import { Stage } from './chart/stage';
 import type { Mark } from './chart/types';
 import { grouped } from './chart/marks';
+import { readPen } from './chart/reading';
 import { drawnScale, measured, penFigures, scaleText } from './penFigures';
 import { cameLive, nearest, whatIsThere } from './readingsThere';
 import type { PenTableProps } from './PenTable';
@@ -72,6 +73,27 @@ describe('marks', () => {
     });
 });
 
+describe('the value under the cursor', () => {
+    const one = (line: 'linear' | 'step') => ({ id: 1, name: 'T', code: '', path: '', data_type: 'REAL', unit: 'mg/l', decimals: 1, historize: true, line, mode: 'raw', source: 'raw', times: [T0, T0 + 8 * H], columns: { value: [6, 8] }, quality: [0, 0], known_until: T0 + 12 * H }) as unknown as HistorySeries;
+    const pen: ChartPen = { ...newPen(1, 0), label: 'T', tag: { name: 'T', unit: 'mg/l', data_type: 'REAL', decimals: 1 } };
+    const read = (at: number, line: 'linear' | 'step' = 'linear') => {
+        const stage = new Stage();
+        stage.show(new Map([[1, traceOf(one(line), { start: T0, end: T0 + 24 * H })]]), false, T0 + 12 * H);
+        stage.look({ from: T0, to: T0 + 24 * H });
+        return readPen(stage, pen, at, { lang: 'it', tz: 'Europe/Rome', words: { yes: 'Vero', no: 'Falso', none: '', doubtful: '' } }, ((key: string, o?: object) => `${key} ${Object.values(o ?? {}).join(' ')}`.trim()) as never);
+    };
+    it('on a line between two far readings says which two, and on a reading nothing', () => {
+        expect(read(T0 + 4 * H)).toMatchObject({ text: '7,0', note: 'trendPage.read_between 24/12, 01:00 – 09:00' });
+        expect(read(T0).note).toBeUndefined();
+        expect(read(T0 + 8 * H).note).toBeUndefined();
+    });
+    it('held says when it was read', () => {
+        expect(read(T0 + 4 * H, 'step')).toMatchObject({ text: '6,0', note: 'trendPage.read_at 24/12, 01:00:00' });
+        expect(read(T0 + 11 * H)).toMatchObject({ text: '8,0', note: 'trendPage.read_at 24/12, 09:00:00' });
+        expect(read(T0 + 13 * H)).toMatchObject({ text: '–', note: 'trendPage.read_after' });
+    });
+});
+
 describe('the figures of a pen', () => {
     const pen = (data_type = 'REAL'): ChartPen => ({ ...newPen(1, 0), label: 'T', tag: { name: 'T', unit: '°C', data_type, decimals: 1 } });
     const stage = new Stage();
@@ -86,7 +108,16 @@ describe('the figures of a pen', () => {
 
     it('at two instants are the values there, the difference, how fast, and the server\'s average', () => {
         const between = new Map([[1, { average: 23.25 }]]) as unknown as PenTableProps['between'];
-        expect(measured(props({ measure: { a: T0 + H, b: T0 + 3 * H }, between }), pen())).toEqual({ a: '22,0', b: '26,0', delta: '+4,0', slope: '2,0', average: '23,3' });
+        expect(measured(props({ measure: { a: T0 + H, b: T0 + 3 * H }, between }), pen())).toEqual({ a: '22,0', b: '26,0', delta: '+4,0', slope: '2,00', average: '23,3' });
+    });
+    it('say how fast in more figures than the value has: a counter in whole kWh moves by 1.4 an hour', () => {
+        const counter = { ...pen('DINT'), tag: { ...pen('DINT').tag, unit: 'kWh', decimals: 0 } };
+        const slow = new Stage();
+        slow.traces = new Map([[1, traceOf({
+            id: 1, name: 'T', code: '', path: '', data_type: 'DINT', unit: 'kWh', decimals: 0, historize: true, line: 'linear', mode: 'raw', source: 'raw',
+            times: [T0, T0 + 5 * H], columns: { value: [100, 107] }, quality: [0, 0], known_until: T0 + 5 * H,
+        }, { start: T0, end: T0 + 5 * H })]]);
+        expect(measured(props({ stage: slow, measure: { a: T0, b: T0 + 5 * H } }), counter)).toMatchObject({ a: '100', b: '107', delta: '+7', slope: '1,40' });
     });
     it('are not made up where there is no value, or for a state', () => {
         expect(measured(props({ measure: { a: T0 + H, b: T0 + 4.5 * H } }), pen())).toMatchObject({ a: '22,0', b: '–', delta: '–', slope: '–' });

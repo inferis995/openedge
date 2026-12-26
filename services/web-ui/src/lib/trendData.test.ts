@@ -24,7 +24,7 @@ describe('the value at an instant', () => {
     it('of a straight line lies between the readings', () => {
         const tr = raw([[10, 0], [20, 10]]);
         expect(val(tr, 15)).toBe(5);
-        expect(valueAt(tr, 15)).toMatchObject({ at: 10, between: true });
+        expect(valueAt(tr, 15)).toMatchObject({ at: 10, next: 20 });
         expect(val(tr, 20)).toBe(10);
         expect(val(tr, 90)).toBe(10); // held to the end of what is known
         expect(valueAt(tr, 9)).toEqual({ value: null, why: 'none' });
@@ -84,7 +84,7 @@ describe('intervals', () => {
         columns: { value: [1, 2, null, 4], min: [0, 2, null, 4], max: [50, 2, null, 4] },
     }), { start: 0, end: 40 });
     it('have their average and what was in them', () => {
-        expect(valueAt(tr, 5)).toEqual({ value: 1, quality: 0, at: 0, until: 10, between: false, min: 0, max: 50 });
+        expect(valueAt(tr, 5)).toEqual({ value: 1, quality: 0, at: 0, until: 10, min: 0, max: 50 });
         expect(valueAt(tr, 25)).toEqual({ value: null, why: 'bad' });
         expect(valueAt(tr, 39)).toEqual({ value: null, why: 'after' });
     });
