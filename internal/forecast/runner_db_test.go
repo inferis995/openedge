@@ -173,9 +173,9 @@ func TestSoFar(t *testing.T) {
 	exec(`UPDATE tags SET data_type = 'DINT' WHERE id = 7`)
 	exec(`INSERT INTO shifts (name, start_time, end_time, weekdays, org_id) VALUES
 		('Giorno', '08:00', '20:00', '{0,1,2,3,4,5,6}', 1), ('Piattaforma', '00:00', '23:59', '{0,1,2,3,4,5,6}', NULL)`)
-	tokyo, err := time.LoadLocation("Asia/Tokyo")
-	if err != nil {
-		t.Fatal(err)
+	tokyo, zoneErr := time.LoadLocation("Asia/Tokyo")
+	if zoneErr != nil {
+		t.Fatal(zoneErr)
 	}
 	at := func(d, h, m int) time.Time { return time.Date(2026, 10, d, h, m, 0, 0, tokyo) }
 	now := at(22, 14, 0)

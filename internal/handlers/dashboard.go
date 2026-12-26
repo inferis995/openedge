@@ -378,6 +378,7 @@ func (h *DashboardHandler) alarms(ctx context.Context, sc dashScope, loc *time.L
 		from[i] = d.From
 		out.Trend7d = append(out.Trend7d, TrendBucket{Bucket: d.From, Date: d.From.Format(time.DateOnly)})
 	}
+	//nolint:gosec // the scope is an int of the session (dashboard_scope.go); every value is an argument
 	rows2, err := h.db.QueryContext(ctx, `
 		SELECT width_bucket(trigger_time, $1::timestamptz[]) - 1 AS day, COUNT(*)
 		FROM alarm_events
@@ -387,7 +388,7 @@ func (h *DashboardHandler) alarms(ctx context.Context, sc dashScope, loc *time.L
 		defer rows2.Close()
 		for rows2.Next() {
 			var day, n int
-			if err := rows2.Scan(&day, &n); err == nil {
+			if rows2.Scan(&day, &n) == nil {
 				out.Trend7d[day].Count = n
 			}
 		}

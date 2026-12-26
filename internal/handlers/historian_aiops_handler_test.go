@@ -54,8 +54,8 @@ func TestAIopsSummary(t *testing.T) {
 	api.Put(2, at(-45), 4)       // read from here on
 	api.Put(2, at(-30), 4)
 	api.Bad(2, at(-15))
-	api.DB.Exec(`INSERT INTO tag_history (time, tag_id, text_value) VALUES ($1, 5, 'pane')`, at(-30))
-	api.DB.Exec(`INSERT INTO alarm_events (tag_id, severity, status, alarm_type, trigger_time) VALUES
+	api.Exec(`INSERT INTO tag_history (time, tag_id, text_value) VALUES ($1, 5, 'pane')`, at(-30))
+	api.Exec(`INSERT INTO alarm_events (tag_id, severity, status, alarm_type, trigger_time) VALUES
 		(1, 'critical', 'ACTIVE', 'high', $1), (1, 'warning', 'CLEARED', 'high', $1), (1, 'warning', 'CLEARED', 'high', $2), (6, 'critical', 'ACTIVE', 'high', $1)`,
 		at(-20), at(-120))
 	api.Refresh()
@@ -112,12 +112,12 @@ func TestAIopsAnomalies(t *testing.T) {
 	api := newAIops(t, now)
 	// Eight days of a signal around 60, of a machine that runs for an hour
 	// each day at nine, and of a meter that counts about 60 an hour.
-	api.DB.Exec(`INSERT INTO tag_history (time, tag_id, value)
+	api.Exec(`INSERT INTO tag_history (time, tag_id, value)
 		SELECT $1::timestamptz - make_interval(mins => i), 1, 60 + 8 * sin(i / 7.0) + mod(i * 7919, 101) / 50.0 FROM generate_series(1, 11520) i`, now)
-	api.DB.Exec(`INSERT INTO tag_history (time, tag_id, value)
+	api.Exec(`INSERT INTO tag_history (time, tag_id, value)
 		SELECT d + h, 3, v FROM generate_series($1::timestamptz - INTERVAL '8 days', $1, INTERVAL '1 day') d,
 		       (VALUES (INTERVAL '9 hours', 1), (INTERVAL '10 hours', 0)) x(h, v) WHERE d + h < $1::timestamptz + INTERVAL '10 hours'`, now.Truncate(24*time.Hour))
-	api.DB.Exec(`INSERT INTO tag_history (time, tag_id, value)
+	api.Exec(`INSERT INTO tag_history (time, tag_id, value)
 		SELECT $1::timestamptz - make_interval(mins => i), 4, 11520 - i + mod(i * 31, 3) / 10.0 + CASE WHEN i < 200 THEN 900 ELSE 0 END
 		FROM generate_series(1, 11520) i`, now)
 	spike := now.Add(-5 * time.Hour).Add(40 * time.Minute).Add(17 * time.Second) // in the hour from six
@@ -150,14 +150,14 @@ func TestAIopsAnomalies(t *testing.T) {
 	}
 	// Nor does it matter that its values have names. Of a recipe's number it
 	// does.
-	api.DB.Exec(`UPDATE tags SET value_labels = '{"0": "ferma", "1": "in marcia"}' WHERE id IN (3, 4)`)
+	api.Exec(`UPDATE tags SET value_labels = '{"0": "ferma", "1": "in marcia"}' WHERE id IN (3, 4)`)
 	if r = ask("tag_id=3"); r.Status != "ok" || r.Baseline.Usual["average"] == nil {
 		t.Errorf("the pump with named states: %+v", r)
 	}
 	if r = ask("tag_id=4"); r.Status != "not_applicable" {
 		t.Errorf("numbers that are names: %+v", r)
 	}
-	api.DB.Exec(`UPDATE tags SET value_labels = NULL`)
+	api.Exec(`UPDATE tags SET value_labels = NULL`)
 	// Of a meter it is how much it counts that matters, not where it is.
 	if r = ask("tag_id=4"); r.AnomalyCount != 1 || r.Anomalies[0].Statistic != "increase" || r.Anomalies[0].Value < 900 {
 		t.Errorf("the meter: %+v", r)
@@ -208,10 +208,10 @@ func TestUsual(t *testing.T) {
 func TestAIopsDigest(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
 	api := newAIops(t, now)
-	api.DB.Exec(`INSERT INTO alarm_events (tag_id, severity, status, alarm_type, trigger_time, clear_time)
+	api.Exec(`INSERT INTO alarm_events (tag_id, severity, status, alarm_type, trigger_time, clear_time)
 		SELECT 1, CASE WHEN i <= 100 THEN 'critical' ELSE 'warning' END, CASE WHEN i <= 5 THEN 'ACTIVE' ELSE 'CLEARED' END, 'high',
 		       $1::timestamptz - make_interval(mins => i), CASE WHEN i > 5 THEN $1::timestamptz END FROM generate_series(1, 1200) i`, now)
-	api.DB.Exec(`INSERT INTO alarm_events (tag_id, severity, status, alarm_type, trigger_time) VALUES (6, 'critical', 'ACTIVE', 'high', $1)`, now.Add(-time.Minute))
+	api.Exec(`INSERT INTO alarm_events (tag_id, severity, status, alarm_type, trigger_time) VALUES (6, 'critical', 'ACTIVE', 'high', $1)`, now.Add(-time.Minute))
 	var d aiopsAlarmDigest
 	api.ok(boss, http.MethodGet, "/api/aiops/alarms/digest", nil, &d)
 	if d.TotalFired != 1200 || d.StillActive != 5 || d.Cleared != 1195 || d.BySeverity["critical"] != 100 || d.BySeverity["warning"] != 1100 ||
