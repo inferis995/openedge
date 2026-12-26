@@ -120,6 +120,9 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Fixed
 
+- `scripts/backup.sh` no longer fails, now and then, with "the tables could not
+  be locked for the dump: ended" when a table is made in the moment it starts
+  (a new chunk of the history, an update): it starts over, as it was meant to.
 - **A setpoint that is signed is released with a signature too.** Where the
   Compliance pack asks for a signature on a tag's writes, giving back a BACnet
   command (`POST /api/tags/:id/release`) asks for it as well, and the audit
