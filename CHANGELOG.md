@@ -184,8 +184,7 @@ How this file is kept (docs/development/RELEASES.md):
   retried for four hours after an error or a restart; a slow or broken
   channel no longer holds up the others; alarms raised while the server was
   down are notified when it is back, if still open. Emails work with an SMTP
-  password (it was sent encrypted), and so does "Send test". A maintenance
-  window silences only its own organization.
+  password (it was sent encrypted), and so does "Send test".
 
 - **One defect no longer stops the server or blanks the interface.** An error
   in a background job restarts the job, a slow browser is left behind instead
