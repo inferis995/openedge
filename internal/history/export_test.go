@@ -1,10 +1,13 @@
 package history
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/csv"
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"strconv"
 	"strings"
@@ -170,6 +173,172 @@ func TestFilesThatCannotBeMade(t *testing.T) {
 		var b bytes.Buffer
 		if _, err := f.Export(context.Background(), &b, tags, q); err == nil || b.Len() > 0 {
 			t.Errorf("%s: %v, %d bytes", name, err, b.Len())
+		}
+	}
+}
+
+// A chart whose lines are not drawn, and a table with two columns of one name,
+// open as an empty page and as a workbook to repair.
+func TestTheWorkbookOpens(t *testing.T) {
+	f, from, to := exportFixture(t)
+	f.exec(`UPDATE tags SET alias = 'UTC offset', eu_unit = '' WHERE id = 2`)
+	f.exec(`UPDATE tags SET alias = 'level [%]', eu_unit = '' WHERE id = 3`)
+	out, _ := f.file([]int{1, 2, 3, 5}, ExportQuery{Query: Query{Start: from, End: to, Mode: Raw, Loc: rome}, Format: "xlsx", Layout: "wide"})
+	x, err := excelize.OpenReader(strings.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := x.GetRows("Data")
+	if got := strings.Join(data[0], "|"); got != "Time (Europe/Rome)|UTC offset|level [%]|UTC offset (2)|level [%] (2)|recipe" {
+		t.Errorf("%s", got)
+	}
+
+	f.exec(`UPDATE tags SET alias = 'lab', eu_unit = 'g/l' WHERE id = 2`)
+	out, _ = f.file([]int{1, 2, 3, 5}, ExportQuery{Query: Query{Start: from, End: to, Interval: Every(10 * time.Second), Functions: []Function{Average}, Loc: rome}, Format: "xlsx", Lang: "it"})
+	z, err := zip.NewReader(strings.NewReader(out), int64(len(out)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	charts := 0
+	for _, part := range z.File {
+		if !strings.HasPrefix(part.Name, "xl/charts/chart") {
+			continue
+		}
+		charts++
+		r, err := part.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		xml, _ := io.ReadAll(r)
+		if bytes.Contains(xml, []byte("<spPr><a:ln><a:noFill>")) || !bytes.Contains(xml, []byte("<a:solidFill>")) || bytes.Contains(xml, []byte("$F$2")) {
+			t.Errorf("%s: %.1500s", part.Name, xml)
+		}
+	}
+	if charts != 3 { // %, g/l and no unit; none of the recipe
+		t.Errorf("%d charts", charts)
+	}
+	x, _ = excelize.OpenReader(strings.NewReader(out))
+	if v, _ := x.GetCellValue("Informazioni", "B5"); v != "Un valore ogni 10 secondi, calcolato pesando il tempo" {
+		t.Error(v)
+	}
+}
+
+func TestWhatTheSummarySays(t *testing.T) {
+	f, from, to := exportFixture(t)
+	f.exec(`INSERT INTO tag_history (time, tag_id, value) SELECT $1::timestamptz + make_interval(secs => g), 4, 100 + g FROM generate_series(0, 50) g`, from)
+	f.exec(`INSERT INTO tags (gateway_id, code, alias, data_type, value_labels) VALUES (1, '7', 'machine', 'INT', '{"0": "Off", "2": "Fault"}')`)
+	f.exec(`INSERT INTO tag_history (time, tag_id, value) VALUES ($1, 7, 0), ($1::timestamptz + interval '30 seconds', 7, 2)`, from)
+	out, _ := f.file([]int{1, 3, 4, 7}, ExportQuery{Query: Query{Start: from, End: to, Mode: Raw}, Format: "xlsx", Labels: true})
+	x, err := excelize.OpenReader(strings.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := x.GetRows("Summary")
+	cell := func(row int, head string) string {
+		for i, h := range rows[0] {
+			if h == head {
+				if i < len(rows[row]) {
+					return rows[row][i]
+				}
+				return ""
+			}
+		}
+		t.Fatalf("no column %q in %v", head, rows[0])
+		return ""
+	}
+	for _, c := range []struct {
+		row        int
+		head, want string
+	}{
+		{1, "increase", ""}, {1, "average", "1300.50"}, // a level is no counter
+		{2, "average", "1.00"}, {2, "first", "Running"}, {2, "std. deviation", ""}, {2, "integral (unit × hours)", "0.01"},
+		{3, "increase", "50.00"},
+		{4, "average", ""}, {4, "minimum", "Off"}, {4, "maximum", "Fault"}, {4, "last", "Fault"}, {4, "increase", ""}, {4, "integral (unit × hours)", ""},
+	} {
+		if got := cell(c.row, c.head); got != c.want {
+			t.Errorf("%s, %s: %q, want %q", rows[c.row][0], c.head, got, c.want)
+		}
+	}
+}
+
+func TestManyGapsAreCounted(t *testing.T) {
+	r := total{}
+	for i := range int64(5) {
+		r.gap(i*10, i*10+5, 3)
+	}
+	r.gap(60, 60, 3)
+	if len(r.gaps) != 3 || r.more != 2 {
+		t.Errorf("%+v", r)
+	}
+}
+
+func TestIntervalsUnderASecond(t *testing.T) {
+	f, from, _ := exportFixture(t)
+	out, _ := f.file([]int{1}, ExportQuery{Query: Query{Start: from, End: from.Add(time.Second), Interval: Every(500 * time.Millisecond), Functions: []Function{Min}, Loc: rome},
+		Separator: ';', Decimal: ','})
+	if want := "2026-12-23 10:00:00,500;+01:00;1005,5\r\n"; !strings.Contains(out, want) {
+		t.Errorf("no line %q in %q", want, out)
+	}
+}
+
+func TestHowManyRowsFit(t *testing.T) {
+	f := testStore(t)
+	f.exec(`INSERT INTO tags (gateway_id, code, alias, data_type) SELECT 1, 'x' || g, 'x' || g, 'REAL' FROM generate_series(1, 100) g`)
+	ids := make([]int, 100)
+	for i := range ids {
+		ids[i] = 7 + i
+	}
+	tags, _, err := f.Tags(context.Background(), Caller{Org: 1}, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := Query{Start: testNow.Add(-100_000 * time.Minute), End: testNow, Interval: Every(time.Minute), Functions: []Function{Average, Min, Max}}
+	for layout, want := range map[string]TooBig{"wide": {Rows: 100_000, Max: maxCells / 300}, "long": {Rows: 10_000_000, Max: MaxCSVRows}} {
+		var big *TooBig
+		if _, err := f.Export(context.Background(), io.Discard, tags, ExportQuery{Query: q, Layout: layout}); !errors.As(err, &big) || *big != want {
+			t.Errorf("%s: %v, want %+v", layout, err, want)
+		}
+	}
+}
+
+// The readings of a year ago are gone, their hours are still there: a file of
+// readings that begins then would begin later without saying so.
+func TestReadingsThatAreNoLongerKept(t *testing.T) {
+	f := testStore(t)
+	if !f.timescale {
+		t.Skip("without rollups nothing is left of the readings that are gone")
+	}
+	f.exec(`INSERT INTO global_settings (key, value) VALUES ('historian_retention_days', '30') ON CONFLICT (key) DO UPDATE SET value = '30'`)
+	old := testNow.Add(-40 * day)
+	f.exec(`INSERT INTO tag_history (time, tag_id, value) SELECT $1::timestamptz + make_interval(mins => g), 1, g FROM generate_series(0, 1439) g`, old)
+	f.exec(`INSERT INTO tag_history (time, tag_id, value) VALUES ($1::timestamptz - interval '60 days', 2, 5), ($2, 2, 6)`, old, testNow.Add(-time.Hour))
+	f.refresh()
+	tags := []*Tag{f.tag(1), f.tag(2)}
+	export := func(q Query) error {
+		q.End = testNow
+		_, err := f.Export(context.Background(), io.Discard, tags, ExportQuery{Query: q})
+		return err
+	}
+	if err := export(Query{Start: old, Mode: Raw}); err != nil {
+		t.Errorf("the readings are still there: %v", err)
+	}
+	f.exec(`DELETE FROM tag_history WHERE time < $1`, testNow.Add(-30*day))
+	var gone *NotKept
+	if err := export(Query{Start: old, Mode: Raw}); !errors.As(err, &gone) || gone.Interval != "1h" || !gone.Since.After(old) {
+		t.Errorf("%v", err)
+	}
+	if err := export(Query{Start: old, Interval: Every(15 * time.Minute)}); !errors.As(err, &gone) || gone.Interval != "1h" {
+		t.Errorf("%v", err)
+	}
+	if err := export(Query{Start: old.Add(-70 * day), Interval: Every(time.Hour)}); !errors.As(err, &gone) || gone.Interval != "1d" {
+		t.Errorf("%v", err)
+	}
+	for _, q := range []Query{
+		{Start: old, Interval: Every(time.Hour)}, {Start: old.Add(-70 * day), Interval: Every(day)}, {Start: testNow.Add(-day), Mode: Raw},
+		{Start: old.Add(2 * day), Mode: Raw}, // nothing is missing: there was nothing
+	} {
+		if err := export(q); err != nil {
+			t.Errorf("%+v: %v", q, err)
 		}
 	}
 }

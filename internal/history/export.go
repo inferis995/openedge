@@ -54,6 +54,18 @@ func (e *TooBig) Error() string {
 	return fmt.Sprintf("the file would have about %d rows, more than the %d allowed: ask for a shorter period, fewer tags or a longer interval", e.Rows, e.Max)
 }
 
+// NotKept says that the period begins where what was asked for is no longer
+// kept, and only values over longer intervals are left.
+type NotKept struct {
+	Since    time.Time // from when on it is there
+	Interval string    // the shortest one there are values of in the whole period
+}
+
+func (e *NotKept) Error() string {
+	return fmt.Sprintf("before %s only values over %s or longer are kept: ask for such an interval, or for a period that begins then",
+		e.Since.Format("2006-01-02 15:04"), e.Interval)
+}
+
 // Check fills in what was left out and refuses what cannot be written.
 func (q *ExportQuery) Check() error {
 	switch q.Format {
@@ -102,6 +114,9 @@ func (q *ExportQuery) Check() error {
 	return nil
 }
 
+// precise reports times that need their thousandths.
+func (q *ExportQuery) precise() bool { return q.Mode == Raw || q.Interval.d%time.Second != 0 }
+
 // Done is what a file holds.
 type Done struct {
 	Rows     int64
@@ -132,6 +147,7 @@ func numberCell(v float64) cell {
 // column of a file.
 type column struct {
 	title    string
+	unit     string
 	decimals int // -1: as it is
 	numeric  bool
 }
@@ -158,6 +174,7 @@ var words = map[string]map[string]string{
 		"opening":  "La prima riga dice quanto valeva ogni tag all'inizio del periodo. Una cella vuota è un istante in cui quel tag non ha avuto letture.",
 		"empty":    "Una cella vuota è un periodo senza valore valido.",
 		"address":  "Indirizzo", "type": "Tipo", "min_at": "Minimo il", "max_at": "Massimo il", "longest": "Silenzio più lungo (h)", "duration": "Durata (h)",
+		"unit_hours": "unità × ore", "more_gaps": "e altre %d interruzioni, che qui non sono elencate",
 	},
 	"en": {
 		"time": "Time", "offset": "UTC offset", "tag": "Tag", "path": "Location", "unit": "Unit", "value": "Value", "state": "State", "quality": "Quality",
@@ -171,10 +188,32 @@ var words = map[string]map[string]string{
 		"opening":  "The first row says what each tag was worth when the period began. An empty cell is an instant at which that tag had no reading.",
 		"empty":    "An empty cell is a time without a usable value.",
 		"address":  "Address", "type": "Type", "min_at": "Minimum at", "max_at": "Maximum at", "longest": "Longest silence (h)", "duration": "Duration (h)",
+		"unit_hours": "unit × hours", "more_gaps": "and %d more gaps that are not listed here",
 	},
 }
 
 func (q *ExportQuery) word(k string) string { return words[q.Lang][k] }
+
+// words is the interval as a person says it: "15 minuti", "1 hour".
+func (iv Interval) words(lang string) string {
+	names := map[string][2]string{
+		"ms": {"ms", "ms"}, "s": {"second", "seconds"}, "m": {"minute", "minutes"}, "h": {"hour", "hours"},
+		"d": {"day", "days"}, "w": {"week", "weeks"}, "mo": {"month", "months"}, "y": {"year", "years"},
+	}
+	if lang == "it" {
+		names = map[string][2]string{
+			"ms": {"ms", "ms"}, "s": {"secondo", "secondi"}, "m": {"minuto", "minuti"}, "h": {"ora", "ore"},
+			"d": {"giorno", "giorni"}, "w": {"settimana", "settimane"}, "mo": {"mese", "mesi"}, "y": {"anno", "anni"},
+		}
+	}
+	s := iv.String()
+	n := strings.TrimRight(s, "abcdefghijklmnopqrstuvwxyz")
+	name := names[s[len(n):]]
+	if n == "1" {
+		return n + " " + name[0]
+	}
+	return n + " " + name[1]
+}
 
 // headings are the tags' names, with their location, and then their address,
 // where two would be alike: a column has a name of its own.
@@ -211,6 +250,9 @@ func (s *Store) Export(ctx context.Context, w io.Writer, tags []*Tag, q ExportQu
 	if len(tags) == 0 || len(tags) > MaxExportTags {
 		return Done{}, fmt.Errorf("between 1 and %d tags", MaxExportTags)
 	}
+	if err := s.stillKept(ctx, tags, &q); err != nil {
+		return Done{}, err
+	}
 	if err := s.fits(ctx, tags, &q); err != nil {
 		return Done{}, err
 	}
@@ -228,6 +270,41 @@ func (s *Store) Export(ctx context.Context, w io.Writer, tags []*Tag, q ExportQu
 	return done, out.w.Flush()
 }
 
+// stillKept refuses a period of which only rollups longer than what was asked
+// for are left: the file would lack its beginning, or have the value of an
+// hour in its first minute.
+func (s *Store) stillKept(ctx context.Context, tags []*Tag, q *ExportQuery) error {
+	k, err := s.keeps(ctx)
+	if err != nil {
+		return err
+	}
+	need := raw
+	for l := minute; q.Mode == Intervals && l <= dayLevel; l++ {
+		if q.Interval.Approx().Milliseconds() >= levels[l].width {
+			need = l
+		}
+	}
+	start, since := q.Start.UnixMilli(), k.since[need]
+	if start >= since {
+		return nil
+	}
+	var gone bool
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM tag_history_1d d WHERE d.tag_id = ANY($1) AND d.last_time >= $2 AND d.last_time < $3
+			AND ($4 OR NOT EXISTS (SELECT 1 FROM tag_history h WHERE h.tag_id = d.tag_id AND h.time = d.last_time)))`,
+		ids(tags), ts(start), ts(min(since, q.End.UnixMilli())), q.Mode == Intervals).Scan(&gone); err != nil {
+		return err
+	}
+	if !gone {
+		return nil
+	}
+	e := &NotKept{Since: time.UnixMilli(since).In(q.Loc), Interval: "1h"}
+	if start < k.since[hour] {
+		e.Interval = "1d"
+	}
+	return e
+}
+
 // fits refuses a file that would be too long. The number of readings is an
 // estimate (the rollups' counts, where there are rollups).
 func (s *Store) fits(ctx context.Context, tags []*Tag, q *ExportQuery) error {
@@ -242,12 +319,12 @@ func (s *Store) fits(ctx context.Context, tags []*Tag, q *ExportQuery) error {
 			return err
 		}
 		rows = int64(len(b) - 1)
-		if cells := rows * int64(len(tags)*len(q.Functions)); cells > maxCells {
-			return &TooBig{Rows: rows * int64(len(tags)), Max: maxCells / int64(len(tags)*len(q.Functions))}
-		}
+		columns := int64(len(tags) * len(q.Functions))
 		if q.Layout == "long" {
 			rows *= int64(len(tags))
+			columns = int64(len(q.Functions))
 		}
+		most = min(most, maxCells/columns)
 	} else {
 		n, err := s.CountReadings(ctx, tags, q.Start, q.End)
 		if err != nil {
@@ -348,7 +425,7 @@ func (v *intervals) wide(names []string) error {
 			if len(v.q.Functions) > 1 || f != Average {
 				title += " · " + v.q.word(string(f))
 			}
-			cols = append(cols, column{title: title, decimals: f.decimals(sr.Tag), numeric: true})
+			cols = append(cols, column{title: title, unit: f.Unit(sr.Unit), decimals: f.decimals(sr.Tag), numeric: !sr.Text() || f == Count || f == PercentGood})
 		}
 	}
 	if err := v.out.begin(cols); err != nil {
@@ -651,7 +728,7 @@ func (f *csvFile) row(r *record) error {
 		b = t.AppendFormat(b, "2006-01-02T15:04:05.000Z07:00")
 	} else {
 		layout := "2006-01-02 15:04:05"
-		if f.q.Mode == Raw { // always, so that a column has one form
+		if f.q.precise() { // always, so that a column has one form
 			layout += string(rune(f.q.Decimal)) + "000"
 		}
 		b = t.AppendFormat(b, layout)
