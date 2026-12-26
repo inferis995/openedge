@@ -77,7 +77,7 @@ export default function RemoteSitesPage() {
         />
     );
     if (!selectedOrgId) {
-        return <div className="space-y-6">{header}<EmptyState icon={RadioTower} title={t('utility.select_org')} /></div>;
+        return <div className="space-y-6">{header}<EmptyState className="rounded-lg border bg-card" icon={RadioTower} title={t('utility.select_org')} /></div>;
     }
     const status = (s: SiteStatus) => (
         <StatusBadge tone={STATUS_TONE[s]} pulse={s === 'down'}>{t(`utility.sites.status.${s}`)}</StatusBadge>

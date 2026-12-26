@@ -68,11 +68,11 @@ export function KpiTile({ label, value, unit, period, help, tone, className, siz
                 <div className="min-w-0 flex-1 text-sm leading-5 text-muted-foreground">{label}</div>
                 {help && <InfoTip className="-my-1 -mr-1">{help}</InfoTip>}
             </div>
-            <div className={cn('mt-auto pt-1 font-semibold leading-tight', size === 'lg' ? 'text-3xl' : 'text-2xl', tone && TONE_TEXT[tone])}>
-                <span className="break-words">{value}</span>
+            <div className={cn('mt-auto pt-1 font-semibold leading-tight [overflow-wrap:anywhere]', size === 'lg' ? 'text-3xl' : 'text-2xl', tone && TONE_TEXT[tone])}>
+                <span>{value}</span>
                 {unit && <span className="ml-1 text-sm font-medium text-muted-foreground">{unit}</span>}
             </div>
-            {period && <div className="mt-0.5 truncate text-xs text-muted-foreground">{period}</div>}
+            {period && <div className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{period}</div>}
         </div>
     );
 }

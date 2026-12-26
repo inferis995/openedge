@@ -54,7 +54,7 @@ export default function Nis2RegistersPage() {
     const settings = useQuery({ queryKey: ['nis2reg', 'settings', org], queryFn: () => nis2RegistersApi.settings(org as number), enabled });
     const summary = useQuery({ queryKey: ['nis2reg', 'summary', org], queryFn: () => nis2RegistersApi.summary(org as number), enabled });
     const due = useQuery({ queryKey: ['nis2reg', 'deadlines', org], queryFn: () => nis2RegistersApi.deadlines(org as number, 60), enabled });
-    if (!org) return <EmptyState icon={ClipboardCheck} title={t('nis2.pick_org')} />;
+    if (!org) return <EmptyState className="rounded-lg border bg-card" icon={ClipboardCheck} title={t('nis2.pick_org')} />;
     const manager = !!me.data?.manager;
     const s = summary.data;
     const st = settings.data;

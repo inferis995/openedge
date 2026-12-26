@@ -77,7 +77,12 @@ How this file is kept (docs/development/RELEASES.md):
   so. The figures at the top of the incidents no longer follow the filter. A
   room whose sensor only says whether somebody is there shows no degree of
   use instead of 0%. A page that could not read its data keeps the message in
-  sight while it tries again.
+  sight while it tries again. Photos of a work order and attachments of a
+  non-conformity upload (they were always refused). Publishing the last values
+  again to the broker works. Deleting the site, the area or the organization
+  chosen at the top no longer leaves the pages on an error. A SIEM destination
+  can be deleted while it is sending. The open actions of the assessments leave
+  out those of the incidents, as their list does.
 
 - **PDF report tables no longer cut a name or a header when there is room.**
   Every column after the first had the same width; when something would be
@@ -90,6 +95,7 @@ How this file is kept (docs/development/RELEASES.md):
   `override_schedule`, `set_bacnet_schedule`, `set_resource_mode` and
   `confirm_batch_phase` lacked the destructive hint clients ask a confirmation
   for.
+
 - **The links in the emails open.** An invitation and a password reset led to
   `https://localhost:3000` on every server without a proxy: `docker-compose.yml`
   did not pass on `OPENEDGE_PUBLIC_URL`, and the emails did not read it. Unset,

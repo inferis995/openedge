@@ -64,8 +64,8 @@ export default function IncidentsPage() {
         const all = list.data ?? [];
         return filter === 'open' ? [...all].sort((a, b) => dueOrder(a) - dueOrder(b)) : all;
     }, [list.data, filter]);
-    if (!org) return <EmptyState icon={ShieldAlert} title={t('nis2.pick_org')} />;
-    if (me.isError) return <EmptyState icon={ShieldAlert} title={t('nis2.no_access')} description={t('nis2.no_access_help')} />;
+    if (!org) return <EmptyState className="rounded-lg border bg-card" icon={ShieldAlert} title={t('nis2.pick_org')} />;
+    if (me.isError) return <EmptyState className="rounded-lg border bg-card" icon={ShieldAlert} title={t('nis2.no_access')} description={t('nis2.no_access_help')} />;
 
     const manager = !!me.data?.manager;
     const openRows = (openList.data ?? []).filter(isOpen);

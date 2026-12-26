@@ -89,7 +89,7 @@ export default function AlarmDetailPage() {
         return (
             <div className="space-y-6">
                 <PageHeader breadcrumbs={crumbs} title={t('coreTables.alarm.title')} />
-                <EmptyState icon={CheckCircle2} title={t('mobile.alarm.not_found')} description={t('mobile.alarm.not_found_desc')}
+                <EmptyState className="rounded-lg border bg-card" icon={CheckCircle2} title={t('mobile.alarm.not_found')} description={t('mobile.alarm.not_found_desc')}
                     action={<Button variant="outline" asChild><Link to="/alarms">{t('mobile.alarm.back')}</Link></Button>} />
             </div>
         );

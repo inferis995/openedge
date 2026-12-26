@@ -101,7 +101,9 @@ const Header = ({ onMenuClick }: HeaderProps) => {
             ? { label: t('nav.mqtt_connecting'), hint: t('nav.mqtt_connecting'), lamp: 'bg-signal-neutral', lost: false }
             : { label: t('nav.mqtt_disconnected'), hint: t('nav.mqtt_disconnected_hint'), lamp: 'bg-signal-critical', lost: true };
 
-    const breadcrumbs = breadcrumbsFor(location.pathname, nav, settings);
+    // A section and its first page can have the same name: it is said once.
+    const breadcrumbs = breadcrumbsFor(location.pathname, nav, settings)
+        .filter((crumb, i, all) => i === 0 || t(crumb.key) !== t(all[i - 1].key));
 
     return (
         <header className="print:hidden h-14 shrink-0 border-b bg-card px-3 md:px-5 flex items-center justify-between gap-2">

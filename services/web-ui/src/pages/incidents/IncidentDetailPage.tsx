@@ -74,8 +74,8 @@ export default function IncidentDetailPage() {
             if (field) el?.focus({ preventScroll: true });
         }, 50);
     };
-    if (!org) return <EmptyState icon={ShieldAlert} title={t('nis2.pick_org')} />;
-    if (me.isError) return <EmptyState icon={ShieldAlert} title={t('nis2.no_access')} description={t('nis2.no_access_help')} />;
+    if (!org) return <EmptyState className="rounded-lg border bg-card" icon={ShieldAlert} title={t('nis2.pick_org')} />;
+    if (me.isError) return <EmptyState className="rounded-lg border bg-card" icon={ShieldAlert} title={t('nis2.no_access')} description={t('nis2.no_access_help')} />;
     return (
         <QueryState isLoading={inc.isLoading || me.isLoading || meta.isLoading} error={x ? undefined : (inc.error ?? meta.error)}
             onRetry={() => { void inc.refetch(); void meta.refetch(); }} skeleton="form">

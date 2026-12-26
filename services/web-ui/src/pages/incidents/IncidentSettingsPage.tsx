@@ -58,8 +58,8 @@ export default function IncidentSettingsPage() {
         onSuccess: () => { toast.success(t('common.saved')); invalidate(); },
         onError: (e) => showApiError(e, t('nis2.update_failed')),
     });
-    if (!org) return <EmptyState icon={ShieldAlert} title={t('nis2.pick_org')} />;
-    if (me.isError) return <EmptyState icon={ShieldAlert} title={t('nis2.no_access')} description={t('nis2.no_access_help')} />;
+    if (!org) return <EmptyState className="rounded-lg border bg-card" icon={ShieldAlert} title={t('nis2.pick_org')} />;
+    if (me.isError) return <EmptyState className="rounded-lg border bg-card" icon={ShieldAlert} title={t('nis2.no_access')} description={t('nis2.no_access_help')} />;
     const manager = !!me.data?.manager;
     const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
     const toggleChannel = (c: string) => form && set('alert_channels', form.alert_channels.includes(c) ? form.alert_channels.filter((x) => x !== c) : [...form.alert_channels, c]);

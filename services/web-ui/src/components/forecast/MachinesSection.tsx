@@ -79,7 +79,7 @@ export function MachinesSection({ tags }: { tags: ForecastOverviewTag[] }) {
         <>
             <QueryState isLoading={isLoading} error={assets ? undefined : error} onRetry={() => void refetch()}>
                 {sorted.length === 0
-                    ? <EmptyState icon={Factory} title={t('forecast.machines_empty')} description={t('forecast.machines_empty_desc')} action={actions || undefined} />
+                    ? <EmptyState className="rounded-lg border bg-card" icon={Factory} title={t('forecast.machines_empty')} description={t('forecast.machines_empty_desc')} action={actions || undefined} />
                     : (
                         <Section title={t('forecast.tab_machines')} description={t('forecast.machines_intro')} actions={actions}>
                             <MachineTable rows={sorted} onOpen={setOpen} />

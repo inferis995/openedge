@@ -52,7 +52,7 @@ export function ProductionSection({ tags, tagsError, onRetryTags }: {
             <Section title={<>{t('forecast.oee_title')} <InfoTip>{t('forecast.oee_formula')}</InfoTip></>} description={t('forecast.oee_intro')}>
                 <QueryState isLoading={isLoading} error={oee.length ? undefined : error} onRetry={() => void refetch()}>
                     {oee.length === 0
-                        ? <EmptyState icon={Gauge} title={t('forecast.oee_empty')} description={t('forecast.oee_empty_desc')}
+                        ? <EmptyState className="rounded-lg border bg-card" icon={Gauge} title={t('forecast.oee_empty')} description={t('forecast.oee_empty_desc')}
                             action={<Button asChild variant="outline"><Link to="/settings/modules/oee-profiles">{t('forecast.oee_empty_link')}</Link></Button>} />
                         : <OeeTable rows={oee} />}
                 </QueryState>
@@ -61,8 +61,8 @@ export function ProductionSection({ tags, tagsError, onRetryTags }: {
             <Section title={t('forecast.totals_title')} description={t('forecast.totals_intro')}
                 actions={anyTotals && <SearchInput value={query} onValueChange={setQuery} placeholder={t('forecast.search')} aria-label={t('forecast.search')} className="sm:w-72" />}>
                 {tagsError ? <ErrorState error={tagsError} onRetry={onRetryTags} />
-                    : !anyTotals ? <EmptyState icon={TrendingUp} title={t('forecast.totals_empty')} description={t('forecast.totals_empty_desc')} />
-                    : totals.length === 0 ? <EmptyState icon={TrendingUp} title={t('forecast.empty_filtered')} />
+                    : !anyTotals ? <EmptyState className="rounded-lg border bg-card" icon={TrendingUp} title={t('forecast.totals_empty')} description={t('forecast.totals_empty_desc')} />
+                    : totals.length === 0 ? <EmptyState className="rounded-lg border bg-card" icon={TrendingUp} title={t('forecast.empty_filtered')} />
                         : (
                             <Card className="overflow-hidden max-sm:border-0 max-sm:bg-transparent">
                                 <Table>
