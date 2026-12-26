@@ -31,7 +31,7 @@ func TestAGatewayCanBeCreatedSwitchedOff(t *testing.T) {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		c.Set("organization_id", 1)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/gateways", strings.NewReader(
+		c.Request = httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/gateways", strings.NewReader(
 			`{"area_id":1,"name":"PLC","driver_type":"MODBUS_TCP","connection_config":{"ip":"192.0.2.10","port":502}`+tc.field+`}`))
 		c.Request.Header.Set("Content-Type", "application/json")
 		h.Create(c)

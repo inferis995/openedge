@@ -188,7 +188,7 @@ const AreasPage = () => {
                                         </button>
                                     </TableCell>
                                     <TableCell>{sites.find((s) => s.id === area.site_id)?.name || area.site_id}</TableCell>
-                                    <TableCell className={cn('text-muted-foreground', !area.boundary && 'max-sm:hidden!')}>{area.boundary ? t('areas.boundary_drawn') : '–'}</TableCell>
+                                    <TableCell className="text-muted-foreground">{area.boundary ? t('areas.boundary_drawn') : '–'}</TableCell>
                                     <TableCell className="text-muted-foreground max-sm:hidden!">{new Date(area.created_at).toLocaleDateString(i18n.language)}</TableCell>
                                     <TableCell className="text-right text-muted-foreground max-sm:hidden!">{area.id}</TableCell>
                                     <TableCell className="text-right">

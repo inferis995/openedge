@@ -466,6 +466,19 @@ How this file is kept (docs/development/RELEASES.md):
   and words are in [docs/development/UI.md](docs/development/UI.md), and
   `npm run lint` refuses a colour, a size or a control outside of them.
 
+- **What the server writes for people is in plain words.** The shift log names
+  the tag, the machine and the order instead of the call that was made. Alarms
+  of HACCP checks, statistical control, labour and equipment faults are written
+  in the language of the plant, and the common refusals of the server are
+  translated in the interface. An alarm is confirmed, everywhere with the same
+  word.
+
+- **Pages print as documents**: the menu stays out, and a row or a card is not
+  cut between two pages.
+
+- **A gateway can be created without starting it**: `enabled` in `POST
+  /api/gateways` is respected, and `openedge gateways create` has `--disabled`.
+
 - **The interface opens faster.** The first visit downloads 0.46 MB instead of
   1.7: each page, chart library and language is loaded when it is shown.
 

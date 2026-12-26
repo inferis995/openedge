@@ -123,10 +123,10 @@ export default function RemoteSitesPage() {
                                         <TableCell>{status(site.status)}</TableCell>
                                         <TableCell className="font-normal"><Quality q={site.quality} /></TableCell>
                                         <TableCell className="text-right font-normal"><When ts={site.last_contact} /></TableCell>
-                                        <TableCell className="max-sm:hidden!" />
+                                        <TableCell />
                                         <TableCell className="text-right font-normal">{formatLag(site.max_lag_ms)}</TableCell>
                                         <TableCell className="text-right font-normal">{formatBytes(site.backlog_bytes)}</TableCell>
-                                        {hasLinks && <TableCell className="max-sm:hidden!" />}
+                                        {hasLinks && <TableCell />}
                                     </TableRow>
                                     {site.gateways.map((g) => (
                                         <TableRow key={g.id}>
@@ -141,7 +141,7 @@ export default function RemoteSitesPage() {
                                             <TableCell className="text-right">{formatLag(g.lag_ms)}</TableCell>
                                             <TableCell className="text-right">{formatBytes(g.backlog_bytes)}</TableCell>
                                             {hasLinks && (
-                                                <TableCell className={g.link ? '' : 'max-sm:hidden!'}>
+                                                <TableCell>
                                                     {g.link ? (
                                                         <span className="block">
                                                             {g.link.connected ? t('utility.sites.connected_to', { address: g.link.address }) : t('utility.sites.disconnected')}
