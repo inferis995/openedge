@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { historyApi, type HistoryAnswer } from '@/api/history';
 import i18n from '@/i18n';
@@ -15,10 +14,8 @@ const answer = {
 
 const show = (p: Partial<ComponentProps<typeof ChartNotices>>) => render(
     <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-            <ChartNotices orgId={2} stage={new Stage()} ids={[1]} answer={answer} error={null} loading={false} settled fetching={false} offline={false} tz="Europe/Rome"
-                onRetry={() => {}} onGo={() => {}} {...p} />
-        </MemoryRouter>
+        <ChartNotices orgId={2} stage={new Stage()} ids={[1]} answer={answer} error={null} loading={false} settled fetching={false} offline={false} tz="Europe/Rome"
+            onRetry={() => {}} onGo={() => {}} {...p} />
     </QueryClientProvider>,
 );
 
@@ -46,5 +43,11 @@ describe('what the chart says over the curves', () => {
     it('is how often it is asked for while nothing comes live', () => {
         show({ offline: true });
         expect(screen.getByText('Connessione persa: aggiorno ogni 3 min')).toBeTruthy();
+    });
+    it('is when the first reading was, with the year when the chart is of another one', async () => {
+        const first = Date.UTC(new Date().getUTCFullYear(), 0, 14, 11);
+        vi.mocked(historyApi.range).mockResolvedValue({ first, last: first, tags: [{ tag_id: 1, first, last: { time: first, value: 5 } }] } as never);
+        show({ answer: { ...answer, series: [{ ...answer.series[0], times: [], columns: { value: [] } }] } });
+        expect(await screen.findByText(new RegExp(`la prima è di 14/01/${new Date().getUTCFullYear()}, 12:00:00`))).toBeTruthy();
     });
 });

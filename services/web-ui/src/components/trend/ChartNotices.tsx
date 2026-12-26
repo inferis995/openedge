@@ -8,6 +8,7 @@ import { ErrorState } from '@/components/ui/page-state';
 import { renewal } from '@/hooks/useTrendData';
 import { formatApiError } from '@/lib/api-error-handler';
 import { formatInstant, formatSpan } from '@/lib/trendFormat';
+import { toWall } from '@/lib/trendPeriod';
 import type { Stage } from './chart/stage';
 import { useStage } from './chart/useStage';
 import { cameLive, nearest, useSpan, whatIsThere } from './readingsThere';
@@ -36,8 +37,10 @@ export function ChartNotices({ orgId, stage, ids, answer, error, loading, settle
     const span = useSpan(orgId, ids);
     const near = answer && !there.read && !fetching ? nearest(span.data, ids, { from: answer.start, to: answer.end }) : null;
     const unread = !!answer && !there.read && !error && (near !== null || !there.value);
+    // With its year also when it is this one, if the chart is of another.
+    const from = answer && near && toWall(near.at, tz).year !== toWall(answer.end, tz).year ? answer.end : undefined;
     const text = near
-        ? t(near.which === 'last' ? (there.value ? 'trendPage.unread_held' : 'trendPage.unread_last') : 'trendPage.unread_first', { time: formatInstant(near.at, tz, i18n.language) })
+        ? t(near.which === 'last' ? (there.value ? 'trendPage.unread_held' : 'trendPage.unread_last') : 'trendPage.unread_first', { time: formatInstant(near.at, tz, i18n.language, 'second', from) })
         : t('trendPage.unread_never');
     const go = (className: string) => near && <button type="button" className={className} onClick={() => onGo(near.at)}>{t('trendPage.go_to_reading')}</button>;
     return (
