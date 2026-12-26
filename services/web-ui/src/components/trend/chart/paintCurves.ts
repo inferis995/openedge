@@ -1,6 +1,6 @@
 import type { ForecastCurve } from '@/lib/forecastTrend';
 import { eachInterval, eachSegment, readingsIn, type Trace } from '@/lib/trendData';
-import { line } from './paint';
+import { fitted, line } from './paint';
 import { dashOf, xOf, yOf, type ChartSpec, type LimitLine, type Scene, type SceneLane, type SceneScale } from './scene';
 
 export interface Pencil {
@@ -166,7 +166,8 @@ export function drawForecast(p: Pencil, f: ForecastCurve): void {
     ctx.restore();
 }
 
-export function drawLimit(p: Pencil, limit: LimitLine, spec: ChartSpec): void {
+/** whose: the pen's name, where there are others beside it. */
+export function drawLimit(p: Pencil, limit: LimitLine, spec: ChartSpec, whose = ''): void {
     const { ctx, scene, lane, range } = p;
     const y = Math.round(yOf(lane, range, limit.value)) + 0.5;
     if (y < lane.y + lane.plotTop - 1 || y > lane.y + lane.plotTop + lane.plotHeight + 1) return;
@@ -177,13 +178,14 @@ export function drawLimit(p: Pencil, limit: LimitLine, spec: ChartSpec): void {
     ctx.lineWidth = 1;
     line(ctx, scene.left, y, scene.left + scene.plotWidth, y);
     // The colour alone does not say which it is.
-    const w = ctx.measureText(limit.label).width, x = scene.left + 6;
+    const text = fitted(ctx, whose ? `${limit.label} ${whose}` : limit.label, scene.plotWidth / 3);
+    const w = ctx.measureText(text).width, x = scene.left + 6;
     const above = y - 8 > lane.y + lane.plotTop + 6;
     ctx.fillStyle = spec.theme.tooltipBg;
     ctx.globalAlpha = p.alpha * 0.85;
     ctx.fillRect(x - 3, (above ? y - 9 : y + 9) - 7, w + 6, 14);
     ctx.globalAlpha = p.alpha;
     ctx.fillStyle = spec.theme[limit.tone];
-    ctx.fillText(limit.label, x, above ? y - 9 : y + 9);
+    ctx.fillText(text, x, above ? y - 9 : y + 9);
     ctx.restore();
 }

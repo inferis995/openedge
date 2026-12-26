@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { HistorySeries } from '@/api/history';
 import { traceOf } from '@/lib/trendData';
 import { newPen, type PenView } from '@/lib/trendView';
+import { paint } from './paint';
 import { dashOf, layScene, rangeOf, timeOf, xOf, yOf, type ChartPen, type ChartSpec, type SceneData } from './scene';
 
 const H = 3600e3, FROM = Date.UTC(2026, 11, 23), TO = FROM + 8 * H;
@@ -81,5 +82,25 @@ describe('a scene', () => {
         expect(dashOf(0)).toEqual([]);
         expect(dashOf(6)).not.toEqual([]);
         expect(new Set(Array.from({ length: 30 }, (_, i) => `${i % 6} ${dashOf(i).join()}`)).size).toBe(30);
+    });
+});
+
+describe('what is written on the chart', () => {
+    const written = (pens: ChartPen[], o: Partial<ChartSpec> = {}) => {
+        const said: string[] = [];
+        const ctx = new Proxy({}, {
+            get: (_, key) => (key === 'measureText' ? (s: string) => ({ width: measure(s) }) : key === 'fillText' ? (s: string) => { said.push(s); } : () => {}),
+            set: () => true,
+        }) as unknown as CanvasRenderingContext2D;
+        const what = data({ traces: new Map(pens.map(p => [p.id, trace(p.id, [20, 24])])) });
+        const one = spec(pens, o);
+        paint(ctx, layScene(one, what, size, measure), one, what);
+        return said;
+    };
+    const limited = (id: number, unit: string, at: number) => ({ ...pen(id, unit, { limits: true }), lines: [{ value: at, label: `H ${at}`, tone: 'warning' as const }] });
+    it('is whose a threshold is, when there are other curves beside it', () => {
+        expect(written([limited(1, '°C', 68), limited(2, 'bar', 6)]).filter(s => s.startsWith('H '))).toEqual(['H 68', 'H 6']);
+        expect(written([limited(1, '°C', 68), limited(2, '°C', 70)]).filter(s => s.startsWith('H '))).toEqual(['H 68 T1', 'H 70 T2']);
+        expect(written([limited(1, '°C', 68), pen(2, 'bar')], { layout: 'overlay' }).filter(s => s.startsWith('H '))).toEqual(['H 68 T1']);
     });
 });

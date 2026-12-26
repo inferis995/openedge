@@ -92,7 +92,7 @@ function paintLane(ctx: CanvasRenderingContext2D, s: Scene, lane: SceneLane, spe
         const range = rangeOf(lane, id);
         if (!range) continue;
         const pencil: Pencil = { ctx, scene: s, lane, range, color: colorOf(theme, pen.slot), alpha: faded ? 0.3 : 1 };
-        if (pen.limits) for (const x of pen.lines ?? []) drawLimit(pencil, x, spec);
+        if (pen.limits) for (const x of pen.lines ?? []) drawLimit(pencil, x, spec, lane.pens.length > 1 ? pen.label : '');
         if (other) drawCurve(pencil, other, { width: 1, slot: pen.slot, other: true });
         const forecast = data.forecasts.get(id);
         if (forecast) drawForecast(pencil, forecast);
