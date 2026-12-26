@@ -124,6 +124,22 @@ func TestRollupsAreMadeAgain(t *testing.T) {
 
 	filled(t, db)
 	day("once they are filled")
+	readings := func(view string) (n int) {
+		t.Helper()
+		if err := db.QueryRowContext(ctx, `SELECT sum(sample_count) FROM `+view).Scan(&n); err != nil {
+			t.Fatalf("%s: %v", view, err)
+		}
+		return n
+	}
+	for _, r := range rollups {
+		before := readings(r.view)
+		if _, err := db.ExecContext(ctx, `INSERT INTO tag_history (time, tag_id, value) VALUES (now(), 1, 1)`); err != nil {
+			t.Fatal(err)
+		}
+		if n := readings(r.view); n != before+1 {
+			t.Errorf("%s: %d readings, and %d after one more in the bucket that is going on", r.view, before, n)
+		}
+	}
 	var buckets int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM tag_history_1h`).Scan(&buckets); err != nil || buckets < 25*24 {
 		t.Fatalf("%d hours in the 1-hour rollup (%v)", buckets, err)

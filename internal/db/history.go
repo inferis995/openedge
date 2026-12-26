@@ -77,12 +77,13 @@ func MigrateHistory(ctx context.Context, db Execer) {
 type rollup struct {
 	view, width       string
 	start, end, every string // of its refresh policy
+	bucket            time.Duration
 }
 
 var rollups = []rollup{
-	{"tag_history_1m", "1 minute", "2 hours", "1 minute", "1 minute"},
-	{"tag_history_1h", "1 hour", "1 day", "1 hour", "5 minutes"},
-	{"tag_history_1d", "1 day", "7 days", "1 day", "1 hour"},
+	{"tag_history_1m", "1 minute", "2 hours", "1 minute", "1 minute", time.Minute},
+	{"tag_history_1h", "1 hour", "1 day", "1 hour", "5 minutes", time.Hour},
+	{"tag_history_1d", "1 day", "7 days", "1 day", "1 hour", 24 * time.Hour},
 }
 
 func (r *rollup) create() string {
@@ -232,11 +233,18 @@ func fillRollups(ctx context.Context, conn *sql.Conn, fill []rollup, progress fu
 	}
 	const slice = 10 * 24 * time.Hour
 	for _, r := range fill {
-		began, now := time.Now(), time.Now().UTC()
+		began := time.Now()
 		if oldest.Valid {
-			for from := oldest.Time.UTC().Truncate(24 * time.Hour); from.Before(now); from = from.Add(slice) {
+			// Not the bucket that is still going on: once stored it would stay
+			// as it is until it is over.
+			end := began.UTC().Truncate(r.bucket)
+			for from := oldest.Time.UTC().Truncate(24 * time.Hour); from.Before(end); from = from.Add(slice) {
 				progress(r.view + " from " + from.Format(time.DateOnly))
-				if err := RefreshRollup(ctx, connExecer{conn}, r.view, from, from.Add(slice)); err != nil {
+				to := from.Add(slice)
+				if to.After(end) {
+					to = end
+				}
+				if err := RefreshRollup(ctx, connExecer{conn}, r.view, from, to); err != nil {
 					return fmt.Errorf("%s: %w", r.view, err)
 				}
 			}
