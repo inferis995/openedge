@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"strings"
@@ -13,25 +14,37 @@ import (
 	_ "github.com/lib/pq"
 )
 
-// The runner against a real Postgres. Set OPENEDGE_TEST_DSN to a database
-// that may be wiped, e.g.
-//
-//	OPENEDGE_TEST_DSN='postgres://test@127.0.0.1:55432/postgres?sslmode=disable'
-//
-// It builds the few tables it needs itself and uses no TimescaleDB, so it also
-// covers the path without continuous aggregates.
+// The runner against a real Postgres (OPENEDGE_TEST_DSN), in a schema of its
+// own: two packages that drop and fill the same tables at once end in a
+// deadlock. It builds the few tables it needs itself and uses no TimescaleDB,
+// so it also covers the path without continuous aggregates.
 func testDB(t *testing.T) *sql.DB {
 	dsn := os.Getenv("OPENEDGE_TEST_DSN")
 	if dsn == "" {
 		t.Skip("OPENEDGE_TEST_DSN not set")
 	}
-	db, err := sql.Open("postgres", dsn)
+	ctx := context.Background()
+	admin, err := sql.Open("postgres", dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = admin.Close() })
+	name := fmt.Sprintf("forecast_test_%d", time.Now().UnixNano())
+	if _, err = admin.ExecContext(ctx, `CREATE SCHEMA `+name); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = admin.ExecContext(ctx, `DROP SCHEMA `+name+` CASCADE`) })
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
+	}
+	db, err := sql.Open("postgres", dsn+sep+"search_path="+name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
 	for _, q := range schema {
-		if _, err := db.ExecContext(context.Background(), q); err != nil {
+		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
@@ -39,7 +52,6 @@ func testDB(t *testing.T) *sql.DB {
 }
 
 var schema = []string{
-	`DROP TABLE IF EXISTS asset_tags, assets, alarm_definitions, tag_forecasts, forecast_profiles, tag_history, tags, gateways, areas, sites, users, organizations CASCADE`,
 	`CREATE TABLE organizations (id SERIAL PRIMARY KEY, name TEXT)`,
 	`CREATE TABLE users (id SERIAL PRIMARY KEY)`,
 	`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT REFERENCES organizations(id), name TEXT)`,
