@@ -180,6 +180,7 @@
     "oee_not_forecast": "not forecast, left out",
     "oee_pieces": "{{value}} pieces expected",
     "oee_good": "{{value}} good",
+    "oee_no_plan": "No planned production time in this period.",
     "oee_no_pieces": "Needs a reliable forecast on the profile's pieces counter (and a pieces-per-hour target).",
     "totals_title": "Period totals",
     "totals_intro": "Counters (energy, volumes, pieces) and states: how much they will have counted by the end of the shift, the day and the month. What has passed is measured, the rest is forecast with its band.",
