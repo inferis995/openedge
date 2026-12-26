@@ -17,7 +17,9 @@ import (
 type devices struct {
 	mu   sync.RWMutex
 	tags map[string]map[int]deviceTag // by "group/node/device"
-	// session is the bdSeq in the last birth of each node ("group/node").
+	of   map[int]string               // the device that sent each tag last
+	// session is the bdSeq in the last birth of each node ("group/node"), of
+	// maxAsked nodes: their ids are what they say.
 	session map[string]uint64
 	dead    map[string]int64 // since when (epoch ms)
 }
@@ -38,7 +40,7 @@ func nodeKey(t *sparkplug.TopicInfo) string { return t.GroupID + "/" + t.EdgeNod
 // it was alive then.
 func (d *devices) saw(device, key string, t *TagInfo, at int64) {
 	d.mu.RLock()
-	known, there := d.tags[device][t.ID]
+	known, there := d.tags[device][t.ID] // of no other device then
 	died, dead := d.dead[device]
 	d.mu.RUnlock()
 	back := dead && at >= died
@@ -48,12 +50,19 @@ func (d *devices) saw(device, key string, t *TagInfo, at int64) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.tags == nil {
-		d.tags = map[string]map[int]deviceTag{}
+		d.tags, d.of = map[string]map[int]deviceTag{}, map[int]string{}
+	}
+	if was, ok := d.of[t.ID]; ok && was != device {
+		// A device with a new id: the end of the old one is not this value's.
+		if delete(d.tags[was], t.ID); len(d.tags[was]) == 0 {
+			delete(d.tags, was)
+			delete(d.dead, was)
+		}
 	}
 	if d.tags[device] == nil {
 		d.tags[device] = map[int]deviceTag{}
 	}
-	d.tags[device][t.ID] = deviceTag{key: key, info: *t}
+	d.tags[device][t.ID], d.of[t.ID] = deviceTag{key: key, info: *t}, device
 	if back && d.dead[device] <= at {
 		delete(d.dead, device)
 	}
@@ -68,7 +77,7 @@ func (d *devices) born(node string, metrics []sparkplug.Metric) {
 		d.session = map[string]uint64{}
 	}
 	delete(d.session, node)
-	if ok {
+	if ok && len(d.session) < maxAsked {
 		d.session[node] = seq
 	}
 }

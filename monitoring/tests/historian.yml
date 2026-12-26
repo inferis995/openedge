@@ -53,6 +53,8 @@ tests:
     input_series:
       - series: 'openedge_historian_rows_dropped_total{job="historian", reason="spool_full"}'
         values: '_x10 250x40'
+      - series: 'process_start_time_seconds{job="historian"}'
+        values: '-900000x50'
     promql_expr_test:
       - expr: *firing
         eval_time: 9m

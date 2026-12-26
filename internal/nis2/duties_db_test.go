@@ -137,3 +137,70 @@ func TestPersonalDataAndMonthlyWarnings(t *testing.T) {
 		t.Errorf("after an upgrade: %v", err)
 	}
 }
+
+// Closing does not end what has to be sent, and an incident that starts again
+// is not over.
+func TestClosedAndReopenedIncidents(t *testing.T) {
+	_, st := open(t)
+	ctx := context.Background()
+	one := 1
+	clock := time.Now().Add(-time.Minute).Truncate(time.Second)
+	st.Now = func() time.Time { return clock }
+	ad := access(t, st, 1, alice, &one)
+	stages := func(id int64) map[string]int {
+		t.Helper()
+		got := map[string]int{}
+		if _, err := st.RunDeadlines(ctx, nil, func(_ context.Context, al *Alert) error {
+			if al.IncidentID == id {
+				got[al.Stage]++
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	aware := clock.Add(-60 * time.Hour)
+	x, err := st.Create(ctx, 1, &Input{Title: sp("Portatile rubato"), DetectedAt: &aware, AwareAt: &aware, Impact: &Impact{PersonalData: AnsYes}}, ad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = st.SetSignificance(ctx, 1, x.ID, &SignificanceInput{Significant: bp(false), Rationale: "nessun servizio"}, ad); err != nil {
+		t.Fatal(err)
+	}
+	if x, _, err = st.Update(ctx, 1, x.ID, &Input{Status: sp(StatusClosed)}, ad); err != nil {
+		t.Fatal(err)
+	}
+	if x.Next == nil || x.Next.Stage != StageGDPR {
+		t.Errorf("closed with the Garante not told: next %+v", x.Next)
+	}
+	clock = clock.Add(20 * time.Hour)
+	if got := stages(x.ID); got[StageGDPR] != 1 {
+		t.Errorf("warnings of a closed incident: %v", got)
+	}
+	if _, err = st.Submit(ctx, 1, x.ID, &SubmitInput{Stage: StageGDPR}, ad); err != nil {
+		t.Fatal(err)
+	}
+	if x, err = st.Get(ctx, 1, x.ID, ad); err != nil || x.Next != nil {
+		t.Errorf("nothing is owed any more: %+v (%v)", x.Next, err)
+	}
+
+	// Recovered, then the malware comes back.
+	start := clock.AddDate(0, -3, 0)
+	y, err := st.Create(ctx, 1, &Input{Title: sp("Malware"), DetectedAt: &start, AwareAt: &start}, ad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = st.SetSignificance(ctx, 1, y.ID, &SignificanceInput{Significant: bp(true), Rationale: "linea ferma"}, ad); err != nil {
+		t.Fatal(err)
+	}
+	if y, _, err = st.Update(ctx, 1, y.ID, &Input{Status: sp(StatusRecovered)}, ad); err != nil || y.ResolvedAt == nil {
+		t.Fatalf("recovered: %v (%v)", y.ResolvedAt, err)
+	}
+	if y, _, err = st.Update(ctx, 1, y.ID, &Input{Status: sp(StatusInvestigating)}, ad); err != nil || y.ResolvedAt != nil {
+		t.Fatalf("back to work: resolved %v (%v)", y.ResolvedAt, err)
+	}
+	if find(y.Deadlines, StageProgress) == nil {
+		t.Errorf("no monthly reports for an incident that is going on: %+v", y.Deadlines)
+	}
+}

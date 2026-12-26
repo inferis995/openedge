@@ -20,7 +20,7 @@ UI in **Impostazioni › Moduli › Esportazione SIEM**.
 | `auth` | accesso (`login`), **accesso fallito** (`login_failed`), uscita, MFA, riautenticazione per una firma, **blocchi dell'account** (`account_locked`, `account_locked_attempt`) | audit trail; `security_events` | 2 successo, 5 fallimento, 8 blocco |
 | `access` | utenti, ruoli e permessi, inviti, chiavi API, app collegate, attivazione dei moduli, assegnazioni degli assessor, il team incidenti | audit trail | 6 |
 | `command` | **scritture verso l'impianto**: scritture e release di tag, caricamenti di ricette, comandi batch, schedule BACnet, scritture dei client MQTT, qualsiasi `*.write` | audit trail (i record propri dell'API e dei driver) | 6 |
-| `config` | ogni altra modifica tramite l'API (`tags.update`, `rules.create`, …) | audit trail | 4 |
+| `config` | ogni altra modifica tramite l'API (`tags.update`, `rules.create`, i registri NIS2 `nis2.*`, …) | audit trail | 4 |
 | `esign` | firme elettroniche | audit trail | 3 |
 | `export` | dati esportati o scaricati | audit trail | 4 |
 | `audit` | verifica della catena di audit, esecuzioni della conservazione | audit trail | 4–5 |

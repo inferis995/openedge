@@ -66,3 +66,16 @@ tests:
       - expr: *firing
         eval_time: 35m
         exp_samples: [{labels: '{alertname="MQTTMessagesDropped"}', value: 1}]
+
+  - name: broker memory
+    interval: 1m
+    input_series:
+      - series: 'broker_heap_current{job="mosquitto", instance="mosquitto-exporter:9234"}'
+        values: '60e6x20 230e6x20'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 20m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 30m
+        exp_samples: [{labels: '{alertname="MQTTBrokerMemoryHigh"}', value: 1}]

@@ -171,8 +171,9 @@ for ((i = 0; i < 100; i++)); do
 done
 [ "$i" -lt 100 ] || die "PostgreSQL is not ready after 5 minutes: ${COMPOSE[*]} logs postgres"
 pg_connect
-# A database that was here already has its own password, .env now has the archive's.
-NEW_PASSWORD=$(env_get POSTGRES_PASSWORD)
+# A database that was here already has its own password, .env now has the archive's. As
+# compose read it, for the container: in .env a $ is written $$.
+NEW_PASSWORD=$(docker exec "$PG" printenv POSTGRES_PASSWORD | tr -d '\r')
 printf "ALTER ROLE \"%s\" PASSWORD '%s';\n" "$PGUSER" "${NEW_PASSWORD//\'/\'\'}" |
     docker exec -i "$PG" psql -X -q -v ON_ERROR_STOP=1 -U "$PGUSER" -d postgres >/dev/null
 "${OE_ROOT}/scripts/restore.sh" "$A/database/$(from DATABASE)" --yes --no-restart < /dev/null ||

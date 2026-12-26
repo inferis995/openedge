@@ -35,7 +35,10 @@ func MigrateCompliance(ctx context.Context, db Execer) {
 	// Append-only records: signatures, HACCP records, corrective actions and
 	// verifications are never changed nor removed; a correction is a new
 	// record. A database owner can still bypass this (docs/modules/COMPLIANCE.md).
-	for _, t := range []string{"esign_signatures", "haccp_records", "haccp_corrective_actions", "haccp_verifications", "audit_anchors"} {
+	for _, t := range appendOnly {
+		if t == "audit_logs" {
+			continue // has triggers of its own
+		}
 		q := `DO $$ BEGIN
 			IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = '` + t + `_append_only' AND tgrelid = '` + t + `'::regclass) THEN
 				CREATE TRIGGER ` + t + `_append_only BEFORE UPDATE OR DELETE ON ` + t + `

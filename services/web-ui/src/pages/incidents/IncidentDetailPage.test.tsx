@@ -110,6 +110,19 @@ describe('incident page', () => {
         expect(body.detected_at).toBeUndefined();
     });
 
+    it('takes the same minute as the detection for the same time', async () => {
+        // Opened by an alarm: the detection has seconds, the field does not.
+        const x: Incident = { ...incident, reports: [], detected_at: '2026-12-24T08:05:32Z', aware_at: '2026-12-24T09:00:00Z' };
+        vi.spyOn(incidentsApi, 'get').mockResolvedValue(x);
+        const update = vi.spyOn(incidentsApi, 'update').mockResolvedValue(x);
+        renderPage();
+        const detected = await screen.findByLabelText<HTMLInputElement>('Detected at');
+        fireEvent.change(screen.getByLabelText('Became aware at'), { target: { value: detected.value } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(update).toHaveBeenCalled());
+        expect(update.mock.calls[0][2].aware_at).toBe('2026-12-24T08:05:32Z');
+    });
+
     it('records the notice to the data protection authority on its own channel', async () => {
         const due = new Date(Date.now() + 52 * 3600 * 1000).toISOString();
         vi.spyOn(incidentsApi, 'get').mockResolvedValue({ ...incident, significant: false, deadlines: [{ stage: 'gdpr', due_at: due, state: 'pending', basis: '', required: true }] });

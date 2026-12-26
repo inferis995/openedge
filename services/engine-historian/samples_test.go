@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"reflect"
 	"strconv"
@@ -425,4 +426,44 @@ func TestAMessageOnDiskKnowsItsNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantRows(t, "from the disk", described(rows), "20 sparkplug_b")
+}
+
+// Devices that take a new id at every birth do not fill the memory, and do
+// not push out the names of another group.
+func TestTheNamesOfDevicesAreBounded(t *testing.T) {
+	var a aliases
+	names := map[uint64]string{1: "temperature", 2: "pressure"}
+	a.learn("org-2", "org-2/box/plc", names)
+	a.learn("org-1", "org-1/box/plc", names)
+	for i := 0; i < 3*maxGroupDevices; i++ {
+		a.learn("org-1", fmt.Sprintf("org-1/node%d/dev", i), names)
+		if i%100 == 0 && a.of("org-1", "org-1/box/plc") == nil {
+			t.Fatalf("a device that keeps talking was forgotten after %d others", i)
+		}
+	}
+	if n := len(a.groups["org-1"]); n != maxGroupDevices {
+		t.Errorf("%d devices kept, not %d", n, maxGroupDevices)
+	}
+	if a.of("org-2", "org-2/box/plc")[2] != "pressure" {
+		t.Error("another group lost its names")
+	}
+	huge := make(map[uint64]string, maxGroupNames+1)
+	for i := uint64(0); i <= maxGroupNames; i++ {
+		huge[i] = "x"
+	}
+	a.learn("org-1", "org-1/huge/dev", huge)
+	if a.of("org-1", "org-1/huge/dev") != nil {
+		t.Error("a birth larger than all the room was kept")
+	}
+
+	now := time.Now()
+	for i := 0; i < maxAsked; i++ {
+		a.may(fmt.Sprintf("org-1/node%d", i), now)
+	}
+	if a.may("org-1/other", now) {
+		t.Error("asked one more than the limit")
+	}
+	if !a.may("org-1/other", now.Add(time.Hour)) || len(a.asked) != 1 {
+		t.Errorf("the old requests were not forgotten: %d", len(a.asked))
+	}
 }

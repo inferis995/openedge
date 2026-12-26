@@ -95,6 +95,10 @@ type schemaTracker struct {
 	whenReady []func()
 	// worker is the database a goroutine is doing the background jobs on.
 	worker *sql.DB
+	// owner is the pool of the role that owns the tables (DB_MIGRATION_USER),
+	// when server, the role this service works with, is another one.
+	owner  *sql.DB
+	server string
 }
 
 var schema = &schemaTracker{st: SchemaStatus{State: SchemaUnmanaged}}
@@ -152,18 +156,45 @@ const baseSchema = "base schema"
 var baseTables = []string{"organizations", "sites", "areas", "gateways", "tags", "users", "global_settings"}
 
 // migrate brings the schema to this release: one attempt now, more in the
-// background until one succeeds.
-func migrate(db *sql.DB) {
-	schema.update(func(st *SchemaStatus) {
-		*st = SchemaStatus{State: SchemaMigrating, Reason: "the database is being upgraded"}
-	})
-	state := schema.migrateOnce(db)
+// background until one succeeds. owner, when there is one, is the pool of the
+// role that owns the tables, and server the role this service works with.
+func migrate(db, owner *sql.DB, server string) {
+	schema.mu.Lock()
+	if schema.owner != nil {
+		_ = schema.owner.Close() // of the connection this one replaces
+	}
+	schema.owner, schema.server = owner, server
+	// The background jobs stay: the goroutine that is on one of them outlives
+	// the pool it started with, and reports on it.
+	schema.st = SchemaStatus{State: SchemaMigrating, Reason: "the database is being upgraded", Background: schema.st.Background}
+	schema.mu.Unlock()
+	state := schema.attempt(db, owner)
 	if state == SchemaIncomplete || state == SchemaStandby {
-		go migrateUntilDone(db, state)
+		go migrateUntilDone(db, owner, state)
 	}
 }
 
-func migrateUntilDone(db *sql.DB, state string) {
+// attempt is one run as the owner of the tables or, when that role cannot sign
+// in, as the service's own, which may do as well.
+func (t *schemaTracker) attempt(db, owner *sql.DB) string {
+	if owner == nil {
+		return t.migrateOnce(db)
+	}
+	err := owner.PingContext(context.Background())
+	if err == nil {
+		return t.migrateOnce(owner)
+	}
+	log.Printf("[DB] the role of %s cannot connect, the service's own is used for the migrations: %v", EnvMigrationUser, err)
+	state := t.migrateOnce(db)
+	if state == SchemaIncomplete {
+		t.update(func(st *SchemaStatus) {
+			st.Failed = append([]StatementFailure{{Statement: EnvMigrationUser, Error: err.Error()}}, st.Failed...)
+		})
+	}
+	return state
+}
+
+func migrateUntilDone(db, owner *sql.DB, state string) {
 	wait := retryFirst
 	for {
 		if state == SchemaStandby {
@@ -178,7 +209,7 @@ func migrateUntilDone(db *sql.DB, state string) {
 		if state == SchemaStandby && inRecovery(db) {
 			continue
 		}
-		state = schema.migrateOnce(db)
+		state = schema.attempt(db, owner)
 		if state != SchemaIncomplete && state != SchemaStandby {
 			return
 		}
@@ -200,16 +231,22 @@ func inRecovery(db *sql.DB) bool {
 // one attempt: a backup that has just been loaded and is not in use yet. The
 // state of the process (Schema, /ready) is not about it and does not move. What
 // a run leaves for the background is done by the service that will open the
-// database, at its start.
+// database, at its start. cfg is the service's own: the migrations run as the
+// owner of the tables, and a role that is not gets its rights, which a backup
+// does not have in it.
 func MigrateOther(cfg Config) error { //nolint:gocritic // a copy is wanted: the caller's is not changed
-	cfg.SkipMigrations = true
-	other, err := Connect(cfg)
+	owner := cfg.Owner()
+	owner.SkipMigrations = true
+	other, err := Connect(owner)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = other.Close() }()
 	t := &schemaTracker{}
 	if t.migrateOnce(other) == SchemaReady {
+		if cfg.User != owner.User {
+			grantServer(context.Background(), other, cfg.User)
+		}
 		return nil
 	}
 	if len(t.st.Failed) > 0 {
@@ -272,6 +309,15 @@ func (t *schemaTracker) migrateOnce(db *sql.DB) string {
 		}
 		log.Printf("Warning: %s is set: working on a database that OpenEdge %s has already migrated", EnvAllowNewerSchema, newer)
 	}
+	if role, owner := notTheOwner(ctx, conn); role != "" {
+		reason, detail := migratedFor(ctx, conn, role, owner)
+		if reason == "" {
+			log.Printf("[DB] %s does not own the tables: their owner, %s, has run the migrations of %s", role, owner, version.Get().Version)
+			return finish(SchemaReady, "", nil)
+		}
+		log.Printf("[DB] %s: %s", reason, detail)
+		return finish(SchemaIncomplete, reason, &migrationRun{failed: []StatementFailure{{Statement: "role " + role, Error: detail}}})
+	}
 
 	run := &migrationRun{conn: conn, onStatement: func(stmt string) {
 		t.update(func(st *SchemaStatus) { st.Statement = shortSQL(stmt) })
@@ -290,6 +336,9 @@ func (t *schemaTracker) migrateOnce(db *sql.DB) string {
 	} else {
 		runAutoMigrations(m)
 		buildUniqueIndexes(ctx, m)
+		if server := t.serverOf(db); server != "" {
+			grantServer(ctx, m, server)
+		}
 	}
 	stopWatch()
 
@@ -297,14 +346,7 @@ func (t *schemaTracker) migrateOnce(db *sql.DB) string {
 		log.Printf("[DB] migrations interrupted: %v", run.lost)
 		return finish(SchemaIncomplete, "the connection to the database was lost during the schema upgrade", run)
 	}
-	state, reason := SchemaReady, ""
-	if n := len(run.failed); n > 0 {
-		state = SchemaIncomplete
-		reason = fmt.Sprintf("the upgrade of the database to %s is incomplete (%d statements failed)", version.Get().Version, n)
-		if run.failed[0].Statement == baseSchema {
-			reason = "the database has no OpenEdge schema"
-		}
-	}
+	state, reason := run.outcome()
 	recordEnd(ctx, conn, id, state, run)
 	took := time.Since(started).Round(time.Millisecond)
 	for _, w := range run.warnings {
@@ -321,6 +363,121 @@ func (t *schemaTracker) migrateOnce(db *sql.DB) string {
 		startBackground(db, run)
 	}
 	return state
+}
+
+// outcome is the state a run that got to its end leaves the schema in.
+func (r *migrationRun) outcome() (state, reason string) {
+	switch n := len(r.failed); {
+	case n == 0:
+		return SchemaReady, ""
+	case r.failed[0].Statement == baseSchema:
+		return SchemaIncomplete, "the database has no OpenEdge schema"
+	default:
+		return SchemaIncomplete, fmt.Sprintf("the upgrade of the database to %s is incomplete (%d statements failed)", version.Get().Version, n)
+	}
+}
+
+// ── A service that does not own the tables ────────────────────────────────
+
+// serverOf is the role the service works with, when pool is its owner's.
+func (t *schemaTracker) serverOf(pool *sql.DB) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if pool != t.owner {
+		return ""
+	}
+	return t.server
+}
+
+// ownerOf is the pool for what PostgreSQL leaves to the owner of a table.
+func ownerOf(db *sql.DB) *sql.DB {
+	schema.mu.Lock()
+	owner := schema.owner
+	schema.mu.Unlock()
+	if owner == nil || owner.PingContext(context.Background()) != nil {
+		return db
+	}
+	return owner
+}
+
+// notTheOwner names the role of conn and the owner of the tables when the
+// first has none of the second's rights: it cannot change a table, whatever it
+// has been granted. On a database without tables there is no owner to ask for.
+func notTheOwner(ctx context.Context, conn *sql.Conn) (role, owner string) {
+	_ = conn.QueryRowContext(ctx, `
+		SELECT current_user, min(pg_get_userbyid(relowner)) FROM pg_class
+		WHERE oid IN (SELECT to_regclass(t) FROM unnest($1::text[]) t)
+		HAVING NOT bool_or(pg_has_role(relowner, 'USAGE'))`, pq.Array(baseTables)).Scan(&role, &owner)
+	return role, owner
+}
+
+// migratedFor is what a role that cannot run the migrations needs to know:
+// that the owner has run them, for this very release, and that it may use what
+// they created. The reason, when there is one, is for everybody; the detail,
+// with the names and what to do, for the administrator.
+func migratedFor(ctx context.Context, conn *sql.Conn, role, owner string) (reason, detail string) {
+	v := version.Get()
+	var ready bool
+	var closed []string
+	err := conn.QueryRowContext(ctx, `
+		SELECT result = 'ready' FROM schema_migrations
+		WHERE version = $1 AND commit_id = $2 AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1`, v.Version, v.Commit).Scan(&ready)
+	if pgCode(err) != "42501" && !ready {
+		return "the role that owns the tables has not completed the migrations of " + v.Version,
+			fmt.Sprintf("%s does not own the tables, %s does: give its name and password to this service in %s and %s, "+
+				"or start another service of this release with it (docs/modules/COMPLIANCE.md)", role, owner, EnvMigrationUser, EnvMigrationPassword)
+	}
+	if err := conn.QueryRowContext(ctx, `
+		SELECT COALESCE(array_agg(relname::text ORDER BY relname), '{}') FROM pg_class
+		WHERE relnamespace = current_schema()::regnamespace AND relkind IN ('r', 'p', 'v', 'm', 'S') AND pg_get_userbyid(relowner) = $1
+		AND NOT CASE relkind WHEN 'S' THEN has_sequence_privilege(oid, 'USAGE') ELSE has_table_privilege(oid, 'SELECT') END`, owner).Scan(pq.Array(&closed)); err != nil {
+		return "the database could not be read to check its schema", err.Error()
+	}
+	if n := len(closed); n > 0 {
+		names := strings.Join(closed[:min(n, 10)], ", ")
+		if n > 10 {
+			names += ", …"
+		}
+		return "the database role of this service has no access to part of the tables of " + v.Version,
+			fmt.Sprintf("%s has no access to %d of the tables and sequences of %s (%s): give %s to this service, or repeat the GRANT of docs/modules/COMPLIANCE.md",
+				role, n, owner, names, EnvMigrationUser)
+	}
+	return "", ""
+}
+
+// appendOnly are the tables nobody changes a record of: the triggers refuse it
+// (compliance.go), and the server's role is not given the right to begin with.
+var appendOnly = []string{"audit_logs", "esign_signatures", "haccp_records", "haccp_corrective_actions", "haccp_verifications", "audit_anchors"}
+
+// grantServer gives the role the service works with its rights on the tables,
+// views and sequences it has none on: all of them the first time, the new ones
+// after an upgrade. What an administrator gave or took away on the others
+// stays.
+func grantServer(ctx context.Context, db Execer, role string) {
+	var grants string
+	if err := db.QueryRowContext(ctx, `
+		SELECT concat_ws('; ',
+			CASE WHEN NOT has_schema_privilege($1::name, current_schema(), 'USAGE') THEN format('GRANT USAGE ON SCHEMA %I TO %I', current_schema(), $1::text) END,
+			(SELECT string_agg(format('GRANT %s ON %s %s TO %I', CASE
+					WHEN relkind = 'S' THEN 'USAGE, SELECT, UPDATE'
+					WHEN relname = ANY($2::text[]) THEN 'SELECT, INSERT, DELETE'
+					ELSE 'SELECT, INSERT, UPDATE, DELETE' END,
+				CASE relkind WHEN 'S' THEN 'SEQUENCE' ELSE 'TABLE' END, oid::regclass, $1::text), '; ')
+			FROM pg_class
+			WHERE relnamespace = current_schema()::regnamespace AND relkind IN ('r', 'p', 'v', 'm', 'S') AND pg_has_role(relowner, 'USAGE')
+			AND NOT CASE relkind WHEN 'S' THEN has_sequence_privilege($1::name, oid, 'SELECT') ELSE has_table_privilege($1::name, oid, 'SELECT') END))`,
+		role, pq.Array(appendOnly)).Scan(&grants); err != nil {
+		log.Printf("[DB] the rights of %s: %v", role, err)
+		return
+	}
+	if grants == "" {
+		return
+	}
+	if _, err := db.ExecContext(ctx, grants); err != nil {
+		log.Printf("[DB] the rights of %s: %v", role, err)
+		return
+	}
+	log.Printf("[DB] %s was given its rights on the new tables", role)
 }
 
 func envTrue(name string) bool {

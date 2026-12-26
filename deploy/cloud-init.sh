@@ -175,6 +175,8 @@ fi
 # ── 7. Install systemd service ────────────────────────────────────────────────
 step "Installing systemd service"
 COMPOSE_CMD="docker compose -f docker-compose.yml -f docker-compose.vps.yml"
+# So that a command written without the files is about this stack too.
+grep -q '^COMPOSE_FILE=' .env || echo 'COMPOSE_FILE=docker-compose.yml:docker-compose.vps.yml' >> .env
 cat > /etc/systemd/system/openedge-cloud.service << EOF
 [Unit]
 Description=OpenEdge Cloud Stack

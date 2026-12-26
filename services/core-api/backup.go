@@ -25,9 +25,12 @@ import (
 // routes on /api/system (docs/deploy/BACKUP.md).
 func startBackups(api, system *gin.RouterGroup, database *sql.DB, cfg *db.Config, node *cluster.Node,
 	mqtt handlers.MQTTClient, notifier *notifications.Dispatcher) {
+	// Backups are made, and above all restored, as the owner of the tables: a
+	// server role of its own may not create a database.
+	owner := cfg.Owner()
 	e := &backup.Engine{
 		DB:   database,
-		Conn: backup.Conn{Host: cfg.Host, Port: cfg.Port, User: cfg.User, Password: cfg.Password, Database: cfg.Database},
+		Conn: backup.Conn{Host: owner.Host, Port: owner.Port, User: owner.User, Password: owner.Password, Database: owner.Database},
 		Dir:  getEnv("BACKUP_PATH", "/backups"),
 		Active: func() bool {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -41,7 +44,9 @@ func startBackups(api, system *gin.RouterGroup, database *sql.DB, cfg *db.Config
 			})
 		},
 		Migrate: func(_ context.Context, c backup.Conn) error {
-			return db.MigrateOther(db.Config{Host: c.Host, Port: c.Port, User: c.User, Password: c.Password, Database: c.Database})
+			restored := *cfg
+			restored.Database = c.Database
+			return db.MigrateOther(restored)
 		},
 		Restored: func() { afterRestore(database, mqtt) },
 	}

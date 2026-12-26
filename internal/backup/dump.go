@@ -150,8 +150,10 @@ func (e *Engine) write(ctx context.Context, path string, recipients []age.Recipi
 	if err != nil {
 		return err
 	}
+	cmd.Env = append(cmd.Env, "PGAPPNAME="+dumpApp)
 	var words lastWords
 	cmd.Stderr = &words
+	defer e.giveWay(ctx)()
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("pg_dump: %w", err)
 	}
@@ -255,8 +257,10 @@ func (e *Engine) lastSize(ctx context.Context) int64 {
 }
 
 // Room says whether the backup folder can take n more bytes.
-func (e *Engine) Room(n int64) error {
-	free, err := FreeBytes(e.Dir)
+func (e *Engine) Room(n int64) error { return roomIn(e.Dir, n) }
+
+func roomIn(dir string, n int64) error {
+	free, err := FreeBytes(dir)
 	if err != nil {
 		return nil //nolint:nilerr // unknown is not insufficient
 	}
@@ -264,7 +268,23 @@ func (e *Engine) Room(n int64) error {
 		return nil
 	}
 	return fmt.Errorf("%w: the backup folder %s has %s free and the file needs %s",
-		ErrNoSpace, e.Dir, HumanBytes(free), HumanBytes(uint64(n+minFree)))
+		ErrNoSpace, dir, HumanBytes(free), HumanBytes(uint64(n+minFree)))
+}
+
+// Receive writes what comes from r, whose length may not be known, in a file
+// of the backup folder, and stops before the disk is full. It gives back the
+// checksum.
+func Receive(path string, r io.Reader) (n int64, sum string, err error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // #nosec G304 -- a name this server made
+	if err != nil {
+		return 0, "", err
+	}
+	g := &guarded{f: f, dir: filepath.Dir(path), sum: sha256.New()}
+	_, err = io.Copy(g, r)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return g.n, hex.EncodeToString(g.sum.Sum(nil)), err
 }
 
 // PartialPath is where a file being received is kept: hidden, never taken for

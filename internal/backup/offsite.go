@@ -3,15 +3,13 @@ package backup
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -184,23 +182,20 @@ func (r *remote) download(ctx context.Context, name, dst string, onPct func(int)
 	if err != nil {
 		return explainS3(err)
 	}
-	f, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // #nosec G304 -- a name this server made
-	if err != nil {
+	if err = roomIn(filepath.Dir(dst), st.Size); err != nil {
 		return err
 	}
-	defer func() { _ = f.Close() }()
-	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, h), &meter{r: o, total: st.Size, on: onPct})
+	n, sum, err := Receive(dst, &meter{r: o, total: st.Size, on: onPct})
 	if err != nil {
 		return explainS3(err)
 	}
 	if n != st.Size {
 		return fmt.Errorf("the storage sent %d bytes of %d", n, st.Size)
 	}
-	if want := st.UserMetadata[metaSHA256]; want != "" && !strings.EqualFold(want, hex.EncodeToString(h.Sum(nil))) {
+	if want := st.UserMetadata[metaSHA256]; want != "" && !strings.EqualFold(want, sum) {
 		return errors.New("the file in the storage is not the one that was uploaded: its checksum differs")
 	}
-	return f.Close()
+	return nil
 }
 
 // test proves that the settings work by doing what a backup does: write a

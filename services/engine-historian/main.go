@@ -18,9 +18,8 @@ import (
 
 	"database/sql"
 
-	_ "github.com/lib/pq"
-
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
+	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/forward"
 	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/memlimit"
@@ -394,10 +393,8 @@ func main() {
 	dbPassword := getEnv("DB_PASSWORD", "postgres")
 	dbName := getEnv("DB_NAME", "industrial_edge")
 
-	// connect_timeout: a server that has gone (not refused: gone) answers
-	// nothing, and every connection attempt would otherwise wait minutes.
-	database, err := sql.Open("postgres", fmt.Sprintf(
-		"host=%s port=%d user=%s password=%s dbname=%s sslmode=disable connect_timeout=5",
+	database, err := db.Open(fmt.Sprintf(
+		"host=%s port=%d user=%s password=%s dbname=%s sslmode=disable",
 		dbHost, dbPort, dbUser, dbPassword, dbName))
 	if err != nil {
 		log.Fatalf("Invalid database configuration: %v", err)
@@ -436,26 +433,7 @@ func main() {
 	ctx, stopAll := context.WithCancel(context.Background())
 	defer stopAll()
 
-	service := &HistorianService{
-		mqttClient:  mqttClient,
-		redisClient: redisClient,
-		db:          database,
-		shutdown:    make(chan struct{}),
-		events:      make(chan func(), 10000),
-		eventsDone:  make(chan struct{}),
-		cloudQueue:  make(chan cloudMessage, 10000),
-		tags:        newTagDirectory(database),
-		uns:         uns.NewDirectory(database),
-		history:     newHistoryWriter(database),
-		shards:      newShardPool(8, 25000),
-		forwards:    forward.NewManager(database),
-		longest:     models.DefaultHistorizeMaxIntervalS * time.Second,
-		band:        defaultBand,
-	}
-	service.uns.Changed = service.changed.add
-	service.send = func(topic string, payload []byte) error { return mqttClient.PublishQuiet(topic, payload, 0, false) }
-	service.history.resolve = service.rowsOf
-	service.history.disk = openSpool()
+	service := newService(mqttClient, redisClient, database, openSpool())
 
 	h := service.history.health
 	h.disk = service.history.disk
@@ -480,18 +458,7 @@ func main() {
 	if err := redisClient.Connect(); err != nil {
 		log.Printf("[HISTORIAN] %v (retried in the background)", err)
 	}
-	service.followRole(ctx)
-	service.takeOverBaselines()
-
-	service.history.start()
-	service.wg.Add(1)
-	go service.runEvents()
-	go service.runCloud()
-	service.keepers.Go(service.runTagChanges)
-	service.keepers.Go(service.keepBaselines)
-	service.keepers.Go(service.keepLost)
-	// What was switched on or off while no process was there to see it.
-	service.changed.add(0)
+	service.start(ctx)
 
 	// Calculated tags and rules: before the namespace's values.
 	service.calc = service.startCalc(ctx, mqttClient, &mqttCfg)
@@ -530,6 +497,47 @@ func main() {
 	service.stop()
 	_ = redisClient.Disconnect()
 	log.Println("Historian service stopped")
+}
+
+// newService is the service on a broker, a Redis and a database, none of which
+// has to be there, and on a disk (nil for none).
+func newService(c *mqtt.Client, r *redis.Client, database *sql.DB, disk *spool.Spool) *HistorianService {
+	s := &HistorianService{
+		mqttClient:  c,
+		redisClient: r,
+		db:          database,
+		shutdown:    make(chan struct{}),
+		events:      make(chan func(), 10000),
+		eventsDone:  make(chan struct{}),
+		cloudQueue:  make(chan cloudMessage, 10000),
+		tags:        newTagDirectory(database),
+		uns:         uns.NewDirectory(database),
+		history:     newHistoryWriter(database),
+		shards:      newShardPool(8, 25000),
+		forwards:    forward.NewManager(database),
+		longest:     models.DefaultHistorizeMaxIntervalS * time.Second,
+		band:        defaultBand,
+	}
+	s.uns.Changed = s.changed.add
+	s.send = func(topic string, payload []byte) error { return c.PublishQuiet(topic, payload, 0, false) }
+	s.history.resolve, s.history.disk = s.rowsOf, disk
+	return s
+}
+
+// start begins the work, from what the process before left.
+func (s *HistorianService) start(ctx context.Context) {
+	s.followRole(ctx)
+	s.takeOverBaselines()
+
+	s.history.start()
+	s.wg.Add(1)
+	go s.runEvents()
+	go s.runCloud()
+	s.keepers.Go(s.runTagChanges)
+	s.keepers.Go(s.keepBaselines)
+	s.keepers.Go(s.keepLost)
+	// What was switched on or off while no process was there to see it.
+	s.changed.add(0)
 }
 
 // openSpool opens the disk spool, nil when it cannot be.

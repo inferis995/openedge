@@ -1,5 +1,20 @@
 package db
 
+import (
+	"fmt"
+	"os"
+	"strings"
+)
+
+// The role that owns the tables, for a server that connects as another one,
+// without the right to change them (docs/modules/COMPLIANCE.md). It is used for
+// the migrations and the other things PostgreSQL leaves to the owner of a
+// table (how long the history is kept), and for nothing else.
+const (
+	EnvMigrationUser     = "DB_MIGRATION_USER"
+	EnvMigrationPassword = "DB_MIGRATION_PASSWORD" //nolint:gosec // G101: the name of a variable
+)
+
 // Config holds the PostgreSQL connection configuration
 type Config struct {
 	Host     string
@@ -32,4 +47,27 @@ func ForDriver(cfg *Config) Config {
 	c.MaxIdleConns = 1
 	c.SkipMigrations = true
 	return c
+}
+
+// Owner is the configuration the tables' owner connects with: c itself, unless
+// DB_MIGRATION_USER names another role.
+func (c Config) Owner() Config { //nolint:gocritic // a copy is the result
+	if user := os.Getenv(EnvMigrationUser); user != "" {
+		c.User, c.Password = user, os.Getenv(EnvMigrationPassword)
+	}
+	return c
+}
+
+// dsn is the connection string.
+//
+// statement_timeout=30s: any query running longer than 30 seconds is
+// automatically cancelled by PostgreSQL. This protects the connection pool
+// from slow/hung queries without requiring context plumbing in every handler.
+func (c *Config) dsn() string {
+	quote := func(s string) string {
+		return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(s) + "'"
+	}
+	return fmt.Sprintf(
+		"host=%s port=%d user=%s password=%s dbname=%s sslmode=disable options='-c statement_timeout=30000'",
+		quote(c.Host), c.Port, quote(c.User), quote(c.Password), quote(c.Database))
 }

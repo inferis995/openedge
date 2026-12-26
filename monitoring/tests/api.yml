@@ -128,6 +128,8 @@ tests:
         values: '0x9 1x200'
       - series: 'openedge_audit_write_failures_total{job="openedge-api", instance="restarted"}'
         values: '_x99 1x110'
+      - series: 'process_start_time_seconds{job="openedge-api", instance="restarted"}'
+        values: '_x99 5990x110'
     promql_expr_test:
       - expr: sum by (alertname) (ALERTS{alertstate="firing", alertname!="Watchdog"})
         eval_time: 5m
@@ -149,7 +151,9 @@ tests:
     interval: 1m
     input_series:
       - series: 'openedge_notifications_total{job="openedge-api", channel="email", result="failed"}'
-        values: '0x29 1x200'
+        values: '_x29 1x200'
+      - series: 'process_start_time_seconds{job="openedge-api"}'
+        values: '-900000x230'
       - series: 'openedge_notifications_total{job="openedge-api", channel="email", result="retry"}'
         values: '0x9 5x220'
       - series: 'openedge_notifications_total{job="openedge-api", channel="teams", result="sent"}'
@@ -179,6 +183,8 @@ tests:
         values: '0x9 0+600x30 18000x200'
       - series: 'openedge_panics_recovered_total{job="openedge-api", where="websocket"}'
         values: '_x99 1x140'
+      - series: 'process_start_time_seconds{job="openedge-api"}'
+        values: '-900000x240'
     promql_expr_test:
       - expr: sum by (alertname, where) (ALERTS{alertstate="firing", alertname!="Watchdog"})
         eval_time: 12m
@@ -191,4 +197,38 @@ tests:
         exp_samples: [{labels: '{alertname="InternalErrorRecovered", where="websocket"}', value: 1}]
       - expr: sum by (alertname, where) (ALERTS{alertstate="firing", alertname!="Watchdog"})
         eval_time: 170m
+        exp_samples: []
+
+  # Prometheus starts, and after a stop of an hour starts again, next to
+  # services that have been up for days: what they counted then is not news.
+  - name: old counts seen for the first time
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="openedge-api"}'
+        values: '-900000x200 _x60 -900000x100'
+      - series: 'process_start_time_seconds{job="historian"}'
+        values: '-900000x200 _x60 -900000x100'
+      - series: 'openedge_audit_write_failures_total{job="openedge-api"}'
+        values: '3x200 _x60 3x100'
+      - series: 'openedge_notifications_total{job="openedge-api", channel="email", result="failed"}'
+        values: '7x200 _x60 7x100'
+      - series: 'openedge_panics_recovered_total{job="openedge-api", where="websocket"}'
+        values: '1x200 _x60 1x100'
+      - series: 'openedge_historian_rows_dropped_total{job="historian", reason="spool_full"}'
+        values: '5000x200 _x60 5000x100'
+    promql_expr_test:
+      - expr: &old sum by (alertname) (ALERTS{alertname=~"AuditRecordsNotStored|NotificationsNotDelivered|InternalErrorRecovered|HistorianDroppingRows"})
+        eval_time: 5m
+        exp_samples: []
+      - expr: *old
+        eval_time: 100m
+        exp_samples: []
+      - expr: *old
+        eval_time: 263m
+        exp_samples: []
+      - expr: *old
+        eval_time: 290m
+        exp_samples: []
+      - expr: *old
+        eval_time: 330m
         exp_samples: []

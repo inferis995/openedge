@@ -42,7 +42,7 @@ func NewBackupHandler(db *sql.DB, engine *backup.Engine) *BackupHandler {
 func backupError(c *gin.Context, err error) {
 	status := http.StatusInternalServerError
 	switch {
-	case errors.Is(err, backup.ErrBusy), errors.Is(err, backup.ErrLastBackup):
+	case errors.Is(err, backup.ErrBusy), errors.Is(err, backup.ErrLastBackup), errors.Is(err, backup.ErrUnreadable):
 		status = http.StatusConflict
 	case errors.Is(err, backup.ErrNoBackup), errors.Is(err, backup.ErrNoSuchPrevious):
 		status = http.StatusNotFound
@@ -407,6 +407,7 @@ func (h *BackupHandler) send(c *gin.Context, name, by string) {
 
 // DeleteBackup deletes a backup file.
 func (h *BackupHandler) DeleteBackup(c *gin.Context) {
+	long(c) // it may read the other backups
 	name := c.Param("filename")
 	if err := h.engine.Delete(c.Request.Context(), name); err != nil {
 		backupError(c, err)
