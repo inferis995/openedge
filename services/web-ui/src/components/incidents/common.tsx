@@ -56,8 +56,9 @@ export function Significance({ significant }: { significant: boolean | null }) {
 export function InfoField({ id, label, help, hint, children, className }: {
     id: string; label: string; help?: string; hint?: ReactNode; children: ReactNode; className?: string;
 }) {
+    const { t } = useTranslation();
     return (
-        <Field label={label} htmlFor={id} hint={hint} className={className} action={help ? <InfoTip label={label} className="-my-1.5 self-center">{help}</InfoTip> : undefined}>
+        <Field label={label} htmlFor={id} hint={hint} className={className} action={help ? <InfoTip label={t('nis2.about', { name: label })} className="-my-1.5 self-center">{help}</InfoTip> : undefined}>
             {children}
         </Field>
     );
@@ -84,7 +85,7 @@ export function RowsEditor<T>({ label, help, rows, onChange, blank, render, ro, 
     const { t } = useTranslation();
     return (
         <div role="group" aria-label={label} className={cn('space-y-2', className)}>
-            <div className="flex items-center gap-1 text-sm font-medium">{label}{help && <InfoTip label={label} className="-my-1.5">{help}</InfoTip>}</div>
+            <div className="flex items-center gap-1 text-sm font-medium">{label}{help && <InfoTip label={t('nis2.about', { name: label })} className="-my-1.5">{help}</InfoTip>}</div>
             {ro && rows.length === 0 && <p className="text-sm text-muted-foreground">–</p>}
             {rows.map((r, i) => (
                 <div key={i} className="flex items-start gap-1 border-b pb-2 last-of-type:border-b-0 sm:border-b-0 sm:pb-0">

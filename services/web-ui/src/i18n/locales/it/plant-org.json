@@ -380,7 +380,6 @@
     "col_scope": "Permessi",
     "col_authorized": "Autorizzata il",
     "col_last_access": "Ultimo accesso",
-    "empty": "Nessuna applicazione collegata. Quando ne autorizzi una, compare qui e puoi toglierle l'accesso da questa pagina.",
     "confirm_title": "Togliere l'accesso a {{name}}?",
     "confirm_desc1": "L'applicazione dovrà chiederti di nuovo l'autorizzazione.",
     "confirm_desc2": "Il token che ha già in mano resta valido fino alla scadenza, al massimo un'ora: se non ti fidi più dell'applicazione, cambia anche la password.",

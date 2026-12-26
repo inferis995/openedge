@@ -380,7 +380,6 @@
     "col_scope": "Permissions",
     "col_authorized": "Authorized on",
     "col_last_access": "Last access",
-    "empty": "No connected applications. When you authorize one, it shows up here and you can remove its access from this page.",
     "confirm_title": "Remove the access of {{name}}?",
     "confirm_desc1": "The application will have to ask for your authorization again.",
     "confirm_desc2": "The token it already holds stays valid until it expires, one hour at most: if you no longer trust the application, change your password too.",

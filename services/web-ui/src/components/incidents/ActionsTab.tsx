@@ -56,10 +56,10 @@ export function ActionsTab({ org, x, manager, me }: { org: number; x: Incident; 
                         </TableRow></TableHeader>
                         <TableBody>{rows.map((a) => (
                             <TableRow key={a.id}>
-                                <TableCell className={cn('sm:min-w-64', DONE.includes(a.status) ? 'text-muted-foreground' : 'font-medium')}>
+                                <TableCell className={cn('sm:min-w-64', DONE.includes(a.status) ? 'text-muted-foreground' : 'font-medium')}><div>
                                     {a.title}
                                     {a.overdue && <StatusBadge tone="critical" dot={false} className="ml-2">{t('nis2.act.late')}</StatusBadge>}
-                                </TableCell>
+                                </div></TableCell>
                                 <TableCell className="whitespace-nowrap">{t(`nis2.act.phases.${a.phase}`)}</TableCell>
                                 <TableCell>
                                     {manager ? (

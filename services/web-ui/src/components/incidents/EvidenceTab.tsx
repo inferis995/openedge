@@ -64,10 +64,10 @@ export function EvidenceTab({ org, x, manager }: { org: number; x: Incident; man
                         </TableRow></TableHeader>
                         <TableBody>{rows.map((e) => (
                             <TableRow key={e.id}>
-                                <TableCell>
+                                <TableCell><div>
                                     <button type="button" className="break-all text-left font-medium hover:underline" onClick={() => download(e)}>{e.filename}</button>
                                     {e.note && <span className="block text-muted-foreground">{e.note}</span>}
-                                </TableCell>
+                                </div></TableCell>
                                 <TableCell className="whitespace-nowrap text-right">{formatBytes(e.size)}</TableCell>
                                 <TableCell>{e.uploaded_by}</TableCell>
                                 <TableCell className="whitespace-nowrap">{short(e.uploaded_at)}</TableCell>

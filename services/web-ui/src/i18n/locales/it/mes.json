@@ -345,7 +345,7 @@
       "group_connection": "Collegamento",
       "group_orders": "Ordini e consuntivi",
       "group_mapping": "Corrispondenza dei campi",
-      "mapping_hint": "Accanto a ogni campo di OpenEdge scrivi il nome della colonna o della chiave nel gestionale. Vuoto: stesso nome.",
+      "mapping_hint": "Accanto a ogni campo di OpenEdge scrivi il nome della colonna o della chiave nel gestionale. Vuoto: vale il nome predefinito.",
       "date_layout_hint": "Scritto come la data 2 gennaio 2006, ore 15:04.",
       "confirm_closed": "Chiuso",
       "confirm_completed": "Completato",

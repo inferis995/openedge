@@ -100,7 +100,7 @@ export default function IncidentDetailPage() {
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-sm">
                             {!manager && <IncidentStatusBadge status={x.status} />}
                             <span className="flex items-center gap-1.5"><span className="text-muted-foreground">{t('nis2.severity_label')}</span><IncidentSeverity severity={x.severity} active={isOpen(x)} /></span>
-                            <Significance significant={x.significant} />
+                            <span className="flex items-center gap-1.5"><span className="text-muted-foreground">{t('nis2.significance')}</span><Significance significant={x.significant} /></span>
                             {x.drill && <Badge variant="outline">{t('nis2.drill')}</Badge>}
                             {x.source === 'alarm' && x.alarm_event_id && <Link className="font-medium text-primary hover:underline" to={`/alarms/${x.alarm_event_id}`}>{t('nis2.open_alarm')}</Link>}
                         </div>

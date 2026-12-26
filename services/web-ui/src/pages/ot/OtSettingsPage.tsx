@@ -1,19 +1,29 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Boxes, Play, Plus, RefreshCw, Trash2 } from '@/components/icons';
-import { otApi } from '@/api/otAssets';
+import { Boxes, FileJson, FileUp, RefreshCw, Trash2 } from '@/components/icons';
+import { otApi, type Feed, type ImportRecord } from '@/api/otAssets';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { OrgPicker } from '@/components/assessment/common';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import { RowActions } from '@/components/table/RowActions';
+import { Section } from '@/components/verticals/kit';
 import { useOtOrg } from '@/hooks/useOtOrg';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
+import { driverLabel } from '@/lib/gatewayDrivers';
+import { fmtWhen } from '@/lib/mesFormat';
 import { NativeSelect } from '@/components/ui/native-select';
+import { cn } from '@/lib/utils';
+
+const none = <span className="text-muted-foreground">–</span>;
+const panel = 'overflow-hidden rounded-lg border bg-card';
 
 /**
  * Impostazioni › Moduli › Inventario OT: the drivers' identify step per
@@ -21,7 +31,7 @@ import { NativeSelect } from '@/components/ui/native-select';
  * (off until switched on), the imports made.
  */
 export default function OtSettingsPage() {
-    const { t, i18n } = useTranslation();
+    const { t } = useTranslation();
     const qc = useQueryClient();
     const { org, writer } = useOtOrg();
     const ident = useQuery({ queryKey: ['ota', 'identify', org], queryFn: () => otApi.identify(org as number), enabled: !!org });
@@ -48,83 +58,101 @@ export default function OtSettingsPage() {
         onError: (e) => showApiError(e, t('ota.set.fetch_failed')),
     });
     if (!org) return <p className="p-6 text-muted-foreground">{t('asm.pick_org')}</p>;
-    const lang = i18n.language;
-    const fmt = (s: string | null) => (s ? new Date(s).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) : '—');
+    const readable = (ident.data ?? []).filter((g) => g.supported);
+    const mute = (ident.data ?? []).filter((g) => !g.supported && g.driver_type !== 'calculated');
+    const made = (imports.data ?? []).filter((x) => x.status !== 'preview');
+    const removeFeed = async (f: Feed) => {
+        if (!(await confirmAction({ title: t('ota.set.feed_delete_q'), destructive: true }))) return;
+        await otApi.removeFeed(org, f.id).then(refresh).catch((e) => showApiError(e, t('ota.set.save_failed')));
+    };
+    const outcome = (x: ImportRecord) => [
+        t('ota.import.result', { created: Number(x.stats.created ?? 0), updated: Number(x.stats.updated ?? 0), unchanged: Number(x.stats.unchanged ?? 0) }),
+        x.stats.flows != null && t('ota.import.flows', { count: Number(x.stats.flows) }),
+    ].filter(Boolean).join(', ');
     return (
-        <div className="space-y-6">
-            <PageHeader title={t('ota.set.title')} icon={Boxes} description={t('ota.set.help')} secondaryActions={<OrgPicker />} />
-            <section className="space-y-2">
-                <h2 className="text-base font-semibold">{t('ota.set.identify')}</h2>
-                <p className="text-sm text-muted-foreground">{t('ota.set.identify_help')}</p>
-                <QueryState isLoading={ident.isLoading} error={ident.error} onRetry={() => void ident.refetch()}>
-                    <div className="overflow-x-auto rounded-md border"><Table>
-                        <TableHeader><TableRow><TableHead>{t('common.gateway')}</TableHead><TableHead>{t('ota.set.driver')}</TableHead><TableHead>{t('ota.set.on')}</TableHead>
-                            <TableHead>{t('ota.set.every')}</TableHead><TableHead>{t('ota.set.last_read')}</TableHead><TableHead /></TableRow></TableHeader>
-                        <TableBody>{(ident.data ?? []).map((g) => (
-                            <TableRow key={g.gateway_id}>
-                                <TableCell className="text-sm">{g.name}<div className="text-xs text-muted-foreground">{g.site} › {g.area}</div></TableCell>
-                                <TableCell className="text-xs">{g.driver_type}{!g.supported && <div className="text-muted-foreground">{t('ota.set.unsupported')}</div>}</TableCell>
-                                <TableCell><Switch aria-label={t('ota.set.on')} checked={g.enabled} disabled={!writer || !g.supported}
-                                    onCheckedChange={(on) => setId.mutate({ gw: g.gateway_id, on, hours: g.interval_hours })} /></TableCell>
-                                <TableCell><NativeSelect aria-label={t('ota.set.every')} disabled={!writer || !g.enabled} 
-                                    value={g.interval_hours} onChange={(e) => setId.mutate({ gw: g.gateway_id, on: g.enabled, hours: Number(e.target.value) })}>
-                                    {[1, 6, 24, 168, 720].map((h) => <option key={h} value={h}>{t(`ota.set.hours_${h}`)}</option>)}
-                                </NativeSelect></TableCell>
-                                <TableCell className="text-xs">{fmt(g.last_read_at)}{g.devices_read > 0 && ` · ${t('ota.set.devices', { count: g.devices_read })}`}
-                                    {g.last_error && <div className="text-amber-700 dark:text-amber-400">{g.last_error}</div>}</TableCell>
-                                <TableCell>{writer && g.enabled && <Button size="sm" variant="outline" onClick={() => run.mutate(g.gateway_id)}><Play className="size-4" aria-hidden />{t('ota.set.run')}</Button>}</TableCell>
-                            </TableRow>
-                        ))}</TableBody>
-                    </Table></div>
+        <div className="space-y-8">
+            <SettingsPageHeader title={t('ota.set.title')} description={t('ota.set.help')} secondaryActions={<OrgPicker />} />
+            <Section title={t('ota.set.identify')} description={t('ota.set.identify_help')}>
+                <QueryState isLoading={ident.isLoading} error={ident.data ? undefined : ident.error} onRetry={() => void ident.refetch()}>
+                    <div className={panel}>
+                        {readable.length === 0 ? <EmptyState icon={Boxes} title={t('ota.set.none_readable')} description={t('ota.set.none_readable_help')} /> : (
+                            <Table>
+                                <TableHeader><TableRow><TableHead>{t('common.gateway')}</TableHead><TableHead>{t('ota.set.driver')}</TableHead><TableHead>{t('ota.set.on')}</TableHead>
+                                    <TableHead>{t('ota.set.every')}</TableHead><TableHead>{t('ota.set.last_read')}</TableHead>{writer && <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>}</TableRow></TableHeader>
+                                <TableBody>{readable.map((g) => (
+                                    <TableRow key={g.gateway_id}>
+                                        <TableCell><div><span className="font-medium">{g.name}</span><span className="block text-xs text-muted-foreground">{[g.site, g.area].filter(Boolean).join(', ')}</span></div></TableCell>
+                                        <TableCell>{driverLabel(g.driver_type)}</TableCell>
+                                        <TableCell><Switch aria-label={t('ota.set.on')} checked={g.enabled} disabled={!writer}
+                                            onCheckedChange={(on) => setId.mutate({ gw: g.gateway_id, on, hours: g.interval_hours })} /></TableCell>
+                                        <TableCell><NativeSelect aria-label={t('ota.set.every')} disabled={!writer || !g.enabled}
+                                            value={g.interval_hours} onChange={(e) => setId.mutate({ gw: g.gateway_id, on: g.enabled, hours: Number(e.target.value) })}>
+                                            {[1, 6, 24, 168, 720].map((h) => <option key={h} value={h}>{t(`ota.set.hours_${h}`)}</option>)}
+                                        </NativeSelect></TableCell>
+                                        <TableCell><div>{g.last_read_at ? fmtWhen(g.last_read_at) : t('ota.set.never')}
+                                            {g.devices_read > 0 && <span className="block text-xs text-muted-foreground">{t('ota.set.devices', { count: g.devices_read })}</span>}
+                                            {g.last_error && <span className="block text-xs text-status-warning">{g.last_error}</span>}</div></TableCell>
+                                        {writer && <TableCell className={cn('text-right', !g.enabled && 'max-sm:hidden!')}>{g.enabled && <Button size="sm" variant="outline" disabled={run.isPending} onClick={() => run.mutate(g.gateway_id)}>{t('ota.set.run')}</Button>}</TableCell>}
+                                    </TableRow>
+                                ))}</TableBody>
+                            </Table>
+                        )}
+                        {mute.length > 0 && <p className="border-t px-4 py-3 text-sm text-muted-foreground">{t('ota.set.mute', { gateways: mute.map((g) => `${g.name} (${driverLabel(g.driver_type)})`).join(', ') })}</p>}
+                    </div>
                 </QueryState>
-            </section>
-            <section className="space-y-2">
-                <h2 className="text-base font-semibold">{t('ota.set.feeds')}</h2>
-                <p className="text-sm text-muted-foreground">{t('ota.set.feeds_help')}</p>
-                {writer && (
-                    <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (url.trim()) addFeed.mutate(); }}>
-                        <Input className="w-48" placeholder={t('ota.set.feed_name')} aria-label={t('ota.set.feed_name')} value={name} onChange={(e) => setName(e.target.value)} />
-                        <Input className="min-w-72 flex-1" placeholder="https://…/csaf/…/feed-tlp-white.json" aria-label="URL" value={url} onChange={(e) => setUrl(e.target.value)} />
-                        <Button size="sm" type="submit" disabled={!url.trim() || addFeed.isPending}><Plus className="size-4" aria-hidden />{t('common.add')}</Button>
-                    </form>
-                )}
-                <div className="overflow-x-auto rounded-md border"><Table>
-                    <TableHeader><TableRow><TableHead>{t('ota.set.feed_name')}</TableHead><TableHead>URL</TableHead><TableHead>{t('ota.set.on')}</TableHead>
-                        <TableHead>{t('ota.set.last_fetch')}</TableHead><TableHead /></TableRow></TableHeader>
-                    <TableBody>{(feeds.data ?? []).map((f) => (
-                        <TableRow key={f.id}>
-                            <TableCell className="text-sm">{f.name || '—'}</TableCell><TableCell className="max-w-96 truncate font-mono text-xs" title={f.url}>{f.url}</TableCell>
-                            <TableCell><Switch aria-label={t('ota.set.on')} checked={f.enabled} disabled={!writer}
-                                onCheckedChange={(on) => void otApi.updateFeed(org, f.id, { enabled: on }).then(refresh).catch((e) => showApiError(e, t('ota.set.save_failed')))} /></TableCell>
-                            <TableCell className="text-xs">{fmt(f.last_fetch_at)}<div className="text-muted-foreground">{f.last_status}</div></TableCell>
-                            <TableCell className="whitespace-nowrap">{writer && <>
-                                <Button size="sm" variant="outline" onClick={() => fetchFeed.mutate(f.id)} disabled={fetchFeed.isPending}><RefreshCw className="size-4" aria-hidden />{t('ota.set.fetch')}</Button>
-                                <Button size="icon" variant="ghost" aria-label={t('common.delete')} onClick={() => void (async () => {
-                                    if (!(await confirmAction({ title: t('ota.set.feed_delete_q'), destructive: true }))) return;
-                                    await otApi.removeFeed(org, f.id);
-                                    refresh();
-                                })()}><Trash2 className="size-4" /></Button>
-                            </>}</TableCell>
-                        </TableRow>
-                    ))}</TableBody>
-                </Table></div>
-            </section>
-            <section className="space-y-2">
-                <h2 className="text-base font-semibold">{t('ota.set.imports')}</h2>
-                <div className="overflow-x-auto rounded-md border"><Table>
-                    <TableHeader><TableRow><TableHead>{t('ota.import.when')}</TableHead><TableHead>{t('ota.import.kind')}</TableHead><TableHead>{t('ota.import.file')}</TableHead>
-                        <TableHead>{t('ota.import.outcome')}</TableHead><TableHead>{t('ota.import.by')}</TableHead></TableRow></TableHeader>
-                    <TableBody>{(imports.data ?? []).filter((x) => x.status !== 'preview').map((x) => (
-                        <TableRow key={x.id}>
-                            <TableCell className="text-xs">{fmt(x.created_at)}</TableCell><TableCell className="text-xs uppercase">{x.kind}</TableCell>
-                            <TableCell className="max-w-80 truncate text-xs" title={x.filename}>{x.filename}</TableCell>
-                            <TableCell className="text-xs">{t('ota.import.result', { created: Number(x.stats.created ?? 0), updated: Number(x.stats.updated ?? 0), unchanged: Number(x.stats.unchanged ?? 0) })}
-                                {x.stats.flows != null && ` · ${t('ota.import.flows', { count: Number(x.stats.flows) })}`}</TableCell>
-                            <TableCell className="text-xs">{x.created_by}</TableCell>
-                        </TableRow>
-                    ))}</TableBody>
-                </Table></div>
-            </section>
+            </Section>
+            <Section title={t('ota.set.feeds')} description={t('ota.set.feeds_help')}>
+                <QueryState isLoading={feeds.isLoading} error={feeds.data ? undefined : feeds.error} onRetry={() => void feeds.refetch()}>
+                    <div className={panel}>
+                        {(feeds.data ?? []).length === 0 ? <EmptyState icon={FileJson} title={t('ota.set.feeds_none')} description={t('ota.set.feeds_none_help')} /> : (
+                            <Table>
+                                <TableHeader><TableRow><TableHead>{t('ota.set.feed')}</TableHead><TableHead>{t('ota.set.on')}</TableHead>
+                                    <TableHead>{t('ota.set.last_fetch')}</TableHead>{writer && <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>}</TableRow></TableHeader>
+                                <TableBody>{(feeds.data ?? []).map((f) => (
+                                    <TableRow key={f.id}>
+                                        <TableCell className="max-w-xl"><div className="min-w-0">{f.name && <span className="block font-medium">{f.name}</span>}<span className="block break-all font-mono text-xs text-muted-foreground">{f.url}</span></div></TableCell>
+                                        <TableCell><Switch aria-label={t('ota.set.on')} checked={f.enabled} disabled={!writer}
+                                            onCheckedChange={(on) => void otApi.updateFeed(org, f.id, { enabled: on }).then(refresh).catch((e) => showApiError(e, t('ota.set.save_failed')))} /></TableCell>
+                                        <TableCell><div>{f.last_fetch_at ? fmtWhen(f.last_fetch_at) : t('ota.set.never')}{f.last_status && <span className="block text-xs text-muted-foreground">{f.last_status}</span>}</div></TableCell>
+                                        {writer && <TableCell><RowActions label={f.name || f.url} actions={[
+                                            { id: 'fetch', label: t('ota.set.fetch'), icon: RefreshCw, primary: true, disabled: fetchFeed.isPending, onSelect: () => fetchFeed.mutate(f.id) },
+                                            { id: 'delete', label: t('common.delete'), icon: Trash2, destructive: true, separatorBefore: true, onSelect: () => void removeFeed(f) },
+                                        ]} /></TableCell>}
+                                    </TableRow>
+                                ))}</TableBody>
+                            </Table>
+                        )}
+                        {writer && (
+                            <form className="grid items-end gap-3 border-t p-4 sm:grid-cols-[14rem_minmax(0,1fr)_auto]" onSubmit={(e) => { e.preventDefault(); if (url.trim()) addFeed.mutate(); }}>
+                                <Field label={t('ota.set.feed_name')} htmlFor="ota-feed-name"><Input id="ota-feed-name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+                                <Field label="URL" htmlFor="ota-feed-url"><Input id="ota-feed-url" className="font-mono" placeholder="https://…/csaf/…/feed-tlp-white.json" value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
+                                <Button type="submit" variant="outline" disabled={!url.trim() || addFeed.isPending}>{t('ota.set.feed_add')}</Button>
+                            </form>
+                        )}
+                    </div>
+                </QueryState>
+            </Section>
+            <Section title={t('ota.set.imports')}>
+                <QueryState isLoading={imports.isLoading} error={imports.data ? undefined : imports.error} onRetry={() => void imports.refetch()}>
+                    <div className={panel}>
+                        {made.length === 0 ? <EmptyState icon={FileUp} title={t('ota.set.imports_none')} description={t('ota.set.imports_none_help')} /> : (
+                            <Table>
+                                <TableHeader><TableRow><TableHead>{t('ota.import.file')}</TableHead><TableHead>{t('ota.import.kind')}</TableHead>
+                                    <TableHead>{t('ota.import.outcome')}</TableHead><TableHead>{t('ota.import.when')}</TableHead><TableHead>{t('ota.import.by')}</TableHead></TableRow></TableHeader>
+                                <TableBody>{made.map((x) => (
+                                    <TableRow key={x.id}>
+                                        <TableCell className="max-w-80 break-words font-medium">{x.filename || none}</TableCell>
+                                        <TableCell>{t(`ota.import.kinds.${x.kind}`, { defaultValue: x.kind })}</TableCell>
+                                        <TableCell>{outcome(x)}</TableCell>
+                                        <TableCell className="whitespace-nowrap">{fmtWhen(x.created_at)}</TableCell>
+                                        <TableCell>{x.created_by || none}</TableCell>
+                                    </TableRow>
+                                ))}</TableBody>
+                            </Table>
+                        )}
+                    </div>
+                </QueryState>
+            </Section>
         </div>
     );
 }

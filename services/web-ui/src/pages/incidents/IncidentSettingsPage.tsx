@@ -219,10 +219,10 @@ function TeamCard({ org, manager, onChanged }: { org: number; manager: boolean; 
                                         const name = m.full_name || m.username;
                                         return (
                                             <TableRow key={m.user_id}>
-                                                <TableCell>
+                                                <TableCell><div>
                                                     <span className="font-medium">{name}</span>{m.external && <Badge variant="outline" className="ml-2">{t('nis2.set.external')}</Badge>}
                                                     {m.email && <span className="block text-xs text-muted-foreground">{m.email}</span>}
-                                                </TableCell>
+                                                </div></TableCell>
                                                 <TableCell><Switch aria-label={`${t('nis2.set.officer')}, ${name}`} disabled={!manager} checked={m.officer}
                                                     onCheckedChange={(v) => setMember.mutate({ uid: m.user_id, officer: v, contact: m.contact })} /></TableCell>
                                                 <TableCell><Switch aria-label={`${t('nis2.set.contact')}, ${name}`} disabled={!manager} checked={m.contact}
@@ -280,7 +280,7 @@ function TaxonomyCard({ settings, manager, saving, save }: {
                 <ul className="grid gap-x-8 text-sm sm:grid-cols-2 lg:grid-cols-3">
                     {tax.categories.map((c) => (
                         <li key={c.key} className="flex items-baseline justify-between gap-3 border-b py-1.5">
-                            <span>{c.name[lang]}</span><span className="text-muted-foreground">{t('nis2.set.types', { count: c.types.length })}</span>
+                            <span>{c.name[lang]}</span><span className="shrink-0 whitespace-nowrap text-muted-foreground">{t('nis2.set.types', { count: c.types.length })}</span>
                         </li>
                     ))}
                 </ul>

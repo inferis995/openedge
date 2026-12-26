@@ -15,7 +15,7 @@ import { ExposureBadge, KevBadge, ReportButton } from '@/components/ot/common';
 import { useSlReached } from '@/components/ot/useSlReached';
 import { ZoneDiagram, type Selection } from '@/components/ot/ZoneDiagram';
 import { ConduitDialog, ZoneDialog } from '@/components/ot/ZoneForms';
-import { ConduitFacts, SlText, UnzonedAssets, ZoneFacts, ZoneList, ZonesToFix } from '@/components/ot/ZonePanels';
+import { ConduitDirection, ConduitFacts, SlText, UnzonedAssets, ZoneFacts, ZoneList, ZonesToFix } from '@/components/ot/ZonePanels';
 import { useOtOrg } from '@/hooks/useOtOrg';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
@@ -189,7 +189,7 @@ export default function OtZonesPage() {
                                             <TableRow key={c.id} className={cn('cursor-pointer', sel.conduit === c.id && 'bg-primary/8 hover:bg-primary/8')} onClick={() => fromTable({ conduit: c.id })}>
                                                 <TableCell><button type="button" className="text-left font-medium hover:underline max-sm:text-right">{c.zone_a_name}, {c.zone_b_name}</button></TableCell>
                                                 <TableCell className={cn(!c.name && 'max-sm:hidden!')}>{c.name || none}</TableCell>
-                                                <TableCell>{t(`ota.conduit.dir_${c.direction}`)}</TableCell>
+                                                <TableCell><ConduitDirection conduit={c} /></TableCell>
                                                 <TableCell>{rulesText(c.rules, t('ota.any'))}</TableCell>
                                                 <TableCell className={cn(!c.enforced_by_name && 'max-sm:hidden!')}>{c.enforced_by_name || none}</TableCell>
                                                 <TableCell className={cn('text-right', c.findings > 0 && 'font-medium text-status-critical')}>{c.findings}</TableCell>

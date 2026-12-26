@@ -126,14 +126,14 @@ function StagePanel({ org, x, stage, isNow, now, manager, meta, goTo, decisions,
     const data = draft.data;
     const missing = {
         entity: data?.entity.filter((f) => f.missing).map((f) => f.label) ?? [],
-        fields: data?.fields.filter((f) => f.missing).map((f) => f.label) ?? [],
+        fields: data?.fields.filter((f) => f.missing).map((f) => f.label.replace(/\?$/, '')) ?? [],
     };
     return (
         <section aria-labelledby="nis2-send-now" className="min-w-0 p-4 sm:p-5">
             <h2 id="nis2-send-now" className="text-lg font-semibold">{isNow ? t('nis2.send_now', { stage: title }) : title}</h2>
             {rem !== null && !conditional && (
                 <div className="mt-2">
-                    <p className={cn('text-3xl font-semibold leading-tight', FIGURE_TONE[tone])}>{formatCountdown(Math.abs(rem), i18n.language)}</p>
+                    <p className={cn('text-3xl font-semibold leading-tight', FIGURE_TONE[tone])}>{late ? t('nis2.overdue_by', { time: formatCountdown(-rem, i18n.language) }) : formatCountdown(rem, i18n.language)}</p>
                     <p className="text-sm">{t(late ? 'nis2.time_late' : 'nis2.time_left', { date: full(d?.due_at ?? '') })}{d?.provisional && <> ({t('nis2.estimate')})</>}</p>
                 </div>
             )}
@@ -219,7 +219,7 @@ function Calendar({ x, now, active, onPick }: { x: Incident; now: number; active
                 {byStage(x.deadlines, now).map(({ d, dates, sent, missed }) => {
                     const when = d.submitted_at ? t('nis2.sent_at', { time: short(d.submitted_at) })
                         : d.due_at ? `${short(d.due_at)}${d.provisional ? ` (${t('nis2.estimate')})` : ''}`
-                            : d.stage === 'progress' ? '' : t(`nis2.basis_waiting.${d.stage}`, { defaultValue: '' });
+                            : t(`nis2.basis_waiting.${d.stage}`, { defaultValue: '' });
                     return (
                         <li key={d.stage}>
                             <button type="button" onClick={() => onPick(d.stage)} aria-current={active === d.stage ? 'true' : undefined}

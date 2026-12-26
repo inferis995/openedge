@@ -530,7 +530,10 @@
     "sev_low": "Bassa",
     "state_pass": "Superato",
     "state_fail": "Non superato",
-    "state_not_assessed": "Da valutare"
+    "state_not_assessed": "Da valutare",
+    "ev_audit_chain_broken": "Registro di audit alterato",
+    "ev_ota_failed": "Aggiornamento della scatola edge non riuscito",
+    "ev_ota_rolled_back": "Scatola edge tornata alla versione precedente"
   },
   "auditPage": {
     "range_1": "Ultima ora",

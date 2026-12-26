@@ -101,13 +101,15 @@ const ErpConnectorsPage = () => {
                                         <TableCell className="align-top">{KIND_LABELS[c.kind] ?? c.kind}</TableCell>
                                         <TableCell className="align-top">{c.enabled ? schedule(c.interval_s) : <StatusBadge tone="neutral">{t('mes.erp.disabled')}</StatusBadge>}</TableCell>
                                         <TableCell className="align-top">
-                                            {c.last_status ? (
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <StatusBadge tone={c.last_status === 'ok' ? 'good' : 'critical'}>{c.last_status === 'ok' ? t('mes.erp.run_ok') : t('mes.erp.run_ko')}</StatusBadge>
-                                                    {fmtWhen(c.last_run_at)}
-                                                </div>
-                                            ) : <span className="text-muted-foreground">{t('mes.erp.never_run')}</span>}
-                                            {c.last_error && <p className="mt-1 max-w-96 break-words text-xs text-muted-foreground">{c.last_error}</p>}
+                                            <div className="min-w-0">
+                                                {c.last_status ? (
+                                                    <div className="flex flex-wrap items-center gap-2 max-sm:justify-end">
+                                                        <StatusBadge tone={c.last_status === 'ok' ? 'good' : 'critical'}>{c.last_status === 'ok' ? t('mes.erp.run_ok') : t('mes.erp.run_ko')}</StatusBadge>
+                                                        {fmtWhen(c.last_run_at)}
+                                                    </div>
+                                                ) : <span className="text-muted-foreground">{t('mes.erp.never_run')}</span>}
+                                                {c.last_error && <p className="mt-1 max-w-96 break-words text-xs text-muted-foreground">{c.last_error}</p>}
+                                            </div>
                                         </TableCell>
                                         <TableCell className="align-top">
                                             <RowActions label={c.name} actions={[
@@ -160,8 +162,10 @@ function RunsDialog({ connector, onClose }: { connector: Connector; onClose: () 
                                     <TableRow key={r.id}>
                                         <TableCell className="align-top whitespace-nowrap">{fmtWhen(r.started_at)}</TableCell>
                                         <TableCell className="align-top">
-                                            {r.direction === 'import' ? t('mes.erp.dir_import') : r.direction === 'export' ? t('mes.erp.dir_export') : r.direction}
-                                            {r.detail && <p className="max-w-72 break-words text-xs text-muted-foreground">{r.detail}</p>}
+                                            <div className="min-w-0">
+                                                {r.direction === 'import' ? t('mes.erp.dir_import') : r.direction === 'export' ? t('mes.erp.dir_export') : r.direction}
+                                                {r.detail && <p className="max-w-72 break-words text-xs text-muted-foreground">{r.detail}</p>}
+                                            </div>
                                         </TableCell>
                                         {figures.map((f) => <TableCell key={f} className={f === 'errors' && r.errors ? 'text-right align-top font-medium text-status-critical' : 'text-right align-top'}>{fmtNum(r[f])}</TableCell>)}
                                     </TableRow>

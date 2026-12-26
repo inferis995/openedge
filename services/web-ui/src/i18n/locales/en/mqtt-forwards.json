@@ -3,7 +3,6 @@
         "title": "Destination brokers",
         "intro": "Only this organization's values go out, from the sites chosen. Nothing comes in from those brokers.",
         "add": "New forward",
-        "empty": "No forward: the data stays on OpenEdge's broker.",
         "paused": "Paused",
         "connected": "Connected",
         "disconnected": "Not connected",

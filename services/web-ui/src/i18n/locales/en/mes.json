@@ -345,7 +345,7 @@
       "group_connection": "Connection",
       "group_orders": "Orders and confirmations",
       "group_mapping": "Field mapping",
-      "mapping_hint": "Next to each OpenEdge field write the name of the column or key in the ERP. Empty: same name.",
+      "mapping_hint": "Next to each OpenEdge field write the name of the column or key in the ERP. Empty: the default name applies.",
       "date_layout_hint": "Written as the date 2 January 2006, 15:04.",
       "confirm_closed": "Closed",
       "confirm_completed": "Completed",
