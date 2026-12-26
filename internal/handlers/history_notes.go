@@ -57,7 +57,7 @@ func noteCaller(c *gin.Context) (history.Caller, bool) {
 // @Param X-Organization-ID header int false "Organization"
 // @Param start query string false "As in /api/history/query"
 // @Param end query string false "As in /api/history/query"
-// @Param tz query string false "IANA time zone of start and end (default: UTC)"
+// @Param tz query string false "IANA time zone of start and end (default: the plant's)"
 // @Param tag_ids query string false "Tag ids, separated by commas; left out: the notes of every tag"
 // @Success 200 {array} TrendNote
 // @Failure 400 {object} map[string]string
@@ -73,7 +73,7 @@ func (h *HistoryHandler) ListNotes(c *gin.Context) {
 		return
 	}
 	a := asked{historyRequest: r, now: time.Now()}
-	if a.loc, err = h.zone(c.Request.Context(), r.TZ, nil); err != nil {
+	if a.loc, err = h.zone(c.Request.Context(), r.TZ, who.Org, nil); err != nil {
 		badHistory(c, "time_zone", err)
 		return
 	}
