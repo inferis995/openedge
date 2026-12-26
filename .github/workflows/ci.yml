@@ -828,6 +828,9 @@ jobs:
           # CI runners can have as few as 2 CPUs: cap the compose limits.
           # Appended (not set_env): .env.cloud.example carries no CPU keys.
           printf '%s\n' 'POSTGRES_CPUS=1.0' 'REDIS_CPUS=0.5' 'MOSQUITTO_CPUS=0.5' 'CORE_API_CPUS=1.0' >> .env
+          # The runner's own proxy listens on 127.0.0.2:443, which keeps
+          # 0.0.0.0:443 from being taken. The suite arrives at 127.0.0.1.
+          echo 'TRAEFIK_BIND_IP=127.0.0.1' >> .env
 
       - name: Preflight
         # The gate `make vps-up` runs before it starts anything. Running it here
@@ -839,28 +842,8 @@ jobs:
         run: docker compose build
 
       - name: Start the cloud stack
-        # The runner has port 443 taken for a while, one run in two: who has
-        # it goes in the log, and the stack waits for it to be free.
         run: |
-          set -o pipefail
-          taken() { sudo ss -Hltnp '( sport = :80 or sport = :443 or sport = :8883 )'; }
-          wait_for_ports() {
-            for _ in $(seq 1 24); do
-              if [ -z "$(taken)" ]; then return 0; fi
-              echo "ports of the stack in use on this machine:"; taken
-              sleep 5
-            done
-          }
-          start() { docker compose up -d 2>&1 | tee /tmp/compose-vps-up.log; }
-          wait_for_ports
-          again() {
-            grep -q 'address already in use' /tmp/compose-vps-up.log || return 1
-            taken
-            docker compose stop traefik
-            wait_for_ports
-            start
-          }
-          start || again || {
+          docker compose up -d || {
             echo "=== compose up failed — container states ==="
             docker compose ps -a
             for c in $(docker compose ps -aq); do
