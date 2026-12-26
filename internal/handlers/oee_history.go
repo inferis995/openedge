@@ -179,6 +179,7 @@ const historyColumns = `h.profile_id, COALESCE(p.name, ''), h.bucket_start, h.bu
 // rows reads the history that matches a condition, oldest first, on the
 // clock of loc.
 func (h *OEEHandler) rows(ctx context.Context, loc *time.Location, where string, args ...any) ([]HistoryRow, error) {
+	//nolint:gosec // where is a constant of the callers; every value is an argument
 	rows, err := h.db.QueryContext(ctx, `
 		SELECT `+historyColumns+`
 		FROM oee_history h

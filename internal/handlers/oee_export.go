@@ -30,6 +30,8 @@ func NewOEEExportHandler(db *sql.DB, oee *OEEHandler, losses *LossesHandler) *OE
 }
 
 // The words of the files, by language.
+//
+//nolint:dupl // the same keys in two languages
 var oeeWords = map[string]map[string]string{
 	"it": {
 		"line": "Linea", "all": "Tutte le linee", "period": "Periodo", "start": "Inizio", "end": "Fine", "date": "Data", "shift": "Turno",

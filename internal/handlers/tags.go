@@ -1608,7 +1608,7 @@ func (h *TagsHandler) GetShadowBatch(c *gin.Context) {
 	var tags []tagRef
 	for rows.Next() {
 		var t tagRef
-		if err := rows.Scan(&t.id, &t.gateway); err != nil {
+		if err = rows.Scan(&t.id, &t.gateway); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "db error"})
 			return
 		}

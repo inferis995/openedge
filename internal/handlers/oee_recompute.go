@@ -253,7 +253,7 @@ func (h *OEEHandler) writeDay(ctx context.Context, org int, profiles []*int, row
 	}
 	defer func() { _ = tx.Rollback() }()
 	// One at a time: the hourly job and a request may meet.
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('oee_history'), $1)`, org); err != nil {
+	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('oee_history'), $1)`, org); err != nil {
 		return 0, err
 	}
 	type key struct {
@@ -288,7 +288,7 @@ func (h *OEEHandler) writeDay(ctx context.Context, org int, profiles []*int, row
 		}
 		gone = append(gone, o.id)
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM oee_history WHERE id = ANY($1)`, pq.Array(gone)); err != nil {
+	if _, err = tx.ExecContext(ctx, `DELETE FROM oee_history WHERE id = ANY($1)`, pq.Array(gone)); err != nil {
 		return 0, err
 	}
 	insert, err := tx.PrepareContext(ctx, `

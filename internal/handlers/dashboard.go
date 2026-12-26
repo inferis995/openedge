@@ -606,7 +606,7 @@ func (h *DashboardHandler) kpis(ctx context.Context, sc dashScope) []KPIWidget {
 		kpi("alarms_per_day", "Allarmi al giorno", alarms(7, 0), "/g", alarms(14, 7), "down"),
 		kpi("open_critical", "Critical attivi", critical, "", nil, "down"),
 		kpi("writes_24h", "Write PLC (24h)", writes, "", writesBefore, "up"),
-		kpi("recipe_loads_24h", "Ricette caricate (24h)", recipes, "", recipesBefore, "up"),
+		kpi("recipe_loads_24h", "Ricette caricate (24h)", recipes, "", recipesBefore, "up"), //nolint:misspell // Italian
 		kpi("logins_24h", "Login (24h)", logins, "", loginsBefore, "flat"),
 		kpi("bad_quality", "Tag in errore", h.tagsInError(ctx, sc), "", nil, "down"),
 	}
@@ -627,9 +627,9 @@ func (h *DashboardHandler) count(ctx context.Context, query string) *float64 {
 // the live one or, for a tag that has none, the last one stored. A tag that
 // has never had a value is not in error, nor is one of a gateway that is
 // switched off.
-func (h *DashboardHandler) tagsInError(ctx context.Context, sc dashScope) *float64 {
+func (h *DashboardHandler) tagsInError(asked context.Context, sc dashScope) *float64 {
 	n, err := h.inError.Get(sc.org, func() (int, error) {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(asked), 30*time.Second)
 		defer cancel()
 		tags, err := h.enabledTags(ctx, sc)
 		if err != nil {
@@ -665,6 +665,7 @@ func (h *DashboardHandler) tagsInError(ctx context.Context, sc dashScope) *float
 }
 
 func (h *DashboardHandler) enabledTags(ctx context.Context, sc dashScope) ([]tagRef, error) {
+	//nolint:gosec // the scope's conditions are of constants and integers
 	rows, err := h.db.QueryContext(ctx, `SELECT t.id, t.gateway_id FROM tags t JOIN gateways g ON g.id = t.gateway_id
 		WHERE g.enabled AND `+sc.gateways("g.id"))
 	if err != nil {

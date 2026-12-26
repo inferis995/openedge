@@ -202,9 +202,9 @@ func (h *OEEHandler) measureLines(ctx context.Context, org *int, now time.Time) 
 	}
 	out := &linesNow{profiles: profiles, measures: make([]oeeMeasure, len(profiles))}
 	if len(profiles) == 0 {
-		cfg, err := h.legacyConfigFor(ctx, org)
-		if err != nil || cfg == nil {
-			return out, err
+		cfg, legacyErr := h.legacyConfigFor(ctx, org)
+		if legacyErr != nil || cfg == nil {
+			return out, legacyErr
 		}
 		m, err := h.oeeAt(ctx, cfg, now)
 		if err != nil {

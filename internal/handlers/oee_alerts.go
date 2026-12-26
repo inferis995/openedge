@@ -403,7 +403,7 @@ func (r *alertRuleNow) evaluate(ctx context.Context, db *sql.DB, dispatcher *not
 	}
 	line := "Fabbrica (tutte le linee)"
 	if r.profileID != nil {
-		if err := db.QueryRowContext(ctx, `SELECT name FROM oee_profiles WHERE id = $1`, *r.profileID).Scan(&line); err != nil {
+		if err = db.QueryRowContext(ctx, `SELECT name FROM oee_profiles WHERE id = $1`, *r.profileID).Scan(&line); err != nil {
 			return err
 		}
 	}
@@ -414,7 +414,7 @@ func (r *alertRuleNow) evaluate(ctx context.Context, db *sql.DB, dispatcher *not
 		Status:    "ACTIVE",
 		Threshold: r.threshold,
 		Value:     last,
-		Description: fmt.Sprintf("Regola \"%s\": %s di %s %s %.1f%% per %d min (ultima ora: %.1f%%)",
+		Description: fmt.Sprintf("Regola %q: %s di %s %s %.1f%% per %d min (ultima ora: %.1f%%)",
 			r.name, r.metric, line, r.op, r.threshold, r.sustainedMin, last),
 		OccurredAt: now,
 		OrgID:      idOrZero(r.orgID),

@@ -58,6 +58,7 @@ func (p *OEEProfile) config() oeeConfig {
 
 // profiles reads the profiles that match a condition on oee_profiles p.
 func (h *OEEHandler) profiles(ctx context.Context, where string, args ...any) ([]OEEProfile, error) {
+	//nolint:gosec // where is a constant of the callers; every value is an argument
 	rows, err := h.db.QueryContext(ctx, `
 		SELECT p.id, p.org_id, p.name, COALESCE(p.description,''),
 			p.area_id, COALESCE(a.name,''),

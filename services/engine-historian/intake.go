@@ -86,6 +86,7 @@ func (s *HistorianService) subscribe(c *mqtt.Client) {
 	c.Handle(mqttTopicHealth, s.intake.open(s.handleHealthMessage))
 	c.Handle(mqttTopicAlarms, s.intake.open(command(s.handleAlarmMessage)))
 	c.Handle("sys/command/settings-reload", s.intake.open(command(s.handleSystemSettingsReload)))
+	c.Handle(topicUptime, s.intake.open(s.handleUptime))
 	c.Handle(topics.TagsChanged, s.intake.open(command(s.handleTagsChanged)))
 }
 

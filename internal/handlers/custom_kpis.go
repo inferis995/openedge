@@ -197,6 +197,7 @@ func (h *CustomKPIsHandler) List(c *gin.Context) {
 }
 
 func (h *CustomKPIsHandler) definitions(ctx context.Context, sc dashScope, active bool) ([]CustomKPI, error) {
+	//nolint:gosec // the scope's conditions are of constants and integers
 	rows, err := h.db.QueryContext(ctx, `
 		SELECT k.id, k.name, k.tag_id, COALESCE(NULLIF(t.alias, ''), t.code), k.aggregation, k.period, k.window_minutes,
 		       COALESCE(k.unit, ''), COALESCE(k.multiplier, 1), COALESCE(k.good_when, 'up'), k.target_value, k.active, s.org_id
@@ -327,6 +328,7 @@ func (h *CustomKPIsHandler) Delete(c *gin.Context) {
 		return
 	}
 	sc := dashScopeOf(c)
+	//nolint:gosec // the scope's conditions are of constants and integers
 	res, err := h.db.ExecContext(c.Request.Context(), `DELETE FROM custom_kpis WHERE id = $1 AND `+sc.tags("tag_id"), id)
 	if err != nil {
 		slog.Error("custom KPIs: deleting", "error", err)
@@ -370,10 +372,10 @@ func (h *CustomKPIsHandler) widgets(ctx context.Context, sc dashScope) ([]KPIWid
 
 // evaluate works out the active KPIs of a scope, by id. One that cannot be
 // read says so and does not keep the others back.
-func (h *CustomKPIsHandler) evaluate(ctx context.Context, sc dashScope) (map[int]*KPIFigure, error) {
+func (h *CustomKPIsHandler) evaluate(asked context.Context, sc dashScope) (map[int]*KPIFigure, error) {
 	return h.figures.Get(sc.org, func() (map[int]*KPIFigure, error) {
 		// It is for everyone who asks meanwhile, whoever came first.
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(asked), 30*time.Second)
 		defer cancel()
 		defs, err := h.definitions(ctx, sc, true)
 		if err != nil || len(defs) == 0 {

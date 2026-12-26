@@ -79,6 +79,8 @@ type HistorianService struct {
 	// Sparkplug device's (devices.go).
 	links   links
 	devices devices
+	// presence is when the broker was there (absence.go).
+	presence presence
 	// keepers are the goroutines that store rows by themselves.
 	keepers sync.WaitGroup
 	// standby: this is the server of a pair that is not storing.
@@ -432,6 +434,9 @@ func main() {
 	defer stopAll()
 
 	service := newService(mqttClient, redisClient, database, openSpool())
+	if service.history.disk != nil {
+		service.presence.load(spoolDir())
+	}
 
 	h := service.history.health
 	h.disk = service.history.disk
@@ -534,13 +539,16 @@ func (s *HistorianService) start(ctx context.Context) {
 	s.keepers.Go(s.runTagChanges)
 	s.keepers.Go(s.keepBaselines)
 	s.keepers.Go(s.keepLost)
+	s.keepers.Go(s.keepPresence)
 	// What was switched on or off while no process was there to see it.
 	s.changed.add(0)
 }
 
+func spoolDir() string { return getEnv("HISTORIAN_SPOOL_DIR", "/var/lib/openedge/historian") }
+
 // openSpool opens the disk spool, nil when it cannot be.
 func openSpool() *spool.Spool {
-	dir := getEnv("HISTORIAN_SPOOL_DIR", "/var/lib/openedge/historian")
+	dir := spoolDir()
 	maxBytes, err := strconv.ParseInt(getEnv("HISTORIAN_SPOOL_MAX_BYTES", "2147483648"), 10, 64)
 	if err != nil || maxBytes <= 0 {
 		log.Printf("[HISTORIAN] HISTORIAN_SPOOL_MAX_BYTES is not a number of bytes: 2 GB used")

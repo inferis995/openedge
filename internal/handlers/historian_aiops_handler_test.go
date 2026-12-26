@@ -66,6 +66,17 @@ func TestAIopsSummary(t *testing.T) {
 		s.TotalGatewaysCount != 1 || s.ActiveAlarmsCount != 1 || s.CriticalAlarmsCount != 1 || len(s.Tags) != 5 {
 		t.Fatalf("%+v", s)
 	}
+	aiopsTags(t, s.Tags)
+	var all aiopsOrgSummary
+	api.ok(global, http.MethodGet, "/api/aiops/summary", nil, &all)
+	if all.OrgID != 0 || len(all.Tags) != 6 || all.TotalGatewaysCount != 2 || all.ActiveAlarmsCount != 2 {
+		t.Errorf("every organization: %+v", all)
+	}
+}
+
+// aiopsTags checks the figures of each tag of the summary.
+func aiopsTags(t *testing.T, tags []aiopsTagSummary) {
+	t.Helper()
 	none := math.NaN()
 	for _, w := range []struct {
 		tag                 int
@@ -81,9 +92,9 @@ func TestAIopsSummary(t *testing.T) {
 		{4, none, none, none, 0, 0, 0, nil, -1},
 	} {
 		var g *aiopsTagSummary
-		for i := range s.Tags {
-			if s.Tags[i].TagID == w.tag {
-				g = &s.Tags[i]
+		for i := range tags {
+			if tags[i].TagID == w.tag {
+				g = &tags[i]
 			}
 		}
 		near(t, g.Alias+" average", g.AvgValue, w.avg)
@@ -97,21 +108,14 @@ func TestAIopsSummary(t *testing.T) {
 			t.Errorf("%s: last quality %v, want %d", g.Alias, g.LastQuality, w.quality)
 		}
 	}
-	var all aiopsOrgSummary
-	api.ok(global, http.MethodGet, "/api/aiops/summary", nil, &all)
-	if all.OrgID != 0 || len(all.Tags) != 6 || all.TotalGatewaysCount != 2 || all.ActiveAlarmsCount != 2 {
-		t.Errorf("every organization: %+v", all)
-	}
 }
 
-// A short spike shows in the highest value of its hour, not in its average. A
-// steady signal has none, though its highest values are always well over its
-// average.
-func TestAIopsAnomalies(t *testing.T) {
+// anomalyPlant is eight days of a signal around 60, of a machine that runs for
+// an hour each day at nine, and of a meter that counts about 60 an hour.
+func anomalyPlant(t *testing.T) (*historyAPI, time.Time) {
+	t.Helper()
 	now := time.Date(2026, 5, 20, 10, 20, 0, 0, time.UTC)
 	api := newAIops(t, now)
-	// Eight days of a signal around 60, of a machine that runs for an hour
-	// each day at nine, and of a meter that counts about 60 an hour.
 	api.Exec(`INSERT INTO tag_history (time, tag_id, value)
 		SELECT $1::timestamptz - make_interval(mins => i), 1, 60 + 8 * sin(i / 7.0) + mod(i * 7919, 101) / 50.0 FROM generate_series(1, 11520) i`, now)
 	api.Exec(`INSERT INTO tag_history (time, tag_id, value)
@@ -123,14 +127,21 @@ func TestAIopsAnomalies(t *testing.T) {
 	spike := now.Add(-5 * time.Hour).Add(40 * time.Minute).Add(17 * time.Second) // in the hour from six
 	api.Put(1, spike, 95)
 	api.Refresh()
+	return api, now
+}
 
-	ask := func(query string) aiopsAnomaliesResponse {
-		t.Helper()
-		var r aiopsAnomaliesResponse
-		api.ok(boss, http.MethodGet, "/api/aiops/anomalies?baseline_days=7&window_hours=24&"+query, nil, &r)
-		return r
-	}
-	r := ask("tag_id=1")
+func (a *historyAPI) anomalies(t *testing.T, query string) (r aiopsAnomaliesResponse) {
+	t.Helper()
+	a.ok(boss, http.MethodGet, "/api/aiops/anomalies?baseline_days=7&window_hours=24&"+query, nil, &r)
+	return r
+}
+
+// A short spike shows in the highest value of its hour, not in its average. A
+// steady signal has none, though its highest values are always well over its
+// average.
+func TestAIopsAnomalies(t *testing.T) {
+	api, _ := anomalyPlant(t)
+	r := api.anomalies(t, "tag_id=1")
 	if r.Status != "ok" || r.Interval != "1h" || r.Threshold != 3.5 || r.Intervals != 25 || r.Readings != 1441 ||
 		r.Baseline.Intervals != 167 || r.Baseline.Readings != 167*60 || r.AnomalyCount != 1 || len(r.Anomalies) != 1 {
 		t.Fatalf("%+v", r)
@@ -143,33 +154,40 @@ func TestAIopsAnomalies(t *testing.T) {
 	if u := r.Baseline.Usual["max"]; u == nil || u.Median < 66 || u.Median > 71 {
 		t.Errorf("the usual highest value: %+v", u)
 	}
+}
 
+func TestAIopsWhatIsUsual(t *testing.T) {
+	api, _ := anomalyPlant(t)
 	// Once a day is not unusual, though the pump is off nearly always.
-	if r = ask("tag_id=3"); r.Status != "ok" || r.AnomalyCount != 0 || r.Baseline.Usual["average"] == nil {
+	if r := api.anomalies(t, "tag_id=3"); r.Status != "ok" || r.AnomalyCount != 0 || r.Baseline.Usual["average"] == nil {
 		t.Errorf("the pump: %+v", r)
 	}
 	// Nor does it matter that its values have names. Of a recipe's number it
 	// does.
 	api.Exec(`UPDATE tags SET value_labels = '{"0": "ferma", "1": "in marcia"}' WHERE id IN (3, 4)`)
-	if r = ask("tag_id=3"); r.Status != "ok" || r.Baseline.Usual["average"] == nil {
+	if r := api.anomalies(t, "tag_id=3"); r.Status != "ok" || r.Baseline.Usual["average"] == nil {
 		t.Errorf("the pump with named states: %+v", r)
 	}
-	if r = ask("tag_id=4"); r.Status != "not_applicable" {
+	if r := api.anomalies(t, "tag_id=4"); r.Status != "not_applicable" {
 		t.Errorf("numbers that are names: %+v", r)
 	}
 	api.Exec(`UPDATE tags SET value_labels = NULL`)
 	// Of a meter it is how much it counts that matters, not where it is.
-	if r = ask("tag_id=4"); r.AnomalyCount != 1 || r.Anomalies[0].Statistic != "increase" || r.Anomalies[0].Value < 900 {
+	if r := api.anomalies(t, "tag_id=4"); r.AnomalyCount != 1 || r.Anomalies[0].Statistic != "increase" || r.Anomalies[0].Value < 900 {
 		t.Errorf("the meter: %+v", r)
 	}
-	if r = ask("tag_id=5"); r.Status != "not_applicable" || r.Note == "" {
+}
+
+func TestAIopsAnomaliesOfNothing(t *testing.T) {
+	api, now := anomalyPlant(t)
+	if r := api.anomalies(t, "tag_id=5"); r.Status != "not_applicable" || r.Note == "" {
 		t.Errorf("a text: %+v", r)
 	}
-	if r = ask("tag_id=2"); r.Status != "no_data" || r.Note == "" {
+	if r := api.anomalies(t, "tag_id=2"); r.Status != "no_data" || r.Note == "" {
 		t.Errorf("without readings: %+v", r)
 	}
 	api.Put(2, now.Add(-30*time.Hour), 5)
-	if r = ask("tag_id=2"); r.Status != "not_enough_data" || !strings.Contains(r.Note, "only 5 hours") && !strings.Contains(r.Note, "only 6 hours") {
+	if r := api.anomalies(t, "tag_id=2"); r.Status != "not_enough_data" || !strings.Contains(r.Note, "only 5 hours") && !strings.Contains(r.Note, "only 6 hours") {
 		t.Errorf("six hours to compare with: %+v", r)
 	}
 	for _, bad := range []string{"", "tag_id=x", "tag_id=1&window_hours=ieri", "tag_id=1&window_hours=0", "tag_id=1&baseline_days=1000"} {

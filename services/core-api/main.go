@@ -1886,31 +1886,9 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 	if timed && !retained && clocks.wentBack(update.TagID, now.UnixMilli(), ts, stored.Timestamp) {
 		update.Timestamp, fixed = now.UnixMilli(), true
 	}
-	if fixed {
+	if scaleLive(&update) || fixed {
 		if p, err := json.Marshal(update); err == nil {
 			payload = p
-		}
-	}
-
-	// Engineering-unit conversion now happens in the driver, once, so that the
-	// historian and the alarm engine see the same units as this cache does.
-	// (They did not: the historian subscribes to the values itself and stored the
-	// raw value, so a scaled tag's trend and its gauge disagreed, and alarm
-	// thresholds typed in engineering units were compared against raw counts.)
-	//
-	// This branch remains for drivers that have not been updated yet. The
-	// containers come down through OTA independently of this service, so for
-	// the length of a rollout both kinds of publisher are on the broker at
-	// once, and the flag is the only thing telling them apart — a value in bar
-	// and the same number in raw counts are both plausible readings.
-	//
-	// It can be deleted once no unflagged publisher remains in the field.
-	if cfg, ok := scalingCache.Load(update.TagID); ok && !update.EUScaled {
-		update.Value = scaling.Apply(update.Value, cfg.(scaling.Config))
-		update.EUScaled = true
-		// Re-encode the payload with the scaled value so Redis/WS get EU data.
-		if scaled, err := json.Marshal(update); err == nil {
-			payload = scaled
 		}
 	}
 
@@ -1922,7 +1900,7 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 		return
 	}
 
-	// 3. InfluxDB v2 push (if enabled in global_settings). Every sample is
+	// InfluxDB v2 push (if enabled in global_settings). Every sample is
 	// history, whatever its age, so this comes before the ordering check.
 	if influxWriter != nil {
 		influxWriter.Write(update.TagID, update.OrgID, "", update.Value, update.Quality, update.Timestamp)
@@ -1933,7 +1911,35 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 	if stored.Timestamp > update.Timestamp && !stored.ofTheFuture(now) {
 		return
 	}
+	storeLive(redisClient, key, &update, payload)
+}
 
+// scaleLive converts a value to engineering units, and says whether it did.
+//
+// Engineering-unit conversion now happens in the driver, once, so that the
+// historian and the alarm engine see the same units as this cache does.
+// (They did not: the historian subscribes to the values itself and stored the
+// raw value, so a scaled tag's trend and its gauge disagreed, and alarm
+// thresholds typed in engineering units were compared against raw counts.)
+//
+// This remains for drivers that have not been updated yet. The containers come
+// down through OTA independently of this service, so for the length of a
+// rollout both kinds of publisher are on the broker at once, and the flag is
+// the only thing telling them apart — a value in bar and the same number in
+// raw counts are both plausible readings.
+//
+// It can be deleted once no unflagged publisher remains in the field.
+func scaleLive(update *models.TagPayload) bool {
+	cfg, ok := scalingCache.Load(update.TagID)
+	if !ok || update.EUScaled {
+		return false
+	}
+	update.Value, update.EUScaled = scaling.Apply(update.Value, cfg.(scaling.Config)), true
+	return true
+}
+
+// storeLive makes a value the tag's current one, and tells the screens.
+func storeLive(redisClient *redis.Client, key string, update *models.TagPayload, payload []byte) {
 	// 1. Store in Redis for "Current Value" endpoints
 	// Cache for 24h or indefinite? 0 = no expire
 	if err := redisClient.Set(key, string(payload), 0); err != nil {
@@ -1951,7 +1957,7 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 		}
 	}
 
-	// 4. Digital Twin shadow — persistent last-known-value with no TTL.
+	// 3. Digital Twin shadow — persistent last-known-value with no TTL.
 	// Written on every live MQTT update; survives edge going offline.
 	// GET /api/tags/:id/shadow reads this key, falling back to tag_history.
 	shadowKey := fmt.Sprintf("tag_shadow:%d", update.TagID)

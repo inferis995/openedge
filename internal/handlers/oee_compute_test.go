@@ -14,6 +14,8 @@ import (
 var unknown = math.NaN()
 
 // over is the OEE of a line in [from, to).
+//
+//nolint:gocritic // a copy: it changes it
 func (f *oeeFixture) over(cfg oeeConfig, from, to time.Time) OEESnapshot {
 	f.T.Helper()
 	cfg.OrgID, cfg.RespectShifts, cfg.RespectMaintenance = 1, true, true
@@ -307,7 +309,7 @@ func TestAvailabilityWithoutARunTag(t *testing.T) {
 	f.Exec(`DELETE FROM maintenance_windows`)
 
 	cfg.AvailabilityMode = sourceValues
-	if s := f.over(cfg, day("06:00"), day("14:00")); s.AvailabilitySource != sourceNone || s.OEE != nil || s.Coverage != nil {
+	if s = f.over(cfg, day("06:00"), day("14:00")); s.AvailabilitySource != sourceNone || s.OEE != nil || s.Coverage != nil {
 		t.Errorf("without a band learned: %+v", s)
 	}
 	f.Exec(`INSERT INTO tag_bands (tag_id, band_low, band_high) VALUES (1, 2, 6), (2, 2, 6), (6, 2, 6)`)

@@ -572,7 +572,13 @@ func TestTheOverview(t *testing.T) {
 	if ov.Legacy != nil {
 		t.Errorf("no tag was chosen: %+v", ov.Legacy)
 	}
+}
 
+func TestTheOverviewOfTheLines(t *testing.T) {
+	f := newOEE(t)
+	now := time.Now()
+	f.runs(runTag, now.Add(-10*time.Hour), now.Add(-time.Hour))
+	var ov OEEOverview
 	var p OEEProfile
 	body := map[string]any{"name": "Linea A", "area_id": 1, "run_time_tag_id": runTag, "run_from": 1, "run_to": 1, "window_minutes": 60, "target_oee": 75}
 	f.ok(boss, http.MethodPost, "/api/oee/profiles", body, &p)

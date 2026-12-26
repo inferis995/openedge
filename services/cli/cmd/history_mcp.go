@@ -515,7 +515,7 @@ func (s *mcpServer) toolTrendData(ctx context.Context, client *api.Client, a ask
 		return nil, err
 	}
 	var ans historyAnswer
-	if err := json.Unmarshal(data, &ans); err != nil {
+	if err = json.Unmarshal(data, &ans); err != nil {
 		return nil, fmt.Errorf("unreadable answer: %w", err)
 	}
 	out, err := s.answerHistory(ctx, client, &ans, q)

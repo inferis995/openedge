@@ -89,7 +89,7 @@ func TestI3XHistoryValues(t *testing.T) {
 		t.Errorf("held for three days: %+v", r)
 	}
 	api.Put(2, at(-30), 4)
-	api.DB.Exec(`UPDATE tag_history SET quality = 1 WHERE tag_id = 2`)
+	api.Exec(`UPDATE tag_history SET quality = 1 WHERE tag_id = 2`)
 	api.Bad(2, at(-20))
 	if r := ask(2); len(r.Items) != 2 || r.Before != nil || r.Items[0].Value != 4.0 || r.Items[0].Quality != i3x.QualityUncertain ||
 		r.Items[1].Value != nil || r.Items[1].Quality != i3x.QualityBad || !r.Items[1].Timestamp.Equal(at(-20)) {
@@ -99,7 +99,7 @@ func TestI3XHistoryValues(t *testing.T) {
 	if r := ask(3); len(r.Items) != 1 || r.Items[0].Value != true {
 		t.Errorf("a boolean: %+v", r)
 	}
-	api.DB.Exec(`INSERT INTO tag_history (time, tag_id, text_value) VALUES ($1, 5, 'pane'), ($2, 5, 'pizza'), ($3, 5, 'pane')`, at(-90), at(-10), at(-5))
+	api.Exec(`INSERT INTO tag_history (time, tag_id, text_value) VALUES ($1, 5, 'pane'), ($2, 5, 'pizza'), ($3, 5, 'pane')`, at(-90), at(-10), at(-5))
 	if r := ask(5); len(r.Items) != 2 || r.Items[0].Value != "pizza" || r.Items[1].Value != "pane" || r.Before == nil || r.Before.Value != "pane" {
 		t.Errorf("a text: %+v", r)
 	}
