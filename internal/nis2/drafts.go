@@ -185,12 +185,12 @@ func BuildDraft(in *DraftInput) *Draft {
 	}
 	entityType := map[string]string{"essential": w.w("Soggetto essenziale", "Essential entity"), "important": w.w("Soggetto importante", "Important entity"),
 		"not_in_scope": w.w("Fuori ambito NIS2", "Out of NIS2 scope")}[st.EntityType]
-	contact := strings.TrimSpace(strings.Join(nonEmpty(st.ContactName, st.ContactEmail, st.ContactPhone), " · "))
+	contact := strings.TrimSpace(strings.Join(nonEmpty(st.ContactName, st.ContactEmail, st.ContactPhone), ", "))
 	sector := st.Sector
 	if st.Subsector != "" {
 		sector += " / " + st.Subsector
 	}
-	csirt := strings.TrimSpace(strings.Join(nonEmpty(st.CSIRTName, st.CSIRTEmail, st.CSIRTPhone), " · "))
+	csirt := strings.TrimSpace(strings.Join(nonEmpty(st.CSIRTName, st.CSIRTEmail, st.CSIRTPhone), ", "))
 	d.Entity = []Field{
 		{Key: "entity_name", Label: w.w("Denominazione", "Entity name"), Value: st.Name(), Required: true, Hint: "settings.legal_name"},
 		{Key: "entity_type", Label: w.w("Tipo di soggetto NIS2", "NIS2 entity type"), Value: entityType, Required: true, Hint: "settings.entity_type"},
@@ -227,7 +227,7 @@ func BuildDraft(in *DraftInput) *Draft {
 	if c, ok := tax.Category(x.Category); ok {
 		catName = c.Name.In(lang)
 		if x.Subcategory != "" {
-			catName += " — " + c.TypeName(x.Subcategory, lang)
+			catName += ", " + c.TypeName(x.Subcategory, lang)
 		}
 	}
 	rootName := x.RootCause
@@ -243,13 +243,13 @@ func BuildDraft(in *DraftInput) *Draft {
 	for _, a := range x.Assets {
 		assets = append(assets, a.Label)
 	}
-	affected := strings.Join(nonEmpty(x.Affected.Services, strings.Join(assets, "; "), x.Affected.Description), " — ")
+	affected := strings.Join(nonEmpty(x.Affected.Services, strings.Join(assets, "; "), x.Affected.Description), "; ")
 	impact := impactText(x, w)
 	actions := actionsText(in.Actions, "", w)
 	iocs := iocText(x.IOCs)
 
 	if ToCSIRT(in.Stage) && x.Impact.ACNClass != "" {
-		catName = strings.Join(nonEmpty(catName, "TC-ACN: "+x.Impact.ACNClass), " · ")
+		catName = strings.Join(nonEmpty(catName, "TC-ACN: "+x.Impact.ACNClass), ", ")
 	}
 
 	switch in.Stage {
@@ -261,7 +261,7 @@ func BuildDraft(in *DraftInput) *Draft {
 		gdprFields(add, x, d.DueAt, sent, actions, w, loc)
 	case StageRecipients:
 		add("description", "Che cosa è successo", "What happened", x.Description, true, "description")
-		add("affected", "Servizi coinvolti", "Services affected", strings.Join(nonEmpty(x.Affected.Services, x.Impact.ServicesDisrupted), " — "), true, "affected")
+		add("affected", "Servizi coinvolti", "Services affected", strings.Join(nonEmpty(x.Affected.Services, x.Impact.ServicesDisrupted), "; "), true, "affected")
 		add("recipients", "Destinatari da informare", "Recipients to tell", x.Impact.RecipientsWho, true, "impact.recipients_who")
 		add("advice", "Che cosa possono fare", "What they can do", x.Impact.RecipientsAdvice, true, "impact.recipients_advice")
 		add("measures", "Misure adottate e in corso", "Measures applied and ongoing", actions, false, "actions")
@@ -298,7 +298,7 @@ func BuildDraft(in *DraftInput) *Draft {
 		add("impact", "Impatto", "Impact", impact, true, "impact")
 		add("category", "Tipo di minaccia (categoria)", "Type of threat (category)", catName, true, "category")
 		add("root_cause", "Causa che ha probabilmente innescato l'incidente", "Root cause likely to have triggered the incident",
-			strings.Join(nonEmpty(rootName, x.Lessons.RootCause), " — "), true, "root_cause")
+			strings.Join(nonEmpty(rootName, x.Lessons.RootCause), ": "), true, "root_cause")
 		add("measures_applied", "Misure di attenuazione adottate", "Mitigation measures applied", actionsText(in.Actions, "done", w), true, "actions")
 		add("measures_ongoing", "Misure di attenuazione in corso", "Ongoing mitigation measures", actionsText(in.Actions, "open", w), false, "actions")
 		add("cross_border", "Impatto transfrontaliero", "Cross-border impact", cross, true, "impact.cross_border")
@@ -477,7 +477,7 @@ func updatesText(events []Event, reports []ReportRef, loc *time.Location, w wb) 
 		if !e.At.After(since) || e.Kind == "report" || e.Kind == "alert" || strings.TrimSpace(e.Text) == "" {
 			continue
 		}
-		lines = append(lines, e.At.In(loc).Format("2006-01-02 15:04")+" — "+e.Text)
+		lines = append(lines, e.At.In(loc).Format("2006-01-02 15:04")+"  "+e.Text)
 	}
 	if len(lines) > 30 {
 		lines = append([]string{w.w("… (le voci precedenti sono nella cronologia)", "… (the earlier entries are in the timeline)")}, lines[len(lines)-30:]...)

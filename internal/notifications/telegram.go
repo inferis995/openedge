@@ -97,7 +97,7 @@ func renderMarkdown(e Event) string {
 		icon = "🔴"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s *%s* — %s\n", icon, strings.ToUpper(e.Status), tgEscape(e.TagAlias))
+	fmt.Fprintf(&b, "%s *%s*: %s\n", icon, strings.ToUpper(e.Status), tgEscape(e.TagAlias))
 	fmt.Fprintf(&b, "Severity: `%s`\n", strings.ToUpper(e.Severity))
 	fmt.Fprintf(&b, "Value: `%g`  Threshold: `%g`\n", e.Value, e.Threshold)
 	fmt.Fprintf(&b, "When: `%s`\n", e.OccurredAt.Format(time.RFC3339))

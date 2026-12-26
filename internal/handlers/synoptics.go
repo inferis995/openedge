@@ -290,9 +290,9 @@ func (h *SynopticsHandler) bindRequest(c *gin.Context, orgID int) (synopticReque
 		return bad(fmt.Sprintf("name is longer than %d characters", synopticMaxName))
 	}
 	if req.BackgroundColor == "" {
-		req.BackgroundColor = "#0f172a"
+		req.BackgroundColor = "#D9DEDD"
 	} else if !synopticColor.MatchString(req.BackgroundColor) {
-		return bad("background_color must be a hex color such as #0f172a")
+		return bad("background_color must be a hex color such as #D9DEDD")
 	}
 	if req.CanvasW <= 0 {
 		req.CanvasW = 1280

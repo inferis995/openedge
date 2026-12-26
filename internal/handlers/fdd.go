@@ -22,6 +22,8 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/fdd"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
+	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
 // FDDHandler serves /api/fdd.
@@ -512,8 +514,10 @@ func WorkOrderFromFault(ctx context.Context, fs *fdd.Store, cs *cmms.Store, org 
 		return nil, err
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\n%s\n\nCosto stimato: %.2f %s/h (%.1f kW sprecati, %.3f €/kWh, %s).\nInizio: %s.\nEvidenze:",
-		f.DescIt, f.Message, f.CostPerHour, f.Currency, f.WasteKW, f.PriceEURKWh, f.PriceSource, f.StartedAt.Format(time.RFC3339))
+	num := func(v float64, decimals int) string { return reports.FormatNumber(v, decimals, "it") }
+	fmt.Fprintf(&b, "%s\n\n%s\n\nCosto stimato: %s %s/h (%s kW sprecati a %s €/kWh).\nInizio: %s.\nEvidenze:",
+		f.DescIt, f.Message, num(f.CostPerHour, 2), f.Currency, num(f.WasteKW, 1), num(f.PriceEURKWh, 3),
+		f.StartedAt.In(orgzone.Load(ctx, cs.DB, org).Location(0, time.Local)).Format("02/01/2006 15:04"))
 	for _, t := range f.Evidence.Tags {
 		fmt.Fprintf(&b, "\n- %s: %s (tag %d)", t.Role, t.Alias, t.TagID)
 	}

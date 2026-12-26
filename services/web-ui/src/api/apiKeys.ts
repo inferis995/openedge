@@ -29,7 +29,7 @@ export interface NewApiKey {
 }
 
 export interface CreateApiKeyResponse extends ApiKey {
-    /** The key itself, shown only once. */
+    /** The whole key, given only here. */
     key: string;
 }
 

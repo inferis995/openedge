@@ -160,7 +160,7 @@ func ReportColumns(defs []Definition, keys []string) []Definition {
 func (d *Definition) Cell(v interface{}, lang string, labels map[int64]string) reports.Cell {
 	text := d.Format(v, lang, labels, true)
 	if text == "" {
-		text = "—"
+		text = "–"
 	}
 	c := reports.Cell{Text: text}
 	if d.Type == TypeNumber || d.Type == TypeInteger {

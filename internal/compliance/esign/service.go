@@ -232,7 +232,8 @@ type Signature struct {
 	Current *bool `json:"current,omitempty"`
 }
 
-// Manifest is the signature's human-readable line, as printed on exports.
+// Manifest is the signature's human-readable line, as printed on exports. Its
+// hash is stored with the signature: the format never changes.
 func (g *Signature) Manifest() string {
 	return fmt.Sprintf("%s (%s) — %s — %s UTC / %s %s — record %s:%s sha256:%s",
 		g.PrintedName, g.Username, g.Meaning, g.SignedAt.UTC().Format("2006-01-02 15:04:05"),

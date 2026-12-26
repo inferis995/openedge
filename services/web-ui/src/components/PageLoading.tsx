@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { Loader2 } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 
 /** In the place of a page while its file is downloaded (lib/lazyPage). */

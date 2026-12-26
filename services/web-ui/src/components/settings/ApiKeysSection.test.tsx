@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { API_KEY_SCOPES, apiKeysApi, type ApiKey } from '@/api/apiKeys';
@@ -13,7 +14,7 @@ const key = (k: Partial<ApiKey>): ApiKey => ({
 
 const show = () => render(
     <QueryClientProvider client={new QueryClient()}>
-        <ApiKeysSection orgId={7} />
+        <MemoryRouter><ApiKeysSection orgId={7} /></MemoryRouter>
     </QueryClientProvider>,
 );
 
@@ -25,7 +26,8 @@ describe('ApiKeysSection', () => {
         const create = vi.spyOn(apiKeysApi, 'create').mockResolvedValue({ ...key({}), key: 'oe_1a2b3c4d_secret' });
         show();
         expect(await screen.findByText('No API keys')).toBeTruthy();
-        const button = screen.getByRole('button', { name: 'Create' }) as HTMLButtonElement;
+        fireEvent.click(screen.getByRole('button', { name: 'New API key' }));
+        const button = await screen.findByRole('button', { name: /^Create/ }) as HTMLButtonElement;
         fireEvent.change(screen.getByLabelText('Name'), { target: { value: ' Rooms ' } });
         expect(button.disabled).toBe(true); // a key for nothing
         fireEvent.click(screen.getByLabelText(/^Calendar/));
@@ -37,9 +39,10 @@ describe('ApiKeysSection', () => {
         const days = (new Date(body.expires_at as string).getTime() - Date.now()) / 86_400_000;
         expect(Math.round(days)).toBe(365);
 
-        expect(screen.queryByText('oe_1a2b3c4d_secret')).toBeNull();
-        fireEvent.click(await screen.findByRole('button', { name: 'Show the key' }));
-        expect(screen.getByText('oe_1a2b3c4d_secret')).toBeTruthy();
+        const shown = await screen.findByDisplayValue('oe_1a2b3c4d_secret') as HTMLInputElement;
+        expect(shown.type).toBe('password'); // hidden until asked
+        fireEvent.keyDown(shown, { key: 'Escape' });
+        expect(screen.getByDisplayValue('oe_1a2b3c4d_secret')).toBeTruthy();
     });
 
     it('says what each key is for and when it ends', async () => {

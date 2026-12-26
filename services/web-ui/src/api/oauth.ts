@@ -30,14 +30,3 @@ export const oauthApi = {
     revokeAuthorization: (clientID: string): Promise<RevokeResult> =>
         api.delete(`/oauth/authorizations/${encodeURIComponent(clientID)}`).then((r) => r.data),
 };
-
-/** Turns "openedge:read openedge:write" into something a person can act on. */
-export const describeScope = (scope: string): string[] =>
-    scope
-        .split(/\s+/)
-        .filter(Boolean)
-        .map((s) => {
-            if (s === 'openedge:read') return 'Lettura di configurazione e valori';
-            if (s === 'openedge:write') return 'Scrittura: comandi ai tag, gateway, tipi, sinottici';
-            return s;
-        });

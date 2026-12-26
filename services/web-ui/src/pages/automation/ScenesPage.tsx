@@ -1,23 +1,29 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, Clapperboard, Pencil, Play, Plus, Square, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Clapperboard, Plus, Trash2 } from '@/components/icons';
 
 import { automationApi, type ProgramValue, type Scene, type SceneStep, type ValueType } from '@/api/automation';
+import { PickOrg } from '@/components/buildings/common';
+import { RunsTable, TagPicker, ValueInput } from '@/components/automation/common';
+import { useRefusal } from '@/components/automation/useNote';
+import { useOrgTags } from '@/components/automation/useOrgTags';
+import { AddRow, FormSection, MissingNote, SwitchLine } from '@/components/sequences/common';
+import { RowActions, type RowAction } from '@/components/table/RowActions';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
+import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
-import { QueryState } from '@/components/ui/page-state';
+import { ErrorState, PageSkeleton, QueryState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { Switch } from '@/components/ui/switch';
-import { RunsTable, TagPicker, ValueInput } from '@/components/automation/common';
-import { useOrgTags } from '@/components/automation/useOrgTags';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { livePoll } from '@/lib/livePoll';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
+import { fmtWhen } from '@/lib/mesFormat';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 
@@ -42,48 +48,67 @@ function SceneEditor({ scene, open, onOpenChange }: { scene?: Scene | null; open
         setSteps(next);
     };
     const typeOf = (id: number) => kindOf(tags.find((tg) => tg.id === id)?.data_type);
-    const valid = name.trim() !== '' && steps.length > 0 && steps.every((s) => s.tag_id > 0 && s.value !== undefined && s.value !== null
-        && !(typeof s.value === 'number' && Number.isNaN(s.value)));
+    const stepOk = (s: SceneStep) => s.tag_id > 0 && s.value !== undefined && s.value !== null && !(typeof s.value === 'number' && Number.isNaN(s.value));
+    const valid = name.trim() !== '' && steps.length > 0 && steps.every(stepOk);
+    const firstValue = (id: number): ProgramValue => { const k = typeOf(id); return k === 'bool' ? true : k === 'text' ? '' : 0; };
+    const refused = useRefusal();
     const save = useMutation({
         mutationFn: () => automationApi.saveScene({ id: scene?.id, name, description, restore_on_deactivate: restore, steps }),
         onSuccess: () => { qc.invalidateQueries({ queryKey: ['automation-scenes'] }); showApiSuccess(t('auto.saved')); onOpenChange(false); },
-        onError: (e) => showApiError(e),
+        onError: refused,
     });
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+            <DialogContent className="max-w-3xl">
                 <DialogHeader>
                     <DialogTitle>{scene ? t('auto.edit_scene') : t('auto.new_scene')}</DialogTitle>
                     <DialogDescription>{t('auto.scene_editor_hint')}</DialogDescription>
                 </DialogHeader>
-                <div className="grid gap-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="grid gap-1"><Label htmlFor="sc-name">{t('auto.name')}</Label><Input id="sc-name" value={name} onChange={(e) => setName(e.target.value)} /></div>
-                        <div className="grid gap-1"><Label htmlFor="sc-desc">{t('auto.description')}</Label><Input id="sc-desc" value={description} onChange={(e) => setDescription(e.target.value)} /></div>
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <Field label={t('auto.name')} htmlFor="sc-name"><Input id="sc-name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+                        <Field label={t('auto.description')} htmlFor="sc-desc" optional><Input id="sc-desc" value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
                     </div>
-                    <Label>{t('auto.steps')}</Label>
-                    {steps.map((s, i) => (
-                        <div key={i} className="grid gap-2 rounded-md border p-2 sm:grid-cols-[2rem_1fr_10rem_8rem_auto] sm:items-center">
-                            <span className="text-xs text-muted-foreground">{i + 1}</span>
-                            <TagPicker value={s.tag_id || undefined} onChange={(id) => setStep(i, { tag_id: id, value: kindOf(tags.find((tg) => tg.id === id)?.data_type) === 'bool' ? true : kindOf(tags.find((tg) => tg.id === id)?.data_type) === 'text' ? '' : 0 })} />
-                            <ValueInput type={typeOf(s.tag_id)} value={s.value} onChange={(v: ProgramValue) => setStep(i, { value: v })} />
-                            <div className="flex items-center gap-1" title={t('auto.delay_hint')}>
-                                <Input type="number" min={0} step={0.5} value={(s.delay_ms ?? 0) / 1000} disabled={i === 0}
-                                    onChange={(e) => setStep(i, { delay_ms: Math.round(Number(e.target.value) * 1000) })} />
-                                <span className="text-xs text-muted-foreground">s</span>
-                            </div>
-                            <div className="flex">
-                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" disabled={i === 0} aria-label={t('auto.up')} onClick={() => move(i, -1)}><ArrowUp size={14} /></Button>
-                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" disabled={i === steps.length - 1} aria-label={t('auto.down')} onClick={() => move(i, 1)}><ArrowDown size={14} /></Button>
-                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t('common.delete')} onClick={() => setSteps(steps.filter((_, j) => j !== i))}><X size={14} /></Button>
-                            </div>
+                    <FormSection title={t('auto.steps')}>
+                        {steps.length > 0 && (
+                            <ol className="divide-y rounded-md border">
+                                {steps.map((s, i) => (
+                                    <li key={i} className="grid gap-x-3 gap-y-2 p-3 sm:grid-cols-[1.25rem_minmax(0,1fr)_8rem_9rem_auto] sm:items-center">
+                                        <span className="text-sm font-semibold text-muted-foreground max-sm:hidden">{i + 1}</span>
+                                        <TagPicker value={s.tag_id || undefined} onChange={(id) => setStep(i, { tag_id: id, value: firstValue(id) })} />
+                                        <ValueInput type={typeOf(s.tag_id)} value={s.value} onChange={(v: ProgramValue) => setStep(i, { value: v })} />
+                                        {i === 0 ? <span className="text-sm text-muted-foreground">{t('auto.at_once')}</span> : (
+                                            <label className="flex items-center gap-2 text-sm" title={t('auto.delay_hint')}>
+                                                {t('auto.wait')}
+                                                <Input type="number" min={0} step={0.5} className="w-16 min-w-0 px-2 text-right" value={(s.delay_ms ?? 0) / 1000}
+                                                    onChange={(e) => setStep(i, { delay_ms: Math.round(Number(e.target.value) * 1000) })} />
+                                                s
+                                            </label>
+                                        )}
+                                        <div className="flex justify-end">
+                                            <IconButton icon={ArrowUp} label={t('auto.up')} disabled={i === 0} onClick={() => move(i, -1)} />
+                                            <IconButton icon={ArrowDown} label={t('auto.down')} disabled={i === steps.length - 1} onClick={() => move(i, 1)} />
+                                            <IconButton icon={Trash2} className="text-muted-foreground" label={t('auto.remove_step', { n: i + 1 })} onClick={() => setSteps(steps.filter((_, j) => j !== i))} />
+                                        </div>
+                                    </li>
+                                ))}
+                            </ol>
+                        )}
+                        <AddRow onClick={() => setSteps([...steps, { tag_id: 0, value: 0 }])}>{t('auto.add_step')}</AddRow>
+                    </FormSection>
+                    <FormSection title={t('auto.on_deactivate')}>
+                        <div>
+                            <SwitchLine checked={restore} onChange={setRestore}>{t('auto.restore')}</SwitchLine>
+                            <p className="mt-1 text-xs text-muted-foreground">{t('auto.restore_hint')}</p>
                         </div>
-                    ))}
-                    <Button type="button" variant="outline" size="sm" className="w-fit gap-1" onClick={() => setSteps([...steps, { tag_id: 0, value: 0 }])}><Plus size={14} />{t('auto.add_step')}</Button>
-                    <label className="flex items-center gap-2 text-sm"><Switch checked={restore} onCheckedChange={setRestore} />{t('auto.restore')}</label>
-                    <p className="text-xs text-muted-foreground -mt-2">{t('auto.restore_hint')}</p>
+                    </FormSection>
                 </div>
                 <DialogFooter>
+                    <MissingNote fields={[
+                        name.trim() === '' && t('auto.name'),
+                        steps.length === 0 && t('auto.missing_step'),
+                        steps.some((s) => !stepOk(s)) && t('auto.missing_step_values', { n: steps.map((s, i) => (stepOk(s) ? 0 : i + 1)).filter(Boolean).join(', ') }),
+                    ]} />
                     <Button variant="outline" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
                     <Button disabled={!valid || save.isPending} onClick={() => save.mutate()}>{t('common.save')}</Button>
                 </DialogFooter>
@@ -92,49 +117,76 @@ function SceneEditor({ scene, open, onOpenChange }: { scene?: Scene | null; open
     );
 }
 
-function SceneCard({ s, isAdmin, onEdit }: { s: Scene; isAdmin: boolean; onEdit: () => void }) {
+/** What a scene wrote the last times. */
+function SceneLogDialog({ s, onClose }: { s: Scene; onClose: () => void }) {
+    const { t } = useTranslation();
+    const runs = useQuery({ queryKey: ['automation-runs', 'scene', s.id], queryFn: () => automationApi.runs({ kind: 'scene', ref_id: s.id, limit: 20 }) });
+    return (
+        <Dialog open onOpenChange={(o) => !o && onClose()}>
+            <DialogContent className="max-w-4xl">
+                <DialogHeader>
+                    <DialogTitle>{t('auto.log_of', { name: s.name })}</DialogTitle>
+                    <DialogDescription>{t('auto.scene_log_hint')}</DialogDescription>
+                </DialogHeader>
+                {runs.isLoading ? <PageSkeleton rows={3} />
+                    : runs.error && !runs.data ? <ErrorState title={t('auto.log_failed')} error={runs.error} onRetry={() => void runs.refetch()} />
+                    : <div><RunsTable runs={runs.data ?? []} /></div>}
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function SceneRow({ s, isAdmin, onEdit, onLog }: { s: Scene; isAdmin: boolean; onEdit: () => void; onLog: () => void }) {
     const { t, i18n } = useTranslation();
     const qc = useQueryClient();
-    const [showLog, setShowLog] = useState(false);
-    const runs = useQuery({ queryKey: ['automation-runs', 'scene', s.id], queryFn: () => automationApi.runs({ kind: 'scene', ref_id: s.id, limit: 20 }), enabled: showLog });
+    const { data: tags = [] } = useOrgTags();
     const done = (msg: string) => () => {
         qc.invalidateQueries({ queryKey: ['automation-scenes'] });
         qc.invalidateQueries({ queryKey: ['automation-runs'] });
         showApiSuccess(msg);
     };
-    const activate = useMutation({ mutationFn: () => automationApi.activate(s.id), onSuccess: done(t('auto.scene_activated')), onError: (e) => showApiError(e) });
-    const deactivate = useMutation({ mutationFn: () => automationApi.deactivate(s.id), onSuccess: done(t('auto.scene_deactivated')), onError: (e) => showApiError(e) });
+    const refused = useRefusal();
+    const activate = useMutation({ mutationFn: () => automationApi.activate(s.id), onSuccess: done(t('auto.scene_activated')), onError: refused });
+    const deactivate = useMutation({ mutationFn: () => automationApi.deactivate(s.id), onSuccess: done(t('auto.scene_deactivated')), onError: refused });
     const del = useMutation({ mutationFn: () => automationApi.deleteScene(s.id), onSuccess: done(t('auto.deleted')), onError: (e) => showApiError(e) });
+    const valueOf = (st: SceneStep) => {
+        const unit = tags.find((x) => x.id === st.tag_id)?.eu_unit;
+        if (typeof st.value === 'boolean') return t(st.value ? 'auto.on' : 'auto.off');
+        const v = typeof st.value === 'number' ? st.value.toLocaleString(i18n.language, { maximumFractionDigits: 6 }) : st.value;
+        return unit ? `${v}\u00a0${unit}` : v;
+    };
+    const actions: (RowAction | false)[] = [
+        s.active && { id: 'deactivate', label: t('auto.deactivate'), primary: true, disabled: deactivate.isPending, onSelect: () => deactivate.mutate() },
+        { id: 'activate', label: t(s.active ? 'auto.activate_again' : 'auto.activate'), primary: !s.active, disabled: activate.isPending, onSelect: () => activate.mutate() },
+        { id: 'log', label: t('auto.log'), onSelect: onLog },
+        isAdmin && { id: 'edit', label: t('common.edit'), onSelect: onEdit },
+        isAdmin && { id: 'delete', label: t('common.delete'), destructive: true, separatorBefore: true, onSelect: () => void (async () => {
+            if (await confirmAction({ title: t('auto.delete_scene', { name: s.name }), destructive: true })) del.mutate();
+        })() },
+    ];
     return (
-        <Card>
-            <CardHeader className="pb-2">
-                <CardTitle className="text-base flex flex-wrap items-center gap-2">
-                    {s.name}
-                    {s.active && <StatusBadge tone="good">{t('auto.active')}</StatusBadge>}
-                    {s.restore_on_deactivate && <StatusBadge tone="info" dot={false}>{t('auto.restores')}</StatusBadge>}
-                    <span className="ml-auto flex gap-1">
-                        <Button size="sm" className="gap-1" disabled={activate.isPending} onClick={() => activate.mutate()}><Play size={14} />{t('auto.activate')}</Button>
-                        <Button size="sm" variant="outline" className="gap-1" disabled={deactivate.isPending || !s.active} onClick={() => deactivate.mutate()}><Square size={14} />{t('auto.deactivate')}</Button>
-                        {isAdmin && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={t('common.edit')} onClick={onEdit}><Pencil size={14} /></Button>}
-                        {isAdmin && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={t('common.delete')} onClick={async () => {
-                            if (await confirmAction({ title: t('auto.delete_scene', { name: s.name }), destructive: true })) del.mutate();
-                        }}><Trash2 size={14} /></Button>}
-                    </span>
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="text-sm space-y-2">
-                {s.description && <p className="text-muted-foreground">{s.description}</p>}
-                <ol className="list-decimal pl-5 text-xs">
+        <TableRow>
+            <TableCell className="align-top">
+                <span className="block"><span className="font-medium">{s.name}</span>
+                    {s.description && <span className="block text-xs text-muted-foreground">{s.description}</span>}</span>
+            </TableCell>
+            <TableCell className="align-top">
+                <ol className="grid gap-0.5">
                     {s.steps.map((st, i) => (
-                        <li key={i}>{st.delay_ms ? <span className="text-muted-foreground">{t('auto.after', { s: st.delay_ms / 1000 })} </span> : null}
-                            <span className="font-medium">{st.alias || `t${st.tag_id}`}</span> = <span className="font-mono">{String(st.value)}</span></li>
+                        <li key={i}>{st.alias || t('auto.tag_n', { id: st.tag_id })}: <span className="font-medium">{valueOf(st)}</span>
+                            {!!st.delay_ms && <span className="text-muted-foreground"> {t('auto.after', { s: st.delay_ms / 1000 })}</span>}</li>
                     ))}
                 </ol>
-                {s.activated_at && <p className="text-xs text-muted-foreground">{t('auto.activated_by', { at: new Date(s.activated_at).toLocaleString(i18n.language), by: s.activated_by })}</p>}
-                <Button variant="link" size="sm" className="px-0" onClick={() => setShowLog(!showLog)}>{showLog ? t('auto.hide_log') : t('auto.show_log')}</Button>
-                {showLog && <RunsTable runs={runs.data ?? []} />}
-            </CardContent>
-        </Card>
+            </TableCell>
+            <TableCell className="align-top">
+                <span className="block">
+                    <StatusBadge tone={s.active ? 'good' : 'neutral'}>{t(s.active ? 'auto.active' : 'auto.inactive')}</StatusBadge>
+                    {s.activated_at && <span className="block text-xs text-muted-foreground">{t('auto.activated_by', { at: fmtWhen(s.activated_at), by: s.activated_by })}</span>}
+                </span>
+            </TableCell>
+            <TableCell className="align-top">{t(s.restore_on_deactivate ? 'auto.restores' : 'auto.leaves')}</TableCell>
+            <TableCell className="align-top text-right"><RowActions label={s.name} actions={actions.filter((a): a is RowAction => !!a)} /></TableCell>
+        </TableRow>
     );
 }
 
@@ -143,22 +195,33 @@ export default function ScenesPage() {
     const { selectedOrgId } = useNavigationStore();
     const isAdmin = useAuthStore((st) => st.isAdmin());
     const [editing, setEditing] = useState<Scene | null | undefined>(undefined);
-    const list = useQuery({ queryKey: ['automation-scenes', selectedOrgId], queryFn: automationApi.scenes, enabled: !!selectedOrgId, refetchInterval: 15_000 });
-    if (!selectedOrgId) return <p className="p-6 text-muted-foreground">{t('auto.pick_org')}</p>;
+    const [logOf, setLogOf] = useState<Scene | null>(null);
+    const list = useQuery({ queryKey: ['automation-scenes', selectedOrgId], queryFn: automationApi.scenes, enabled: !!selectedOrgId, refetchInterval: livePoll(15_000) });
+    if (!selectedOrgId) return <PickOrg title={t('auto.scenes_title')} />;
     const rows = list.data ?? [];
+    const create = isAdmin && <Button onClick={() => setEditing(null)}><Plus size={16} />{t('auto.new_scene')}</Button>;
     return (
         <div className="space-y-4">
-            <PageHeader title={t('auto.scenes_title')} icon={Clapperboard} description={t('auto.scenes_hint')}
+            <PageHeader title={t('auto.scenes_title')} description={t('auto.scenes_hint')}
                 breadcrumbs={[{ label: t('auto.schedules_title'), to: '/automation' }, { label: t('auto.scenes_title') }]}
-                actions={isAdmin && <Button className="gap-1" onClick={() => setEditing(null)}><Plus size={14} />{t('auto.new_scene')}</Button>} />
-            <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()} skeleton="cards">
-                {rows.length === 0 ? <EmptyState icon={Clapperboard} title={t('auto.no_scenes')} description={t('auto.no_scenes_hint')} /> : (
-                    <div className="grid gap-3 lg:grid-cols-2">
-                        {rows.map((s) => <SceneCard key={s.id} s={s} isAdmin={isAdmin} onEdit={() => setEditing(s)} />)}
-                    </div>
-                )}
+                actions={rows.length > 0 && create} />
+            <QueryState isLoading={list.isLoading} error={list.data ? null : list.error} onRetry={() => void list.refetch()}>
+                <div className="overflow-hidden rounded-lg border bg-card">
+                    {rows.length === 0 ? <EmptyState icon={Clapperboard} title={t('auto.no_scenes')} description={t('auto.no_scenes_hint')} action={create || undefined} /> : (
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>{t('auto.name')}</TableHead><TableHead>{t('auto.writes')}</TableHead><TableHead>{t('auto.log_status')}</TableHead>
+                                    <TableHead>{t('auto.on_deactivate')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>{rows.map((s) => <SceneRow key={s.id} s={s} isAdmin={isAdmin} onEdit={() => setEditing(s)} onLog={() => setLogOf(s)} />)}</TableBody>
+                        </Table>
+                    )}
+                </div>
             </QueryState>
             {editing !== undefined && <SceneEditor scene={editing} open onOpenChange={(o) => !o && setEditing(undefined)} />}
+            {logOf && <SceneLogDialog s={logOf} onClose={() => setLogOf(null)} />}
         </div>
     );
 }

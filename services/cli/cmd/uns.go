@@ -81,7 +81,7 @@ var unsTreeCmd = &cobra.Command{
 		for _, c := range t.Children {
 			switch c.Kind {
 			case "measure":
-				v := "—"
+				v := "–"
 				if c.Value != nil {
 					v = fmt.Sprint(c.Value)
 					if c.Unit != "" {

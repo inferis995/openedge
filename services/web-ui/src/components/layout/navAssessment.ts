@@ -2,7 +2,7 @@
 // docs/modules/ASSESSMENT.md): kept here so that navigation.ts changes by one line
 // each. The module catalog's nav_paths hide them when the organization
 // switched the module off.
-import { ListChecks, ShieldCheck } from 'lucide-react';
+import { ListChecks, ShieldCheck } from '@/components/icons';
 import type { NavSection, SettingsItem } from './navigation';
 
 /** Sicurezza OT: the assessments and the remediation actions. */

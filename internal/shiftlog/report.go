@@ -97,7 +97,7 @@ func rowText(e *Entry, lang string) string {
 		text = word("[rif. voce ", "[re entry ") + strconv.FormatInt(*e.RefID, 10) + "] " + text
 	}
 	if len(e.OpenItems) > 0 {
-		text += " — " + word("Punti aperti: ", "Open items: ") + strings.Join(e.OpenItems, "; ")
+		text += ". " + word("Punti aperti: ", "Open items: ") + strings.Join(e.OpenItems, "; ")
 	}
 	if len(e.CorrectedBy) > 0 {
 		ids := make([]string, len(e.CorrectedBy))

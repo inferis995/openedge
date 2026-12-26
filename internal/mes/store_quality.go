@@ -477,9 +477,9 @@ func (s *Store) spcAlarm(ctx context.Context, org int, c *Characteristic, broken
 	if len(broken) > 0 && c.AlarmEventID == nil {
 		var parts []string
 		for _, r := range broken {
-			parts = append(parts, fmt.Sprintf("rule %d (%s)", r, spc.RuleNames[r]))
+			parts = append(parts, fmt.Sprintf("%s (regola %d)", spc.RuleNamesIt[r], r))
 		}
-		msg := fmt.Sprintf("SPC %s: out of statistical control, %s", c.Name, strings.Join(parts, ", "))
+		msg := fmt.Sprintf("SPC %s: fuori controllo statistico, %s", c.Name, strings.Join(parts, ", "))
 		id, err := s.Hooks.SPCAlarm(ctx, org, *c.TagID, true, 0, c.AlarmSeverity, msg, value, at)
 		if err != nil || id <= 0 {
 			return nil
@@ -489,7 +489,7 @@ func (s *Store) spcAlarm(ctx context.Context, org int, c *Characteristic, broken
 	}
 	if len(broken) == 0 && c.AlarmEventID != nil {
 		_, _ = s.Hooks.SPCAlarm(ctx, org, *c.TagID, false, *c.AlarmEventID, c.AlarmSeverity,
-			fmt.Sprintf("SPC %s: back in statistical control", c.Name), value, at)
+			fmt.Sprintf("SPC %s: di nuovo in controllo statistico", c.Name), value, at)
 		_, _ = s.DB.ExecContext(ctx, `UPDATE quality_characteristics SET alarm_event_id = NULL WHERE id = $1`, c.ID)
 		return nil
 	}

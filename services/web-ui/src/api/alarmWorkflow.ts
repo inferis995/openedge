@@ -288,7 +288,7 @@ export const alarmWorkflowApi = {
 
 /** Seconds as "1 h 05 min", "4 min", "12 s". */
 export function formatSeconds(s: number | null | undefined): string {
-    if (s === null || s === undefined || Number.isNaN(s)) return '—';
+    if (s === null || s === undefined || Number.isNaN(s)) return '–';
     const v = Math.round(s);
     if (v < 60) return `${v} s`;
     if (v < 3600) return `${Math.floor(v / 60)} min${v % 60 ? ` ${String(v % 60).padStart(2, '0')} s` : ''}`;

@@ -9,25 +9,36 @@ export interface ApiError {
 }
 
 /**
- * Format API error for display.
- *
- * The server's own message wins whenever there is one: "the site still has
- * areas" tells the user what to do, "Server error - please try again" does not.
+ * What a refusal says to the user. A code with a sentence of ours
+ * (`errors.code.*`) says it in their language; otherwise the server's own
+ * message wins whenever there is one: "the site still has areas" tells the
+ * user what to do, "Server error - please try again" does not.
  */
+export function refusalMessage(data: { message?: string; error?: string; code?: string } | undefined, status: number): string {
+    const ours = data?.code && `errors.code.${data.code}`;
+    // What the answer names (whose accounts, which piece) goes in the sentence.
+    if (ours && i18n.exists(ours)) {
+        const named = Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : v]));
+        return i18n.t(ours, { ...named, interpolation: { escapeValue: false } });
+    }
+    return data?.message || data?.error || getDefaultErrorMessage(status);
+}
+
+const notSigned = new WeakSet<object>();
+
+/** The person closed the signature dialog: the refusal that opened it is no error to report. */
+export function markNotSigned(error: object): void { notSigned.add(error); }
+
+/** Format API error for display. */
 export function formatApiError(error: unknown): ApiError {
     if (axios.isAxiosError(error)) {
+        if (notSigned.has(error)) return { message: i18n.t('errors.not_signed'), status: error.response?.status, code: 'NOT_SIGNED' };
         const axiosError = error as AxiosError<{ message?: string; error?: string; code?: string }>;
 
         if (axiosError.response) {
             const status = axiosError.response.status;
             const data = axiosError.response.data;
-            // An error with a code is said in the person's language, when
-            // there are words for it (errorCodes), with what the answer names.
-            const known = data?.code ? `errorCodes.${data.code}` : '';
-            const message = (known && i18n.exists(known) && i18n.t(known, { ...data, interpolation: { escapeValue: false } }))
-                || data?.message || data?.error || getDefaultErrorMessage(status);
-
-            return { message, status, code: data?.code };
+            return { message: refusalMessage(data, status), status, code: data?.code };
         }
 
         if (axiosError.request) {
@@ -61,6 +72,7 @@ function getDefaultErrorMessage(status: number): string {
  */
 export function showApiError(error: unknown, context?: string): void {
     const { message, code } = formatApiError(error);
+    if (code === 'NOT_SIGNED') return;
     toast.error(context || i18n.t('errors.title'), {
         description: message,
         duration: code === 'NETWORK_ERROR' ? 6000 : 5000,

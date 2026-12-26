@@ -4,14 +4,18 @@ import MqttDecoderSection from '@/components/gateways/MqttDecoderSection';
 import { OpcUaSecuritySection } from '@/components/gateways/OpcUaSecuritySection';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import type { EdgeAgent } from '@/api/edgeAgents';
+import { Loader2 } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { Field, FormError, PasswordInput } from '@/components/ui/field';
+import { Segmented } from '@/components/ui/filters';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { parseCoords, formatCoord } from '@/lib/coords';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { Area, CreateGatewayDto, Gateway } from '@/types';
+import { DriverIntro } from '@/components/gateways/DriverIntro';
+import { DriverPicker } from '@/components/gateways/DriverPicker';
+import { FieldGrid, Fold, FormSection, NumberInput, ToggleList, ToggleRow } from '@/components/gateways/formParts';
 import { TelecontrolConfigSection } from '@/components/gateways/TelecontrolConfigSection';
 import { SnmpConfigSection } from '@/components/gateways/SnmpConfigSection';
 import { EnipConfigSection } from '@/components/gateways/EnipConfigSection';
@@ -26,6 +30,8 @@ import { KnxConfigSection } from '@/components/gateways/KnxConfigSection';
 import { cleanKnxConfig, defaultKnxConfig, knxConfigForForm, KnxConfig } from '@/lib/knxConfig';
 import { BacnetConfigSection } from '@/components/gateways/BacnetConfigSection';
 import { BacnetConfig, bacnetConfigForForm, cleanBacnetConfig, defaultBacnetConfig } from '@/lib/bacnetConfig';
+import { isPolled } from '@/lib/gatewayDrivers';
+import { cn } from '@/lib/utils';
 
 // Extended DTO to include UI-specific fields or fields not yet in shared types
 interface ExtendedCreateGatewayDto extends Omit<CreateGatewayDto, 'connection_config'> {
@@ -96,9 +102,8 @@ interface Props {
 }
 
 /**
- * The form of a gateway, new or edited: the area, the driver and its
- * connection parameters. Moved out of the gateways page unchanged; the page
- * mounts it afresh for each gateway it opens.
+ * The form of a gateway, new or edited: the protocol, the name and area, the
+ * connection it asks for. The page mounts it afresh for each gateway it opens.
  */
 export function GatewayFormDialog({ open, onOpenChange, editing, areas, defaultAreaId, edgeAgents, create, update }: Props) {
     const { t } = useTranslation();
@@ -249,17 +254,29 @@ export function GatewayFormDialog({ open, onOpenChange, editing, areas, defaultA
         return connection_config;
     };
 
+    // What is missing is said on its field once a save was tried.
+    const [tried, setTried] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const driver = formData.driver_type ?? 'S7';
+    // A serial gateway has no address: demanding one refused a configuration
+    // that is perfectly valid.
+    const serial = driver === 'MODBUS_TCP' && formData.modbus_transport === 'rtu';
+    const missing = {
+        name: !formData.name,
+        area: !selectedAreaForCreate,
+        ip: (driver === 'S7' || driver === 'MODBUS_TCP') && !serial && !formData.ip_address,
+        device: serial && !formData.modbus_device,
+        endpoint: driver === 'OPC_UA' && !formData.endpoint,
+        lora_host: driver === 'LORAWAN' && !formData.lora_server_host,
+        lora_app: driver === 'LORAWAN' && !formData.lora_application_id,
+    };
+    const incomplete = Object.values(missing).some(Boolean);
+    const req = (k: keyof typeof missing) => (tried && missing[k] ? t('gatewaysPage.required') : undefined);
+
     const handleCreate = async () => {
-        if (!formData.name || !selectedAreaForCreate) return;
-        // IP is required for S7 and MODBUS_TCP only
-        const noIPDrivers = ['MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP', 'KNX_IP', 'MBUS', 'SNMP', 'ETHERNET_IP', 'WMBUS', 'IEC_104', 'DNP3'];
-        // A serial gateway has no address. Demanding one here is how the form
-        // refuses to save a configuration that is perfectly valid.
-        const isSerialModbus = formData.driver_type === 'MODBUS_TCP' && formData.modbus_transport === 'rtu';
-        if (isSerialModbus && !formData.modbus_device) return;
-        if (!isSerialModbus && !noIPDrivers.includes(formData.driver_type ?? '') && !formData.ip_address) return;
-        if (formData.driver_type === 'OPC_UA' && !formData.endpoint) return;
-        if (formData.driver_type === 'LORAWAN' && (!formData.lora_server_host || !formData.lora_application_id)) return;
+        setTried(true);
+        if (incomplete || saving) return;
+        setSaving(true);
 
         try {
             const connection_config = buildConnectionConfig();
@@ -280,6 +297,8 @@ export function GatewayFormDialog({ open, onOpenChange, editing, areas, defaultA
             onOpenChange(false);
         } catch (error) {
             console.error('Failed to save gateway', error);
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -424,391 +443,236 @@ export function GatewayFormDialog({ open, onOpenChange, editing, areas, defaultA
         loadGateway(editing);
     }
 
+    const text = (id: string, field: keyof ExtendedCreateGatewayDto, label: string, placeholder?: string,
+        opts: { error?: string; hint?: string; optional?: boolean; wide?: boolean } = {}) => (
+        <Field label={label} htmlFor={id} error={opts.error} hint={opts.hint} optional={opts.optional} className={cn('col-span-2', opts.wide && 'sm:col-span-4')}>
+            <Input id={id} value={String(formData[field] ?? '')} onChange={(e) => handleInputChange(field, e.target.value)}
+                placeholder={placeholder} aria-invalid={!!opts.error} autoComplete="off" spellCheck={false} />
+        </Field>
+    );
+    const number = (id: string, field: keyof ExtendedCreateGatewayDto, label: string, opts: { unit?: string; half?: boolean; fallback?: number } = {}) => (
+        <Field label={label} htmlFor={id} className={opts.half ? 'col-span-2' : undefined}>
+            <NumberInput id={id} unit={opts.unit} value={formData[field] as number | undefined}
+                onChange={(e) => handleInputChange(field, opts.fallback ? parseInt(e.target.value) || opts.fallback : parseInt(e.target.value))} />
+        </Field>
+    );
+    const secret = (id: string, field: keyof ExtendedCreateGatewayDto, label: string, placeholder?: string, optional = false) => (
+        <Field label={label} htmlFor={id} optional={optional} className="col-span-2">
+            <PasswordInput id={id} value={String(formData[field] ?? '')} onChange={(e) => handleInputChange(field, e.target.value)}
+                placeholder={placeholder} autoComplete="new-password" />
+        </Field>
+    );
+    const scan = isPolled(driver) && number('scan', 'scan_rate_ms', t('gatewaysPage.scan_rate'), { unit: 'ms' });
+    const chirpstack = formData.lora_server_type === 'chirpstack';
+    const positionBad = !!positionText.trim() && !parseCoords(positionText);
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-xl">
+        <DialogContent onOpenAutoFocus={(e) => { if (editing) { e.preventDefault(); document.getElementById('name')?.focus(); } }} className={updatingGatewayId ? 'max-w-3xl' : 'max-w-4xl'}>
             <DialogHeader>
                 <DialogTitle>{updatingGatewayId ? t('gatewaysPage.edit_title') : t('gatewaysPage.create_title')}</DialogTitle>
+                <DialogDescription>{updatingGatewayId ? editing?.name : t('gatewaysPage.create_desc')}</DialogDescription>
             </DialogHeader>
-            <div className="grid gap-4 py-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="grid gap-2">
-                        <Label htmlFor="area">{t('common.area')}</Label>
-                        <Select
-                            value={selectedAreaForCreate}
-                            onValueChange={setSelectedAreaForCreate}
-                        >
-                            <SelectTrigger>
-                                <SelectValue placeholder={t('common.select_area')} />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {areas.map((area) => (
-                                    <SelectItem key={area.id} value={area.id.toString()}>
-                                        {area.name}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
-                    <div className="grid gap-2">
-                        <Label htmlFor="driver">{t('gatewaysPage.driver_type')}</Label>
-                        <Select
-                            value={formData.driver_type}
-                            onValueChange={(val) => handleInputChange('driver_type', val)}
-                            disabled={!!updatingGatewayId} // Prevent changing driver type on edit
-                        >
-                            <SelectTrigger>
-                                <SelectValue placeholder={t('gatewaysPage.select_driver')} />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="S7">Siemens S7</SelectItem>
-                                <SelectItem value="MODBUS_TCP">Modbus TCP</SelectItem>
-                                <SelectItem value="MQTT">{t('gatewaysPage.driver_mqtt')}</SelectItem>
-                                <SelectItem value="OPC_UA">OPC UA</SelectItem>
-                                <SelectItem value="LORAWAN">LoRaWAN (TTN / ChirpStack)</SelectItem>
-                                <SelectItem value="BACNET_IP">BACnet/IP</SelectItem>
-                                <SelectItem value="KNX_IP">KNX/IP</SelectItem>
-                                <SelectItem value="MBUS">M-Bus</SelectItem>
-                                <SelectItem value="SNMP">SNMP</SelectItem>
-                                <SelectItem value="ETHERNET_IP">EtherNet/IP (CIP, Logix)</SelectItem>
-                                <SelectItem value="IEC_104">IEC 60870-5-104</SelectItem>
-                                <SelectItem value="DNP3">DNP3 (TCP)</SelectItem>
-                                <SelectItem value="WMBUS">Wireless M-Bus</SelectItem>
-                            </SelectContent>
-                        </Select>
-                        <p className="text-xs text-muted-foreground">{t(`driverCatalog.desc.${formData.driver_type}`)}</p>
-                    </div>
-                </div>
-
-                <div className="grid gap-2">
-                    <Label htmlFor="name">{t('gatewaysPage.name')}</Label>
-                    <Input
-                        id="name"
-                        value={formData.name}
-                        onChange={(e) => handleInputChange('name', e.target.value)}
-                        placeholder={t('gatewaysPage.name_placeholder')}
-                    />
-                </div>
-
-                {/* Posizione sulla mappa: una casella, come la si copia (Google
-                    Maps «39.35, 16.51», virgola italiana, gradi-minuti-secondi).
-                    Vuota: la mappa lo mostra nella sua area, da confermare. */}
-                <div className="grid gap-2">
-                    <Label htmlFor="position">{t('gatewaysPage.position')}</Label>
-                    <Input
-                        id="position"
-                        value={positionText}
-                        onChange={(e) => {
-                            const v = e.target.value;
-                            setPositionText(v);
-                            const parsed = v.trim() ? parseCoords(v) : null;
-                            setFormData((prev) => ({
-                                ...prev,
-                                latitude: parsed ? parsed.latitude : undefined,
-                                longitude: parsed ? parsed.longitude : undefined,
-                            }));
-                        }}
-                        placeholder="39.3592, 16.5142"
-                        aria-invalid={!!positionText.trim() && !parseCoords(positionText)}
-                    />
-                    <p className={`text-xs ${positionText.trim() && !parseCoords(positionText) ? 'text-destructive' : 'text-muted-foreground'}`}>
-                        {positionText.trim() && !parseCoords(positionText)
-                            ? t('gatewaysPage.position_invalid')
-                            : t('gatewaysPage.position_hint')}
-                    </p>
-                </div>
-
-                {/* Chi interroga questo gateway: il server, oppure una scatola.
-                    Compare appena esiste una scatola; senza scatole è sempre il
-                    server e un campo che non cambia niente confonde. */}
-                {edgeAgents.length > 0 && (
-                    <div className="grid gap-2">
-                        <Label htmlFor="edge_agent">{t('gatewaysPage.who_polls')}</Label>
-                        <Select
-                            value={String(formData.edge_agent_id ?? 0)}
-                            onValueChange={(val) => handleInputChange('edge_agent_id', parseInt(val))}
-                        >
-                            <SelectTrigger id="edge_agent">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="0">
-                                    {allBox
-                                        ? t('gatewaysPage.poller_all_box', { name: allBox.name })
-                                        : t('gatewaysPage.poller_server')}
-                                </SelectItem>
-                                {edgeAgents.map((a) => (
-                                    <SelectItem key={a.id} value={String(a.id)}>
-                                        {t('gatewaysPage.poller_box', { name: a.name, count: a.gateways })}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        <p className="text-[11px] text-muted-foreground">
-                            {t('gatewaysPage.who_polls_hint')}
-                        </p>
-                    </div>
+            {/* A gateway keeps its driver: the picker is only for a new one. */}
+            <div className={cn('grid gap-5', !updatingGatewayId && 'md:min-h-[35rem] md:grid-cols-[12.5rem_minmax(0,1fr)] md:gap-0')}>
+                {!updatingGatewayId && (
+                    <DriverPicker value={driver} onChange={(d) => handleInputChange('driver_type', d)}
+                        className="md:border-r md:pr-4" />
                 )}
+                <div className={cn('min-w-0 space-y-5', !updatingGatewayId && 'md:pl-6')}>
+                    <DriverIntro driver={driver} picked={!updatingGatewayId} />
 
-                {/* A serial Modbus gateway has no address, so the field goes
-                    away rather than sitting there empty and required. */}
-                {formData.driver_type !== 'MQTT' && formData.driver_type !== 'OPC_UA' && formData.driver_type !== 'LORAWAN'
-                    && formData.driver_type !== 'BACNET_IP' && formData.driver_type !== 'KNX_IP' && formData.driver_type !== 'MBUS'
-                    && formData.driver_type !== 'SNMP' && formData.driver_type !== 'ETHERNET_IP' && formData.driver_type !== 'WMBUS'
-                    && formData.driver_type !== 'IEC_104' && formData.driver_type !== 'DNP3'
-                    && !(formData.driver_type === 'MODBUS_TCP' && formData.modbus_transport === 'rtu') && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="grid gap-2">
-                            <Label htmlFor="ip">{t('gatewaysPage.ip')}</Label>
-                            <Input
-                                id="ip"
-                                value={formData.ip_address}
-                                onChange={(e) => handleInputChange('ip_address', e.target.value)}
-                                placeholder="192.168.1.10"
-                            />
-                        </div>
-                        <div className="grid gap-2">
-                            <Label htmlFor="scan">{t('gatewaysPage.scan_rate')}</Label>
-                            <Input
-                                id="scan"
-                                type="number"
-                                value={formData.scan_rate_ms}
-                                onChange={(e) => handleInputChange('scan_rate_ms', parseInt(e.target.value))}
-                            />
-                        </div>
-                    </div>
-                )}
-
-                {formData.driver_type === 'S7' && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-muted/50 rounded-md border">
-                        <div className="grid gap-2">
-                            <Label htmlFor="rack">Rack</Label>
-                            <Input
-                                id="rack"
-                                type="number"
-                                value={formData.rack}
-                                onChange={(e) => handleInputChange('rack', parseInt(e.target.value))}
-                            />
-                        </div>
-                        <div className="grid gap-2">
-                            <Label htmlFor="slot">Slot</Label>
-                            <Input
-                                id="slot"
-                                type="number"
-                                value={formData.slot}
-                                onChange={(e) => handleInputChange('slot', parseInt(e.target.value))}
-                            />
-                        </div>
-                    </div>
-                )}
-
-                {formData.driver_type === 'MODBUS_TCP' && (
-                    <>
-                        <div className="grid gap-2">
-                            <Label htmlFor="modbus_transport">{t('gatewaysPage.transport')}</Label>
-                            <Select
-                                value={formData.modbus_transport || 'tcp'}
-                                onValueChange={(v) => handleInputChange('modbus_transport', v)}
-                            >
-                                <SelectTrigger id="modbus_transport">
-                                    <SelectValue />
+                    <FieldGrid>
+                        <Field label={t('gatewaysPage.name')} htmlFor="name" error={req('name')} className="col-span-2">
+                            <Input id="name" value={formData.name} onChange={(e) => handleInputChange('name', e.target.value)}
+                                placeholder={t('gatewaysPage.name_placeholder')} aria-invalid={!!req('name')} />
+                        </Field>
+                        <Field label={t('common.area')} htmlFor="area" error={req('area')} className="col-span-2">
+                            <Select value={selectedAreaForCreate} onValueChange={setSelectedAreaForCreate}>
+                                <SelectTrigger id="area" aria-invalid={!!req('area')} className="aria-invalid:border-status-critical">
+                                    <SelectValue placeholder={t('common.select_area')} />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="tcp">{t('gatewaysPage.transport_tcp')}</SelectItem>
-                                    <SelectItem value="rtu">{t('gatewaysPage.transport_rtu')}</SelectItem>
-                                    <SelectItem value="rtuovertcp">{t('gatewaysPage.transport_rtuovertcp')}</SelectItem>
+                                    {areas.map((area) => (
+                                        <SelectItem key={area.id} value={area.id.toString()}>
+                                            {area.name}
+                                        </SelectItem>
+                                    ))}
                                 </SelectContent>
                             </Select>
-                            <p className="text-xs text-muted-foreground">
-                                {t('gatewaysPage.transport_hint')}
-                            </p>
-                        </div>
+                        </Field>
 
-                        {formData.modbus_transport === 'rtu' && (
+                        {/* Who polls it: the server, or an edge box. Only where there
+                            is a box: a field that changes nothing confuses. */}
+                        {edgeAgents.length > 0 && (
+                            <Field label={t('gatewaysPage.who_polls')} htmlFor="edge_agent" hint={t('gatewaysPage.who_polls_hint')} className="col-span-2 sm:col-span-4">
+                                <Select
+                                    value={String(formData.edge_agent_id ?? 0)}
+                                    onValueChange={(val) => handleInputChange('edge_agent_id', parseInt(val))}
+                                >
+                                    <SelectTrigger id="edge_agent">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="0">
+                                            {allBox
+                                                ? t('gatewaysPage.poller_all_box', { name: allBox.name })
+                                                : t('gatewaysPage.poller_server')}
+                                        </SelectItem>
+                                        {edgeAgents.map((a) => (
+                                            <SelectItem key={a.id} value={String(a.id)}>
+                                                {t('gatewaysPage.poller_box', { name: a.name, count: a.gateways })}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </Field>
+                        )}
+                    </FieldGrid>
+
+                    <FormSection title={t('gatewaysPage.section_connection')}>
+                        {driver === 'S7' && (
+                            <FieldGrid>
+                                {text('ip', 'ip_address', t('gatewaysPage.ip'), '192.168.1.10', { error: req('ip') })}
+                                {number('rack', 'rack', 'Rack')}
+                                {number('slot', 'slot', 'Slot')}
+                                {scan}
+                                <p className="col-span-2 self-end text-xs text-muted-foreground sm:col-span-3">{t('setup.s7_hint')}</p>
+                            </FieldGrid>
+                        )}
+
+                        {driver === 'MODBUS_TCP' && (
                             <>
-                                <div className="grid gap-2">
-                                    <Label htmlFor="modbus_device">{t('gatewaysPage.serial_device')}</Label>
-                                    <Input
-                                        id="modbus_device"
-                                        value={formData.modbus_device}
-                                        onChange={(e) => handleInputChange('modbus_device', e.target.value)}
-                                        placeholder="/dev/ttyUSB0"
-                                    />
-                                    <p className="text-xs text-muted-foreground">
-                                        {t('gatewaysPage.serial_device_hint')}
-                                    </p>
-                                </div>
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                                    <div className="grid gap-2">
-                                        <Label htmlFor="modbus_baud">Baud rate</Label>
-                                        <Input
-                                            id="modbus_baud"
-                                            type="number"
-                                            value={formData.modbus_baud_rate}
-                                            onChange={(e) => handleInputChange('modbus_baud_rate', parseInt(e.target.value))}
-                                        />
-                                    </div>
-                                    <div className="grid gap-2">
-                                        <Label htmlFor="modbus_parity">{t('gatewaysPage.parity')}</Label>
-                                        <Select
-                                            value={formData.modbus_parity || 'N'}
-                                            onValueChange={(v) => handleInputChange('modbus_parity', v)}
-                                        >
-                                            <SelectTrigger id="modbus_parity">
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="N">{t('gatewaysPage.parity_none')}</SelectItem>
-                                                <SelectItem value="E">{t('gatewaysPage.parity_even')}</SelectItem>
-                                                <SelectItem value="O">{t('gatewaysPage.parity_odd')}</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-                                    <div className="grid gap-2">
-                                        <Label htmlFor="modbus_databits">Data bits</Label>
-                                        <Input
-                                            id="modbus_databits"
-                                            type="number"
-                                            value={formData.modbus_data_bits}
-                                            onChange={(e) => handleInputChange('modbus_data_bits', parseInt(e.target.value))}
-                                        />
-                                    </div>
-                                    <div className="grid gap-2">
-                                        <Label htmlFor="modbus_stopbits">Stop bits</Label>
-                                        <Input
-                                            id="modbus_stopbits"
-                                            type="number"
-                                            value={formData.modbus_stop_bits}
-                                            onChange={(e) => handleInputChange('modbus_stop_bits', parseInt(e.target.value))}
-                                        />
-                                    </div>
-                                </div>
+                                <Field label={t('gatewaysPage.transport')} hint={t(`gatewaysPage.transport_hint_${formData.modbus_transport || 'tcp'}`)}>
+                                    <Segmented value={formData.modbus_transport || 'tcp'} onValueChange={(v) => handleInputChange('modbus_transport', v)}
+                                        label={t('gatewaysPage.transport')} className="w-full sm:w-fit" options={[
+                                            { value: 'tcp', label: t('gatewaysPage.transport_tcp') },
+                                            { value: 'rtu', label: t('gatewaysPage.transport_rtu') },
+                                            { value: 'rtuovertcp', label: t('gatewaysPage.transport_rtuovertcp') },
+                                        ]} />
+                                </Field>
+                                <FieldGrid>
+                                    {serial
+                                        ? text('modbus_device', 'modbus_device', t('gatewaysPage.serial_device'), '/dev/ttyUSB0', { error: req('device'), hint: t('gatewaysPage.serial_device_hint') })
+                                        : <>
+                                            {text('ip', 'ip_address', t('gatewaysPage.ip'), '192.168.1.10', { error: req('ip') })}
+                                            {number('port', 'port', t('gatewaysPage.port'))}
+                                        </>}
+                                    {number('slave', 'slave_id', 'Slave ID')}
+                                    {serial && scan}
+                                    {serial && (
+                                        <>
+                                            {number('modbus_baud', 'modbus_baud_rate', 'Baud rate')}
+                                            <Field label={t('gatewaysPage.parity')} htmlFor="modbus_parity">
+                                                <Select value={formData.modbus_parity || 'N'} onValueChange={(v) => handleInputChange('modbus_parity', v)}>
+                                                    <SelectTrigger id="modbus_parity"><SelectValue /></SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="N">{t('gatewaysPage.parity_none')}</SelectItem>
+                                                        <SelectItem value="E">{t('gatewaysPage.parity_even')}</SelectItem>
+                                                        <SelectItem value="O">{t('gatewaysPage.parity_odd')}</SelectItem>
+                                                    </SelectContent>
+                                                </Select>
+                                            </Field>
+                                            {number('modbus_databits', 'modbus_data_bits', 'Data bits')}
+                                            {number('modbus_stopbits', 'modbus_stop_bits', 'Stop bits')}
+                                        </>
+                                    )}
+                                    {!serial && scan}
+                                </FieldGrid>
+                                <ToggleList>
+                                    <ToggleRow label={t('gatewaysPage.zero_based')} checked={!!formData.zero_based} onChange={(v) => handleInputChange('zero_based', v)}
+                                        hint={t(formData.zero_based ? 'gatewaysPage.zero_based_on' : 'gatewaysPage.zero_based_off')} />
+                                </ToggleList>
                             </>
                         )}
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            {formData.modbus_transport !== 'rtu' && (
-                                <div className="grid gap-2">
-                                    <Label htmlFor="port">{t('gatewaysPage.port')}</Label>
-                                    <Input
-                                        id="port"
-                                        type="number"
-                                        value={formData.port}
-                                        onChange={(e) => handleInputChange('port', parseInt(e.target.value))}
-                                    />
-                                </div>
-                            )}
-                            <div className="grid gap-2">
-                                <Label htmlFor="slave">Slave ID</Label>
-                                <Input
-                                    id="slave"
-                                    type="number"
-                                    value={formData.slave_id}
-                                    onChange={(e) => handleInputChange('slave_id', parseInt(e.target.value))}
-                                />
-                            </div>
-                        </div>
+                        {driver === 'OPC_UA' && (
+                            <FieldGrid>
+                                <Field label={t('gatewaysPage.endpoint')} htmlFor="endpoint" error={req('endpoint')} className="col-span-2 sm:col-span-3">
+                                    <Input id="endpoint" value={formData.endpoint} onChange={(e) => handleInputChange('endpoint', e.target.value)}
+                                        placeholder="opc.tcp://192.168.1.10:4840" aria-invalid={!!req('endpoint')} autoComplete="off" spellCheck={false} />
+                                </Field>
+                                {scan}
+                            </FieldGrid>
+                        )}
 
-                        {/* Zero-Based Addressing Toggle */}
-                        <div className="flex items-center justify-between p-3 bg-muted/50 rounded-md border">
-                            <div>
-                                <Label htmlFor="zero_based" className="text-sm font-semibold">{t('gatewaysPage.zero_based')}</Label>
-                                <p className="text-xs text-muted-foreground mt-0.5">
-                                    {t('gatewaysPage.zero_based_hint')}
-                                </p>
-                            </div>
-                            <Switch
-                                id="zero_based"
-                                checked={formData.zero_based}
-                                onCheckedChange={(checked) => handleInputChange('zero_based', checked)}
-                            />
-                        </div>
+                        {driver === 'MQTT' && (
+                            <>
+                                <p className="text-sm text-muted-foreground">{t('gatewaysPage.broker_hint')}</p>
+                                <FieldGrid>
+                                    {text('broker_host', 'broker_host', t('gatewaysPage.broker_host'), 'mqtt.example.com', { optional: true })}
+                                    {number('broker_port', 'broker_port', t('gatewaysPage.port'), { fallback: 1883 })}
+                                    <div className="hidden sm:block" />
+                                    {text('broker_username', 'broker_username', t('gatewaysPage.username'), undefined, { optional: true })}
+                                    {secret('broker_password', 'broker_password', t('gatewaysPage.password'), undefined, true)}
+                                    {text('broker_client_id', 'broker_client_id', 'Client ID', t('gatewaysPage.client_id_placeholder'), { optional: true })}
+                                </FieldGrid>
+                                <ToggleList>
+                                    <ToggleRow label="TLS" hint={t('gatewaysPage.tls_hint')} checked={!!formData.broker_tls} onChange={(v) => handleInputChange('broker_tls', v)} />
+                                </ToggleList>
+                            </>
+                        )}
 
-                        {/* Dynamic Addressing Note */}
-                        <div className={`p-3 text-xs rounded-md border ${formData.zero_based ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800' : 'bg-primary/5 text-primary border-primary/20'}`}>
-                            <p className="font-semibold mb-1">{t('gatewaysPage.addr_title')}</p>
-                            {formData.zero_based ? (
-                                <>
-                                    <p>{t('gatewaysPage.addr_zero_before')}<strong>{t('gatewaysPage.addr_zero_strong')}</strong>{t('gatewaysPage.addr_zero_after')}</p>
-                                    <ul className="list-disc list-inside mt-1 space-y-0.5 opacity-90">
-                                        <li>{t('gatewaysPage.addr_address')} <strong>40000</strong> → {t('gatewaysPage.addr_register')} <strong>0</strong> (Holding)</li>
-                                        <li>{t('gatewaysPage.addr_address')} <strong>40001</strong> → {t('gatewaysPage.addr_register')} <strong>1</strong> (Holding)</li>
-                                        <li>{t('gatewaysPage.addr_address')} <strong>30000</strong> → {t('gatewaysPage.addr_register')} <strong>0</strong> (Input)</li>
-                                    </ul>
-                                </>
-                            ) : (
-                                <>
-                                    <p>{t('gatewaysPage.addr_one')}</p>
-                                    <ul className="list-disc list-inside mt-1 space-y-0.5 opacity-90">
-                                        <li>{t('gatewaysPage.addr_address')} <strong>40001</strong> → {t('gatewaysPage.addr_register')} <strong>0</strong> (Holding)</li>
-                                        <li>{t('gatewaysPage.addr_address')} <strong>40002</strong> → {t('gatewaysPage.addr_register')} <strong>1</strong> (Holding)</li>
-                                        <li>{t('gatewaysPage.addr_address')} <strong>30001</strong> → {t('gatewaysPage.addr_register')} <strong>0</strong> (Input)</li>
-                                    </ul>
-                                </>
-                            )}
-                        </div>
-                    </>
-                )}
+                        {driver === 'LORAWAN' && (
+                            <>
+                                <Field label={t('gatewaysPage.lora_server')}>
+                                    <Segmented value={formData.lora_server_type || 'ttn_v3'} onValueChange={(v) => handleInputChange('lora_server_type', v)}
+                                        label={t('gatewaysPage.lora_server')} className="w-full sm:w-fit" options={[
+                                            { value: 'ttn_v3', label: 'The Things Network v3' }, { value: 'chirpstack', label: 'ChirpStack v4' },
+                                        ]} />
+                                </Field>
+                                <FieldGrid>
+                                    {text('lora_host', 'lora_server_host', t('gatewaysPage.lora_host'), chirpstack ? 'localhost' : 'eu1.cloud.thethings.network', { error: req('lora_host') })}
+                                    {number('lora_port', 'lora_server_port', t('gatewaysPage.port'), { fallback: 1883 })}
+                                    <div className="hidden sm:block" />
+                                    {text('lora_app', 'lora_application_id', 'Application ID', chirpstack ? 'my-application' : 'my-app', { error: req('lora_app'), wide: true })}
+                                    {text('lora_user', 'lora_username', chirpstack ? t('gatewaysPage.lora_mqtt_username') : t('gatewaysPage.username'), chirpstack ? 'chirpstack' : 'my-app@ttn')}
+                                    {secret('lora_pass', 'lora_password', chirpstack ? t('gatewaysPage.lora_mqtt_password') : t('gatewaysPage.lora_api_key'), chirpstack ? undefined : 'NNSXS.XXXXXX')}
+                                </FieldGrid>
+                                <ToggleList>
+                                    <ToggleRow label="TLS" hint={t('gatewaysPage.tls_hint')} checked={!!formData.lora_tls_enabled} onChange={(v) => handleInputChange('lora_tls_enabled', v)} />
+                                </ToggleList>
+                            </>
+                        )}
 
-                {formData.driver_type === 'MQTT' && (
-                    <div className="space-y-4">
-                        <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 rounded-md border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-300">
-                            <p className="font-semibold mb-1">{t('gatewaysPage.mqtt_title')}</p>
-                            <ul className="list-disc list-inside space-y-0.5 text-emerald-700 dark:text-emerald-400">
-                                <li>{t('gatewaysPage.tag_code_before')}<strong>{t('gatewaysPage.tag_code')}</strong>{t('gatewaysPage.mqtt_code_after')}<code>wago/sensori/T1</code>)</li>
-                                <li>{t('gatewaysPage.mqtt_external')}</li>
-                                <li>{t('gatewaysPage.mqtt_json_before')}<code>json_path</code>{t('gatewaysPage.mqtt_json_after')}</li>
-                            </ul>
-                        </div>
+                        {driver === 'BACNET_IP' && (
+                            <BacnetConfigSection scan={scan}
+                                value={formData.bacnet_config ?? defaultBacnetConfig()}
+                                onChange={(c) => setFormData(prev => ({ ...prev, bacnet_config: c }))} />
+                        )}
+                        {driver === 'SNMP' && (
+                            <SnmpConfigSection scan={scan}
+                                value={formData.snmp_config ?? defaultSnmpConfig()}
+                                onChange={(c) => setFormData(prev => ({ ...prev, snmp_config: c }))} />
+                        )}
+                        {(driver === 'IEC_104' || driver === 'DNP3') && (
+                            <TelecontrolConfigSection key={driver} driver={driver}
+                                value={formData.telecontrol_config ?? defaultTelecontrolConfig(driver)}
+                                onChange={(c) => setFormData(prev => ({ ...prev, telecontrol_config: c }))} />
+                        )}
+                        {driver === 'ETHERNET_IP' && (
+                            <EnipConfigSection scan={scan}
+                                value={formData.enip_config ?? defaultEnipConfig()}
+                                onChange={(c) => setFormData(prev => ({ ...prev, enip_config: c }))} />
+                        )}
+                        {driver === 'WMBUS' && (
+                            <WmbusConfigSection
+                                value={formData.wmbus_config ?? defaultWmbusConfig()}
+                                onChange={(c) => setFormData(prev => ({ ...prev, wmbus_config: c }))} />
+                        )}
+                        {driver === 'MBUS' && (
+                            <MbusConfigSection scan={scan}
+                                value={formData.mbus_config ?? defaultMbusConfig()}
+                                onChange={(c) => setFormData(prev => ({ ...prev, mbus_config: c }))} />
+                        )}
+                        {driver === 'KNX_IP' && (
+                            <KnxConfigSection
+                                value={formData.knx_config ?? defaultKnxConfig()}
+                                onChange={(c) => setFormData(prev => ({ ...prev, knx_config: c }))} />
+                        )}
+                    </FormSection>
 
-                        {/* External broker (optional) */}
-                        <div className="space-y-3 border rounded-md p-3 bg-muted/30">
-                            <div>
-                                <p className="text-sm font-semibold">{t('gatewaysPage.broker_title')}</p>
-                                <p className="text-[11px] text-muted-foreground">
-                                    {t('gatewaysPage.broker_hint_before')}<strong>{t('gatewaysPage.broker_hint_strong')}</strong>{t('gatewaysPage.broker_hint_after')}
-                                </p>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                <div className="col-span-2 grid gap-1">
-                                    <Label htmlFor="broker_host" className="text-xs">{t('gatewaysPage.broker_host')}</Label>
-                                    <Input id="broker_host" value={formData.broker_host || ''}
-                                        onChange={(e) => handleInputChange('broker_host', e.target.value)}
-                                        placeholder={t('gatewaysPage.broker_host_placeholder')} />
-                                </div>
-                                <div className="grid gap-1">
-                                    <Label htmlFor="broker_port" className="text-xs">{t('gatewaysPage.port')}</Label>
-                                    <Input id="broker_port" type="number" value={formData.broker_port ?? 1883}
-                                        onChange={(e) => handleInputChange('broker_port', parseInt(e.target.value) || 1883)} />
-                                </div>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div className="grid gap-1">
-                                    <Label htmlFor="broker_username" className="text-xs">{t('gatewaysPage.username_optional')}</Label>
-                                    <Input id="broker_username" value={formData.broker_username || ''}
-                                        onChange={(e) => handleInputChange('broker_username', e.target.value)} autoComplete="off" />
-                                </div>
-                                <div className="grid gap-1">
-                                    <Label htmlFor="broker_password" className="text-xs">{t('gatewaysPage.password_optional')}</Label>
-                                    <Input id="broker_password" type="password" value={formData.broker_password || ''}
-                                        onChange={(e) => handleInputChange('broker_password', e.target.value)} autoComplete="new-password" />
-                                </div>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-                                <div className="grid gap-1">
-                                    <Label htmlFor="broker_client_id" className="text-xs">{t('gatewaysPage.client_id_optional')}</Label>
-                                    <Input id="broker_client_id" value={formData.broker_client_id || ''}
-                                        onChange={(e) => handleInputChange('broker_client_id', e.target.value)}
-                                        placeholder={t('gatewaysPage.client_id_placeholder')} />
-                                </div>
-                                <label className="flex items-center gap-2 pb-2 cursor-pointer">
-                                    <Switch checked={!!formData.broker_tls}
-                                        onCheckedChange={(v) => handleInputChange('broker_tls', v)} />
-                                    <span className="text-xs">{t('gatewaysPage.broker_tls')}</span>
-                                </label>
-                            </div>
-                        </div>
-
+                    {driver === 'MQTT' && (
                         <MqttDecoderSection
                             value={{
                                 decoder_preset: formData.decoder_preset || '',
@@ -817,256 +681,62 @@ export function GatewayFormDialog({ open, onOpenChange, editing, areas, defaultA
                                 alarms_on_history: !!formData.alarms_on_history,
                             }}
                             onChange={(d) => setFormData(prev => ({ ...prev, ...d }))} />
-                    </div>
-                )}
-
-                {formData.driver_type === 'BACNET_IP' && (
-                    <BacnetConfigSection
-                        value={formData.bacnet_config ?? defaultBacnetConfig()}
-                        onChange={(c) => setFormData(prev => ({ ...prev, bacnet_config: c }))} />
-                )}
-
-                {formData.driver_type === 'SNMP' && (
-                    <SnmpConfigSection
-                        value={formData.snmp_config ?? defaultSnmpConfig()}
-                        onChange={(c) => setFormData(prev => ({ ...prev, snmp_config: c }))} />
-                )}
-
-                {(formData.driver_type === 'IEC_104' || formData.driver_type === 'DNP3') && (
-                    <TelecontrolConfigSection
-                        driver={formData.driver_type}
-                        value={formData.telecontrol_config ?? defaultTelecontrolConfig(formData.driver_type)}
-                        onChange={(c) => setFormData(prev => ({ ...prev, telecontrol_config: c }))} />
-                )}
-                {formData.driver_type === 'ETHERNET_IP' && (
-                    <EnipConfigSection
-                        value={formData.enip_config ?? defaultEnipConfig()}
-                        onChange={(c) => setFormData(prev => ({ ...prev, enip_config: c }))} />
-                )}
-
-                {formData.driver_type === 'WMBUS' && (
-                    <WmbusConfigSection
-                        value={formData.wmbus_config ?? defaultWmbusConfig()}
-                        onChange={(c) => setFormData(prev => ({ ...prev, wmbus_config: c }))} />
-                )}
-
-                {formData.driver_type === 'MBUS' && (
-                    <MbusConfigSection
-                        value={formData.mbus_config ?? defaultMbusConfig()}
-                        onChange={(c) => setFormData(prev => ({ ...prev, mbus_config: c }))} />
-                )}
-
-                {formData.driver_type === 'KNX_IP' && (
-                    <KnxConfigSection
-                        value={formData.knx_config ?? defaultKnxConfig()}
-                        onChange={(c) => setFormData(prev => ({ ...prev, knx_config: c }))} />
-                )}
-
-                {formData.driver_type === 'LORAWAN' && (
-                    <div className="space-y-4">
-                        {/* Info box */}
-                        <div className="p-3 bg-violet-50 dark:bg-violet-950/30 rounded-md border border-violet-200 dark:border-violet-800 text-xs text-violet-800 dark:text-violet-300">
-                            <p className="font-semibold mb-1">{t('gatewaysPage.lora_title')}</p>
-                            <ul className="list-disc list-inside space-y-0.5 text-violet-700 dark:text-violet-400">
-                                <li>{t('gatewaysPage.lora_supports')} <strong>The Things Network v3</strong> {t('gatewaysPage.lora_and')} <strong>ChirpStack v4</strong></li>
-                                <li>{t('gatewaysPage.tag_code_before')}<strong>{t('gatewaysPage.tag_code')}</strong> = <code>{t('gatewaysPage.lora_code_pattern')}</code> ({t('gatewaysPage.eg')} <code>sensor-01/temperature</code>)</li>
-                                <li>{t('gatewaysPage.lora_special')} <code>rssi</code>, <code>snr</code>, <code>f_port</code></li>
-                                <li>{t('gatewaysPage.lora_wildcard_before')}<code>{t('gatewaysPage.lora_wildcard_pattern')}</code>{t('gatewaysPage.lora_wildcard_after')}</li>
-                            </ul>
-                        </div>
-
-                        {/* Server type */}
-                        <div className="grid gap-2">
-                            <Label className="text-xs">Network Server</Label>
-                            <Select value={formData.lora_server_type || 'ttn_v3'}
-                                onValueChange={v => handleInputChange('lora_server_type', v)}>
-                                <SelectTrigger><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="ttn_v3">The Things Network v3</SelectItem>
-                                    <SelectItem value="chirpstack">ChirpStack v4</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        {/* Application ID */}
-                        <div className="grid gap-2">
-                            <Label htmlFor="lora_app" className="text-xs">Application ID</Label>
-                            <Input id="lora_app" value={formData.lora_application_id || ''}
-                                onChange={e => handleInputChange('lora_application_id', e.target.value)}
-                                placeholder={formData.lora_server_type === 'chirpstack' ? 'my-application' : 'my-app (TTN Application ID)'}
-                            />
-                        </div>
-
-                        {/* Server host + port */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                            <div className="col-span-2 grid gap-1">
-                                <Label htmlFor="lora_host" className="text-xs">Server Host (MQTT)</Label>
-                                <Input id="lora_host" value={formData.lora_server_host || ''}
-                                    onChange={e => handleInputChange('lora_server_host', e.target.value)}
-                                    placeholder={formData.lora_server_type === 'chirpstack'
-                                        ? 'localhost'
-                                        : 'eu1.cloud.thethings.network'}
-                                />
-                            </div>
-                            <div className="grid gap-1">
-                                <Label htmlFor="lora_port" className="text-xs">{t('gatewaysPage.port')}</Label>
-                                <Input id="lora_port" type="number" value={formData.lora_server_port ?? 1883}
-                                    onChange={e => handleInputChange('lora_server_port', parseInt(e.target.value) || 1883)} />
-                            </div>
-                        </div>
-
-                        {/* Credentials */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="grid gap-1">
-                                <Label htmlFor="lora_user" className="text-xs">
-                                    {formData.lora_server_type === 'chirpstack' ? t('gatewaysPage.lora_mqtt_username') : t('gatewaysPage.lora_ttn_username')}
-                                </Label>
-                                <Input id="lora_user" value={formData.lora_username || ''}
-                                    onChange={e => handleInputChange('lora_username', e.target.value)}
-                                    placeholder={formData.lora_server_type === 'chirpstack' ? 'chirpstack' : 'my-app@ttn'}
-                                    autoComplete="off" />
-                            </div>
-                            <div className="grid gap-1">
-                                <Label htmlFor="lora_pass" className="text-xs">
-                                    {formData.lora_server_type === 'chirpstack' ? t('gatewaysPage.lora_mqtt_password') : t('gatewaysPage.lora_api_key')}
-                                </Label>
-                                <Input id="lora_pass" type="password" value={formData.lora_password || ''}
-                                    onChange={e => handleInputChange('lora_password', e.target.value)}
-                                    placeholder={formData.lora_server_type === 'chirpstack' ? '••••••••' : 'NNSXS.XXXXXX'}
-                                    autoComplete="new-password" />
-                            </div>
-                        </div>
-
-                        <label className="flex items-center gap-2 cursor-pointer">
-                            <Switch checked={!!formData.lora_tls_enabled}
-                                onCheckedChange={v => handleInputChange('lora_tls_enabled', v)} />
-                            <span className="text-xs">{t('gatewaysPage.lora_tls')}</span>
-                        </label>
-                    </div>
-                )}
-
-                {formData.driver_type === 'OPC_UA' && (
-                    <div className="space-y-4">
-                        <div className="grid gap-2">
-                            <Label htmlFor="endpoint">Endpoint URL</Label>
-                            <Input
-                                id="endpoint"
-                                value={formData.endpoint}
-                                onChange={(e) => handleInputChange('endpoint', e.target.value)}
-                                placeholder="opc.tcp://192.168.1.10:4840"
-                            />
-                        </div>
-                        <div className="grid gap-2">
-                            <Label htmlFor="scan">{t('gatewaysPage.scan_rate')}</Label>
-                            <Input
-                                id="scan"
-                                type="number"
-                                value={formData.scan_rate_ms}
-                                onChange={(e) => handleInputChange('scan_rate_ms', parseInt(e.target.value))}
-                            />
-                        </div>
-
+                    )}
+                    {driver === 'OPC_UA' && (
                         <OpcUaSecuritySection
                             gatewayId={updatingGatewayId}
-                            mode={formData.security_mode || 'None'}
-                            policy={formData.security_policy || 'Auto'}
-                            authMode={formData.auth_mode || 'Anonymous'}
-                            serverThumbprint={formData.server_thumbprint || ''}
+                            value={{
+                                security_mode: formData.security_mode || 'None',
+                                security_policy: formData.security_policy || 'Auto',
+                                server_thumbprint: formData.server_thumbprint || '',
+                                auth_mode: formData.auth_mode || 'Anonymous',
+                                username: formData.username || '',
+                                password: formData.password || '',
+                                cert_file: formData.cert_file || '',
+                                key_file: formData.key_file || '',
+                            }}
                             onChange={(field, val) => handleInputChange(field, val)}
                         />
+                    )}
 
-                        <div className="grid gap-2 border-t pt-4">
-                            <Label htmlFor="auth_mode">{t('gatewaysPage.auth_mode')}</Label>
-                            <Select
-                                value={formData.auth_mode || 'Anonymous'}
-                                onValueChange={(val) => handleInputChange('auth_mode', val)}
-                            >
-                                <SelectTrigger>
-                                    <SelectValue placeholder={t('gatewaysPage.select_auth_mode')} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="Anonymous">{t('gatewaysPage.auth_anonymous')}</SelectItem>
-                                    <SelectItem value="Username">{t('gatewaysPage.auth_username')}</SelectItem>
-                                    <SelectItem value="Certificate">{t('gatewaysPage.auth_certificate')}</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        {formData.auth_mode === 'Username' && (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div className="grid gap-2">
-                                    <Label htmlFor="username">{t('gatewaysPage.username')}</Label>
-                                    <Input
-                                        id="username"
-                                        value={formData.username}
-                                        onChange={(e) => handleInputChange('username', e.target.value)}
-                                        placeholder="admin"
-                                    />
-                                </div>
-                                <div className="grid gap-2">
-                                    <Label htmlFor="password">{t('gatewaysPage.password')}</Label>
-                                    <Input
-                                        id="password"
-                                        type="password"
-                                        value={formData.password}
-                                        onChange={(e) => handleInputChange('password', e.target.value)}
-                                        placeholder="••••••••"
-                                    />
-                                </div>
-                            </div>
-                        )}
-
-                        {formData.auth_mode === 'Certificate' && (
-                            <div className="grid gap-4 bg-muted/50 p-3 rounded-md border">
-                                <div className="grid gap-2">
-                                    <Label htmlFor="cert_file">{t('gatewaysPage.cert_file')}</Label>
-                                    <Input
-                                        id="cert_file"
-                                        value={formData.cert_file}
-                                        onChange={(e) => handleInputChange('cert_file', e.target.value)}
-                                        placeholder="/app/certs/client.pem"
-                                    />
-                                </div>
-                                <div className="grid gap-2">
-                                    <Label htmlFor="key_file">{t('gatewaysPage.key_file')}</Label>
-                                    <Input
-                                        id="key_file"
-                                        value={formData.key_file}
-                                        onChange={(e) => handleInputChange('key_file', e.target.value)}
-                                        placeholder="/app/certs/client.key"
-                                    />
-                                </div>
-                                <div className="text-xs text-muted-foreground mt-1">
-                                    {t('gatewaysPage.cert_hint_before')}<span className="font-semibold">driver-opcua</span>{t('gatewaysPage.cert_hint_after')}
-                                </div>
-                            </div>
-                        )}
-
-                        <div className="p-4 bg-indigo-50 dark:bg-indigo-950/30 rounded-md border border-indigo-200 dark:border-indigo-800 mt-2">
-                            <p className="font-semibold text-indigo-800 dark:text-indigo-300 mb-2">{t('gatewaysPage.opcua_title')}</p>
-                            <p className="text-sm text-indigo-700 dark:text-indigo-400 mb-2">
-                                {t('gatewaysPage.opcua_desc')}
-                            </p>
-                            <ul className="list-disc list-inside text-xs text-indigo-600 dark:text-indigo-400 space-y-1">
-                                <li>{t('gatewaysPage.opcua_step1')}</li>
-                                <li>{t('gatewaysPage.opcua_step2_before')}<strong>{t('gatewaysPage.opcua_browse')}</strong>{t('gatewaysPage.opcua_step2_after')}</li>
-                                <li>{t('gatewaysPage.tag_code_before')}<strong>{t('gatewaysPage.tag_code')}</strong> = OPC UA Node ID ({t('gatewaysPage.eg')} <code>ns=2;s=Temperature</code>)</li>
-                            </ul>
+                    <div>
+                        {/* One field, as people copy it (39.35, 16.51, or degrees and
+                            minutes). Empty: the map shows it in its area. */}
+                        <Fold title={t('gatewaysPage.position')} summary={positionText || t('gatewaysPage.position_none')} defaultOpen={!!positionText}>
+                            <Field label={t('gatewaysPage.position_label')} htmlFor="position" className="max-w-sm"
+                                hint={t('gatewaysPage.position_hint')} error={positionBad ? t('gatewaysPage.position_invalid') : undefined}>
+                                <Input
+                                    id="position"
+                                    value={positionText}
+                                    onChange={(e) => {
+                                        const v = e.target.value;
+                                        setPositionText(v);
+                                        const parsed = v.trim() ? parseCoords(v) : null;
+                                        setFormData((prev) => ({
+                                            ...prev,
+                                            latitude: parsed ? parsed.latitude : undefined,
+                                            longitude: parsed ? parsed.longitude : undefined,
+                                        }));
+                                    }}
+                                    placeholder="39.3592, 16.5142"
+                                    aria-invalid={positionBad}
+                                />
+                            </Field>
+                        </Fold>
+                        <div className="border-t">
+                            <ToggleRow label={t('gatewaysPage.enabled')} hint={t('gatewaysPage.enabled_hint')}
+                                checked={!!formData.enabled} onChange={(v) => handleInputChange('enabled', v)} />
                         </div>
                     </div>
-                )}
-
-                <div className="flex items-center space-x-2">
-                    <Switch
-                        id="enabled"
-                        checked={formData.enabled}
-                        onCheckedChange={(checked) => handleInputChange('enabled', checked)}
-                    />
-                    <Label htmlFor="enabled">{t('gatewaysPage.enabled')}</Label>
+                    {tried && incomplete && <FormError>{t('gatewaysPage.form_incomplete')}</FormError>}
                 </div>
             </div>
             <DialogFooter>
-                <Button onClick={handleCreate}>{updatingGatewayId ? t('gatewaysPage.save_update') : t('gatewaysPage.save_create')}</Button>
+                <Button variant="outline" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
+                <Button onClick={handleCreate} disabled={saving}>
+                    {saving && <Loader2 size={16} className="animate-spin" aria-hidden />}
+                    {updatingGatewayId ? t('gatewaysPage.save_update') : t('gatewaysPage.save_create')}
+                </Button>
             </DialogFooter>
         </DialogContent>
         </Dialog>

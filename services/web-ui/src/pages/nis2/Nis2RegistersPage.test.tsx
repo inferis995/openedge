@@ -136,6 +136,31 @@ describe('NIS2 registers', () => {
         expect(screen.getByRole('button', { name: 'Add: Continuity plan' })).toBeTruthy();
     });
 
+    it('gives the file to the new version, not to the document whose answer comes back', async () => {
+        const plain = { ...document_, versions: [document_.versions[1]] };
+        vi.spyOn(nis2RegistersApi, 'documents').mockResolvedValue([plain]);
+        // The server answers with the document (id 5), its new draft among the versions.
+        vi.spyOn(nis2RegistersApi, 'saveVersion').mockResolvedValue(document_);
+        const put = vi.spyOn(nis2RegistersApi, 'putVersionFile').mockResolvedValue({ id: 1, filename: 'v2.pdf', content_type: '', size: 1, sha256: '', uploaded_by: '', uploaded_at: '' });
+        renderPage('/nis2?tab=documents&open=5');
+        const dialog = await screen.findByRole('dialog', { name: 'Our policy' });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'New version' }));
+        // One thing to save at a time: the document's own Save waits.
+        expect(within(dialog).queryByRole('button', { name: 'Save' })).toBeNull();
+        const form = within(dialog).getByRole('form', { name: 'New version' });
+        fireEvent.change(within(form).getByLabelText('Version'), { target: { value: '2.0' } });
+        const file = new File(['x'], 'v2.pdf');
+        fireEvent.change(within(form).getByLabelText('File'), { target: { files: [file] } });
+        fireEvent.click(within(form).getByRole('button', { name: 'Save version' }));
+        await waitFor(() => expect(put).toHaveBeenCalledWith(2, 5, 12, file));
+    });
+
+    it('offers no second draft while one waits for approval', async () => {
+        renderPage('/nis2?tab=documents&open=5');
+        const dialog = await screen.findByRole('dialog', { name: 'Our policy' });
+        expect(within(dialog).queryByRole('button', { name: 'New version' })).toBeNull();
+    });
+
     it('asks why a supplier is relevant and leaves the asset links alone without the inventory', async () => {
         const save = vi.spyOn(nis2RegistersApi, 'saveSupplier').mockResolvedValue(supplier);
         renderPage('/nis2?tab=suppliers&open=9');
@@ -161,7 +186,7 @@ describe('NIS2 registers', () => {
         const dialog = await screen.findByRole('dialog');
         const input = within(dialog).getByLabelText('CSV or Excel file');
         fireEvent.change(input, { target: { files: [new File(['name'], 'a.csv')] } });
-        expect(await within(dialog).findByText(/country: two letters/)).toBeTruthy();
+        expect(await within(dialog).findByText(/Write the country with two letters/)).toBeTruthy();
         expect((within(dialog).getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(true);
         fireEvent.change(input, { target: { files: [new File(['name'], 'b.csv')] } });
         await waitFor(() => expect((within(dialog).getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(false));

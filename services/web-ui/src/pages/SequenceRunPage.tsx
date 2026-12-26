@@ -1,33 +1,36 @@
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, CheckCircle2, Circle, CircleDot, ListOrdered, Pause, Play, Square, XCircle } from 'lucide-react';
+import { Check, CheckCircle2, Circle, CircleDot, Pause, Play, Square, XCircle } from '@/components/icons';
 
 import { RunCommand, sequencesApi, StepStatus } from '@/api/sequences';
 import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
+import { lasting } from '@/components/batch/text';
 import { useCan } from '@/components/batch/useCan';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { NotSafetyBanner } from '@/components/sequences/common';
-import { formatTime, RUN_TONE, useTagNames } from '@/lib/sequences';
-import type { StatusTone } from '@/lib/status';
-
-const STEP_TONE: Record<StepStatus, StatusTone> = {
-    pending: 'neutral', running: 'info', done: 'good', timeout: 'warning', failed: 'critical', aborted: 'neutral',
-};
+import { useRunText } from '@/components/sequences/useRunText';
+import { useTagInfo } from '@/components/sequences/useTagInfo';
+import { formatTime, RUN_TONE } from '@/lib/sequences';
+import { livePoll } from '@/lib/livePoll';
+import { cn } from '@/lib/utils';
 
 function StepIcon({ status }: { status: StepStatus }) {
     switch (status) {
-        case 'done': return <CheckCircle2 size={18} className="text-status-good" />;
-        case 'running': return <CircleDot size={18} className="animate-pulse text-status-info" />;
-        case 'failed': case 'timeout': return <XCircle size={18} className="text-status-critical" />;
-        default: return <Circle size={18} className="text-muted-foreground" />;
+        case 'done': return <CheckCircle2 size={20} className="text-signal-good" />;
+        case 'running': return <CircleDot size={20} className="text-signal-info" />;
+        case 'failed': case 'timeout': return <XCircle size={20} className="text-signal-critical" />;
+        default: return <Circle size={20} className="text-signal-neutral" />;
     }
 }
+
+const span = (fromIso: string, to: number) => lasting((to - Date.parse(fromIso)) / 1000);
 
 /** A run of a sequence, live: each step, its phase, writes and timing; the
  * commands; the log. */
@@ -36,103 +39,158 @@ const SequenceRunPage = () => {
     const { id } = useParams();
     const qc = useQueryClient();
     const canOperate = useCan('can_write_tags');
-    const tagName = useTagNames();
+    const tag = useTagInfo();
+    const text = useRunText();
     const runId = Number(id);
     const { data: run, isLoading, error, refetch } = useQuery({
         queryKey: ['sequence-run', runId], queryFn: () => sequencesApi.run(runId), enabled: runId > 0,
-        refetchInterval: (q) => (q.state.data && ['completed', 'aborted', 'failed'].includes(q.state.data.status) ? false : 1000),
+        refetchInterval: (q) => (q.state.data && ['completed', 'aborted', 'failed'].includes(q.state.data.status) ? false : livePoll(1000)(q)),
     });
     const command = useMutation({
         mutationFn: (c: RunCommand) => sequencesApi.command(runId, c),
         onSuccess: () => void qc.invalidateQueries({ queryKey: ['sequence-run', runId] }),
         onError: (e) => showApiError(e),
     });
+    const live = run?.status === 'running' || run?.status === 'held';
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        if (!live) return;
+        const timer = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(timer);
+    }, [live]);
 
+    const crumbs = [{ label: t('sequences.seq.title'), to: '/sequences' }];
     if (isLoading) return <PageSkeleton />;
-    if (error || !run) return <ErrorState error={error} onRetry={() => void refetch()} />;
+    if (error || !run) {
+        return (
+            <div className="space-y-6">
+                <PageHeader breadcrumbs={crumbs} title={t('sequences.run.one', { id: runId || '' })} />
+                <ErrorState title={t('sequences.run.load_failed')} error={error} onRetry={() => void refetch()} />
+            </div>
+        );
+    }
 
-    const live = run.status === 'running' || run.status === 'held';
     const current = run.definition.steps[run.step];
+    const time = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString(i18n.language) : '');
+    const waiting = run.status === 'running' && run.phase === 'confirm' && !!current;
+    const askAbort = async () => {
+        if (await confirmAction({
+            title: t('sequences.seq.abort_confirm', { name: run.definition.name }), description: t('sequences.seq.abort_confirm_desc'),
+            confirmLabel: t('sequences.seq.abort'), destructive: true,
+        })) command.mutate('abort');
+    };
     return (
-        <div className="space-y-4">
-            <PageHeader title={t('sequences.run.title', { id: run.id, name: run.definition.name })} icon={ListOrdered}
-                secondaryActions={<Button variant="ghost" asChild><Link to="/sequences"><ArrowLeft size={14} className="mr-1" />{t('sequences.run.back')}</Link></Button>}>
-                <div className="flex flex-wrap items-center gap-2 text-sm">
+        <div className="space-y-6">
+            <PageHeader breadcrumbs={crumbs} title={run.definition.name}
+                actions={canOperate && live ? (<>
+                    <Button variant="outline" disabled={command.isPending} onClick={() => void askAbort()}><Square size={16} />{t('sequences.run.abort')}</Button>
+                    {run.status === 'running' && <Button variant="outline" onClick={() => command.mutate('hold')} disabled={command.isPending}>
+                        <Pause size={16} />{t('sequences.run.hold')}</Button>}
+                    {run.status === 'held' && <Button onClick={() => command.mutate('resume')} disabled={command.isPending}>
+                        <Play size={16} />{t('sequences.run.resume')}</Button>}
+                </>) : undefined}>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-sm text-muted-foreground">
                     <StatusBadge tone={RUN_TONE[run.status]} pulse={run.status === 'running'}>{t(`sequences.run.status.${run.status}`)}</StatusBadge>
-                    <span className="text-muted-foreground">{t('sequences.run.started')} {formatTime(run.started_at, i18n.language)} · {run.source}</span>
-                    {run.ended_at && <span className="text-muted-foreground">{t('sequences.run.ended_at')} {formatTime(run.ended_at, i18n.language)}</span>}
+                    <span>{t('sequences.run.one', { id: run.id })}</span>
+                    <span>{t('sequences.run.started')} {formatTime(run.started_at, i18n.language)}</span>
+                    <span>{t('sequences.run.lasts', { d: span(run.started_at, run.ended_at ? Date.parse(run.ended_at) : now) })}</span>
                 </div>
             </PageHeader>
-            <NotSafetyBanner />
-            {run.status === 'held' && run.held_reason && <p className="text-sm text-status-warning">{t('sequences.run.held', { reason: run.held_reason })}</p>}
-            {run.end_reason && <p className="text-sm text-muted-foreground">{t('sequences.run.ended', { reason: run.end_reason })}</p>}
-            {canOperate && live && (
-                <div className="flex flex-wrap gap-2">
-                    {run.status === 'running' && run.phase === 'confirm' && (
-                        <Button onClick={() => command.mutate('confirm')} disabled={command.isPending}>
-                            <CheckCircle2 size={16} className="mr-1" />{t('sequences.run.confirm')}</Button>
-                    )}
-                    {run.status === 'running' && <Button variant="outline" onClick={() => command.mutate('hold')} disabled={command.isPending}>
-                        <Pause size={16} className="mr-1" />{t('sequences.run.hold')}</Button>}
-                    {run.status === 'held' && <Button onClick={() => command.mutate('resume')} disabled={command.isPending}>
-                        <Play size={16} className="mr-1" />{t('sequences.run.resume')}</Button>}
-                    <Button variant="destructive" disabled={command.isPending} onClick={async () => {
-                        if (await confirmAction({ title: t('sequences.seq.abort_confirm', { name: run.definition.name }), destructive: true })) command.mutate('abort');
-                    }}><Square size={16} className="mr-1" />{t('sequences.run.abort')}</Button>
-                </div>
+
+            {/* What stops the run and waits for a person, before anything else. */}
+            {waiting && (
+                <Alert variant="info" className="px-4 py-4">
+                    <CircleDot aria-hidden />
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div className="min-w-0">
+                            <AlertTitle className="text-base">{current.confirm_message || t('sequences.run.waiting_confirm')}</AlertTitle>
+                            <AlertDescription className="text-muted-foreground">
+                                {current.confirm_message ? t('sequences.run.waiting_step', { n: run.step + 1, name: current.name }) : `${run.step + 1}. ${current.name}`}
+                            </AlertDescription>
+                        </div>
+                        {canOperate && (
+                            <Button size="lg" onClick={() => command.mutate('confirm')} disabled={command.isPending} className="max-sm:w-full">
+                                <Check size={18} />{t('sequences.run.confirm')}
+                            </Button>
+                        )}
+                    </div>
+                </Alert>
             )}
-            {run.status === 'running' && run.phase === 'confirm' && current && (
-                <div className="rounded-md border border-status-info/30 bg-status-info/10 p-3 text-sm">
-                    <div className="font-medium">{t('sequences.run.waiting_confirm')}</div>
-                    {current.confirm_message && <div>{current.confirm_message}</div>}
-                </div>
+            {run.status === 'held' && run.held_reason && (
+                <Alert variant="warning"><Pause aria-hidden /><AlertDescription>{text.outcome(run.held_reason, 'held')}</AlertDescription></Alert>
             )}
-            <ol className="space-y-2">
+            {run.end_reason && (
+                <Alert variant={run.status === 'failed' ? 'destructive' : 'default'}>
+                    <XCircle aria-hidden /><AlertDescription>{text.outcome(run.end_reason, 'ended')}</AlertDescription>
+                </Alert>
+            )}
+
+            <ol className="overflow-hidden rounded-lg border bg-card">
                 {run.steps.map((s, i) => {
                     const def = run.definition.steps[i];
                     const isCurrent = live && i === run.step;
                     return (
-                        <li key={i} className={`rounded-md border p-3 ${isCurrent ? 'border-status-info/50 bg-status-info/5' : ''}`}>
-                            <div className="flex flex-wrap items-center gap-2">
-                                <StepIcon status={s.status} />
-                                <span className="font-medium">{i + 1}. {s.name}</span>
-                                <StatusBadge tone={STEP_TONE[s.status]}>{t(`sequences.run.step_status.${s.status}`)}</StatusBadge>
-                                {isCurrent && run.phase && <span className="text-xs text-muted-foreground">{t(`sequences.run.phase.${run.phase}`)}</span>}
-                                <span className="ml-auto text-xs text-muted-foreground">
-                                    {formatTime(s.started_at, i18n.language)}{s.ended_at ? ` → ${formatTime(s.ended_at, i18n.language)}` : ''}
-                                </span>
-                            </div>
-                            <div className="mt-1 grid gap-0.5 pl-7 text-xs text-muted-foreground">
-                                {def?.writes.map((w, j) => {
-                                    const res = s.writes.find((x) => x.tag_id === w.tag_id);
-                                    return (
-                                        <span key={j} className={res && !res.ok ? 'text-status-critical' : ''}>
-                                            {tagName(w.tag_id)} ← {w.value}{res ? (res.ok ? ' ✓' : ` ✗ ${res.error ?? ''}`) : ''}
+                        <li key={i} aria-current={isCurrent ? 'step' : undefined}
+                            className={cn('flex gap-3 border-b border-l-4 border-l-transparent px-4 py-3 last:border-b-0', isCurrent && 'border-l-signal-info bg-muted/50')}>
+                            <span className="mt-0.5 shrink-0"><StepIcon status={s.status} /></span>
+                            <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-baseline gap-x-3">
+                                    <span className={cn('font-medium', s.status === 'pending' && 'text-muted-foreground')}>{i + 1}. {s.name}</span>
+                                    <span className={cn('text-sm', s.status === 'failed' || s.status === 'timeout' ? 'font-medium text-status-critical' : 'text-muted-foreground')}>
+                                        {isCurrent && run.phase
+                                            ? `${t(`sequences.run.phase.${run.phase}`)}, ${span(run.phase_since, now)}`
+                                            : t(`sequences.run.step_status.${s.status}`)}
+                                    </span>
+                                    {s.started_at && (
+                                        <span className="ml-auto whitespace-nowrap text-sm text-muted-foreground" title={formatTime(s.started_at, i18n.language)}>
+                                            {time(s.started_at)}{s.ended_at && ` (${span(s.started_at, Date.parse(s.ended_at))})`}
                                         </span>
-                                    );
-                                })}
-                                {def?.wait_until && <span className="font-mono">{t('sequences.seq.wait_until')}: {def.wait_until}</span>}
-                                {s.detail && <span>{s.detail}</span>}
+                                    )}
+                                </div>
+                                <ul className="mt-0.5 text-sm text-muted-foreground">
+                                    {def?.writes.map((w, j) => {
+                                        const res = s.writes.find((x) => x.tag_id === w.tag_id);
+                                        const bad = res && !res.ok;
+                                        return (
+                                            <li key={j} className={bad ? 'text-status-critical' : undefined}>
+                                                {bad
+                                                    ? t('sequences.run.write_failed', { tag: tag.name(w.tag_id), value: tag.value(w.tag_id, w.value), error: text.writeError(res.error ?? '') })
+                                                    : t(res ? 'sequences.run.write_done' : 'sequences.run.write_todo', { tag: tag.name(w.tag_id), value: tag.value(w.tag_id, w.value) })}
+                                            </li>
+                                        );
+                                    })}
+                                    {!!def?.delay_ms && <li>{t('sequences.run.then_wait', { d: lasting(def.delay_ms / 1000) })}</li>}
+                                    {def?.wait_until && <li>{t('sequences.seq.wait_until')} <span title={def.wait_until}>{text.condition(def.wait_until)}</span></li>}
+                                    {s.detail && !s.writes.some((x) => !x.ok) && <li className="break-words text-foreground first-letter:uppercase">{text.stepReason(s.detail)?.why ?? s.detail}</li>}
+                                </ul>
                             </div>
                         </li>
                     );
                 })}
             </ol>
-            <h2 className="pt-2 text-lg font-semibold">{t('sequences.common.log')}</h2>
-            <Table>
-                <TableHeader><TableRow>
-                    <TableHead>{t('sequences.common.at')}</TableHead><TableHead>{t('sequences.common.log')}</TableHead><TableHead>{t('sequences.common.detail')}</TableHead>
-                </TableRow></TableHeader>
-                <TableBody>
-                    {(run.log ?? []).map((ev) => (
-                        <TableRow key={ev.id}>
-                            <TableCell className="whitespace-nowrap text-xs">{formatTime(ev.at, i18n.language)}</TableCell>
-                            <TableCell className="text-xs">{ev.step >= 0 ? `${ev.step + 1} · ` : ''}{ev.kind}</TableCell>
-                            <TableCell className="text-xs">{ev.detail}</TableCell>
-                        </TableRow>
-                    ))}
-                </TableBody>
-            </Table>
+
+            {(run.log ?? []).length > 0 && (
+                <section className="space-y-3">
+                    <h2 className="text-base font-semibold">{t('sequences.common.log')}</h2>
+                    <ol className="divide-y rounded-lg border bg-card">
+                        {(run.log ?? []).map((ev) => {
+                            const step = ev.step >= 0 ? run.definition.steps[ev.step] : undefined;
+                            const detail = text.logDetail(ev, step?.name);
+                            return (
+                                <li key={ev.id} className="grid grid-cols-[5rem_minmax(0,1fr)] gap-x-4 px-4 py-2 text-sm sm:grid-cols-[5rem_15rem_minmax(0,1fr)]">
+                                    <time dateTime={ev.at} title={formatTime(ev.at, i18n.language)} className="text-muted-foreground">{time(ev.at)}</time>
+                                    <span>{t(`sequences.run.kind.${ev.kind}`, { defaultValue: ev.kind.replace(/_/g, ' ') })}</span>
+                                    <span className="break-words max-sm:col-start-2">
+                                        {step && <span className="block">{ev.step + 1}. {step.name}</span>}
+                                        {detail && <span className="block text-muted-foreground first-letter:uppercase">{detail}</span>}
+                                    </span>
+                                </li>
+                            );
+                        })}
+                    </ol>
+                </section>
+            )}
+            <NotSafetyBanner />
         </div>
     );
 };

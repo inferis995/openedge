@@ -118,13 +118,15 @@ export function parseHoliday(s: string): { kind: 'fixed' | 'dates'; value: strin
     return null;
 }
 
+/** The series of a chart, then the same lighter: as the printed report colours them (internal/reports/pdf.go). design-ok: data for the report and a colour input, which want a hex. */
+const BAND_COLORS = ['#0074b9', '#d57113', '#00a692', '#64399d', '#835a00', '#af4687', '#7ab4db', '#eab282', '#78cec3', '#ad95cb', '#bea778', '#d59dc0'];
+
 /** A default colour for a band without one, by position. */
 export function bandColor(cal: Calendar, key: string): string {
     const b = cal.bands.find((x) => x.key === key);
     if (b?.color) return b.color;
-    const palette = ['#dc2626', '#f59e0b', '#16a34a', '#2563eb', '#7c3aed', '#0891b2', '#db2777', '#65a30d'];
     const i = Math.max(0, cal.bands.findIndex((x) => x.key === key));
-    return palette[i % palette.length];
+    return BAND_COLORS[i % BAND_COLORS.length];
 }
 
 /** A calendar's JSON, or null when it is not one (the editor then shows the text). */

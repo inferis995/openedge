@@ -1,6 +1,6 @@
 // The menu entries of ISA-88 batch control (docs/modules/BATCH.md), in the
 // Produzione section; the module catalog hides them when the module is off.
-import { BookOpenCheck, FlaskConical, Wrench } from 'lucide-react';
+import { BookOpenCheck, FlaskConical, Wrench } from '@/components/icons';
 
 import type { NavItem } from './navigation';
 

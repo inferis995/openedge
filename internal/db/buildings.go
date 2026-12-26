@@ -251,6 +251,7 @@ var cmmsTables = []string{
 		updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 		UNIQUE (org_id, code)
 	)`,
+	`ALTER TABLE cmms_assets ADD COLUMN IF NOT EXISTS resource_id INT REFERENCES resources(id) ON DELETE SET NULL`, // a database of 4.0.0-rc.1
 	`CREATE TABLE IF NOT EXISTS cmms_parts (
 		id         SERIAL PRIMARY KEY,
 		org_id     INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,

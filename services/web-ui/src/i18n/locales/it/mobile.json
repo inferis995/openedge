@@ -10,37 +10,39 @@
       "favorites": "Preferiti",
       "plant": "Impianto",
       "menu": "Menu",
-      "unacked_one": "{{count}} allarme da riconoscere",
-      "unacked_other": "{{count}} allarmi da riconoscere"
+      "unacked_one": "{{count}} allarme da confermare",
+      "unacked_other": "{{count}} allarmi da confermare"
     },
     "login": {
       "show_password": "Mostra la password",
       "hide_password": "Nascondi la password"
     },
     "alarm": {
-      "back": "Allarmi",
+      "back": "Vai agli allarmi",
       "not_found": "Allarme non trovato",
       "not_found_desc": "Potrebbe essere stato cancellato, o appartiene a un'altra organizzazione.",
-      "value": "Valore",
+      "value": "Valore allo scatto",
       "raised": "Scattato",
       "cleared": "Rientrato",
       "where": "Dove",
       "address": "Indirizzo",
-      "acked_by": "Riconosciuto da",
+      "acked_by": "Confermato da",
       "comment": "Commento",
       "comment_label": "Commento (facoltativo)",
       "comment_placeholder": "Cosa hai trovato o fatto",
-      "ack_named": "Riconosci {{name}}",
-      "comment_label_required": "Commento (obbligatorio)"
+      "ack_named": "Conferma {{name}}",
+      "comment_label_required": "Commento (obbligatorio)",
+      "type": "Condizione",
+      "still_to_ack": "Rientrato da solo, manca la conferma."
     },
     "home": {
       "title": "L'impianto in breve",
       "alarms": "Allarmi",
       "all_alarms": "Tutti",
-      "no_unacked": "Nessun allarme da riconoscere.",
-      "unacked_one": "{{count}} allarme da riconoscere ({{critical}} critici)",
-      "unacked_other": "{{count}} allarmi da riconoscere ({{critical}} critici)",
-      "acked": "riconosciuto",
+      "no_unacked": "Nessun allarme da confermare.",
+      "unacked_one": "{{count}} allarme da confermare ({{critical}} critici)",
+      "unacked_other": "{{count}} allarmi da confermare ({{critical}} critici)",
+      "acked": "confermato",
       "favorite_values": "Valori preferiti",
       "manage": "Gestisci",
       "no_favorites": "Ancora nessun preferito",
@@ -54,27 +56,31 @@
       "machine_alarms_other": "{{count}} allarmi",
       "gateways": "Gateway",
       "gateways_ok": "Tutti in linea",
-      "gateways_offline_one": "{{count}} non in linea",
-      "gateways_offline_other": "{{count}} non in linea",
+      "gateways_offline_one": "{{count}} non risponde",
+      "gateways_offline_other": "{{count}} non rispondono",
       "gw_online": "In linea",
-      "gw_offline": "Non in linea",
+      "gw_offline": "Non risponde",
       "gw_disabled": "Disattivato",
-      "no_gateways": "Nessun gateway in questa organizzazione."
+      "no_gateways": "Nessun gateway in questa organizzazione.",
+      "alarms_failed": "Gli allarmi non sono stati caricati."
     },
     "favorites": {
       "title": "Preferiti",
-      "subtitle": "I tag e le macchine della tua home mobile, in quest'ordine.",
+      "subtitle": "I tag e le macchine che vedi per primi sul telefono, in quest'ordine.",
       "add_tag": "Aggiungi un tag",
       "search_placeholder": "Cerca un tag per nome o indirizzo",
       "no_match": "Nessun tag trovato.",
-      "machines_hint": "Macchine: apri l'esploratore dell'impianto e tocca la stella",
       "add": "Aggiungi ai preferiti",
       "remove": "Togli dai preferiti",
       "remove_named": "Togli {{name}} dai preferiti",
       "move_up": "Sposta su {{name}}",
       "move_down": "Sposta giù {{name}}",
       "added": "Aggiunto ai preferiti",
-      "save_failed": "Non è stato possibile aggiornare i preferiti"
+      "save_failed": "Non è stato possibile aggiornare i preferiti",
+      "machines_text": "Per aggiungere una macchina, tocca la stella",
+      "machines_link": "nell'esploratore dell'impianto",
+      "empty_desc": "Cerca un tag qui sopra, o metti la stella a una macchina nell'esploratore dell'impianto.",
+      "load_failed": "I preferiti non sono stati caricati"
     },
     "push": {
       "title": "Notifiche push",
@@ -116,10 +122,9 @@
       "devices": "I miei dispositivi",
       "no_devices": "Nessun dispositivo riceve le notifiche.",
       "unnamed": "Dispositivo",
-      "this_one": "questo",
-      "last_ok": "ultima consegna {{ago}}",
-      "last_error": "errore: {{error}}",
-      "never": "ancora nessuna consegna",
+      "last_ok": "Ultima consegna {{ago}}",
+      "last_error": "Errore: {{error}}",
+      "never": "Ancora nessuna consegna",
       "remove_named": "Rimuovi {{name}}"
     }
   }

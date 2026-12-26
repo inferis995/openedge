@@ -1,71 +1,107 @@
-import { useEffect, useState, useMemo } from 'react';
-import { Server, Wifi, WifiOff, ShieldCheck, ShieldAlert, Search } from 'lucide-react';
-import { infrastructureApi, GatewayInfraEntry, InfrastructureResponse } from '@/api/infrastructure';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { infrastructureApi, type GatewayInfraEntry, type InfrastructureResponse } from '@/api/infrastructure';
+import { RefreshCw, Server } from '@/components/icons';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import { Button } from '@/components/ui/button';
+import { DataTablePagination } from '@/components/ui/data-table';
+import { EmptyState } from '@/components/ui/empty-state';
+import { SearchInput, Segmented, Toolbar } from '@/components/ui/filters';
+import { IconButton } from '@/components/ui/icon-button';
+import { NativeSelect } from '@/components/ui/native-select';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { KpiGrid, KpiTile } from '@/components/verticals/kit';
+import { usePagination } from '@/hooks/useDataTable';
+import { when } from '@/lib/backup';
+import { driverLabel, gatewayName, type DriverType } from '@/lib/gatewayDrivers';
+import { startLoad } from '@/lib/startLoad';
 
 type ViewMode = 'table' | 'tree';
 type FilterStatus = 'all' | 'online' | 'offline';
 
+const COLUMNS = 7;
+const Missing = () => <span className="text-muted-foreground">–</span>;
+
 const InfrastructurePage = () => {
-    const { t, i18n } = useTranslation();
+    const { t } = useTranslation();
     const [data, setData] = useState<InfrastructureResponse | null>(null);
+    const [error, setError] = useState<unknown>(null);
+    // True from the start: the effect reads the list straight away.
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
     const [driverFilter, setDriverFilter] = useState('');
     const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
     const [viewMode, setViewMode] = useState<ViewMode>('table');
 
-    useEffect(() => {
-        infrastructureApi.list().then(setData).catch((err: unknown) => {
-            console.error('Failed to load infrastructure data', err);
-        }).finally(() => setLoading(false));
-    }, []);
-
-    const driverTypes = useMemo(() => {
-        if (!data) return [];
-        return [...new Set(data.gateways.map(g => g.driver_type))].sort();
-    }, [data]);
-
-    const filtered = useMemo(() => {
-        if (!data) return [];
-        return data.gateways.filter(g => {
-            const searchLower = search.toLowerCase();
-            const matchesSearch = !search ||
-                g.name.toLowerCase().includes(searchLower) ||
-                g.org_name.toLowerCase().includes(searchLower) ||
-                g.host.toLowerCase().includes(searchLower);
-            const matchesDriver = !driverFilter || g.driver_type === driverFilter;
-            const matchesStatus = statusFilter === 'all' ||
-                (statusFilter === 'online' && g.online) ||
-                (statusFilter === 'offline' && !g.online);
-            return matchesSearch && matchesDriver && matchesStatus;
-        });
-    }, [data, search, driverFilter, statusFilter]);
-
-    const groupedByOrg = useMemo(() => {
-        const groups = new Map<string, GatewayInfraEntry[]>();
-        for (const g of filtered) {
-            const key = g.org_name;
-            if (!groups.has(key)) groups.set(key, []);
-            const arr = groups.get(key);
-            if (arr) arr.push(g);
-            else groups.set(key, [g]);
+    const fetchData = useCallback(async () => {
+        try {
+            setData(await infrastructureApi.list());
+            setError(null);
+        } catch (e) {
+            console.error('Failed to load infrastructure data', e);
+            setError(e);
+        } finally {
+            setLoading(false);
         }
-        return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
-    }, [filtered]);
+    }, []);
+    const load = () => {
+        setLoading(true);
+        void fetchData();
+    };
+    useEffect(() => { startLoad(fetchData); }, [fetchData]);
 
-    if (loading) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <div className="text-muted-foreground">{t('common.loading')}</div>
-            </div>
-        );
-    }
+    const driverTypes = useMemo(() => [...new Set((data?.gateways ?? []).map((g) => g.driver_type))].sort(), [data]);
+
+    const rows = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        const found = (data?.gateways ?? []).filter((g) =>
+            (!q || [g.name, g.org_name, g.host].some((s) => s.toLowerCase().includes(q)))
+            && (!driverFilter || g.driver_type === driverFilter)
+            && (statusFilter === 'all' || (statusFilter === 'online') === g.online));
+        return viewMode === 'tree' ? [...found].sort((a, b) => a.org_name.localeCompare(b.org_name)) : found;
+    }, [data, search, driverFilter, statusFilter, viewMode]);
+    const { visible, ...pagination } = usePagination(rows, 50);
+
+    const perOrg = useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const g of rows) counts.set(g.org_name, (counts.get(g.org_name) ?? 0) + 1);
+        return counts;
+    }, [rows]);
+
+    const row = (g: GatewayInfraEntry) => (
+        <TableRow key={g.id}>
+            <TableCell>
+                <div>
+                    <div className="font-medium">{gatewayName({ name: g.name, driver_type: g.driver_type as DriverType })}</div>
+                    {viewMode === 'table' && <div className="text-xs text-muted-foreground">{g.org_name}</div>}
+                </div>
+            </TableCell>
+            <TableCell>
+                <div>
+                    <div>{driverLabel(g.driver_type)}</div>
+                    {g.host && <div className="break-all font-mono text-xs text-muted-foreground">{g.host}{g.port ? `:${g.port}` : ''}</div>}
+                </div>
+            </TableCell>
+            <TableCell>
+                <div>
+                    {g.online
+                        ? <StatusBadge tone="good">{t('infrastructurePage.online')}</StatusBadge>
+                        : <StatusBadge tone={g.enabled ? 'critical' : 'neutral'}>{t(g.enabled ? 'infrastructurePage.offline' : 'coreTables.gw.status_disabled')}</StatusBadge>}
+                    {g.last_seen_at && <div className="whitespace-nowrap text-xs text-muted-foreground">{when(g.last_seen_at)}</div>}
+                </div>
+            </TableCell>
+            <TableCell>{t(g.tls_enabled ? 'common.yes' : 'common.no')}</TableCell>
+            <TableCell>{t(g.mqtt_auth ? 'common.yes' : 'common.no')}</TableCell>
+            <TableCell>{g.agent_version ?? <Missing />}</TableCell>
+            <TableCell className="text-right">{g.tag_count}</TableCell>
+        </TableRow>
+    );
+
+    const filtering = !!search.trim() || !!driverFilter || statusFilter !== 'all';
+    const clear = () => { setSearch(''); setDriverFilter(''); setStatusFilter('all'); };
 
     return (
         <div className="space-y-6">
@@ -73,190 +109,83 @@ const InfrastructurePage = () => {
                 icon={Server}
                 title={t('nav.infrastructure')}
                 description={t('infrastructurePage.subtitle')}
+                actions={<IconButton icon={RefreshCw} label={t('common.refresh')} variant="outline" onClick={load} disabled={loading} spin={loading} />}
             />
 
-            {/* Summary */}
-            {data && (
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <Card>
-                        <CardContent className="pt-6 text-center">
-                            <div className="text-3xl font-bold">{data.summary.total}</div>
-                            <div className="text-sm text-muted-foreground mt-1">{t('infrastructurePage.stat_total')}</div>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardContent className="pt-6 text-center">
-                            <div className="text-3xl font-bold text-status-good">{data.summary.online}</div>
-                            <div className="text-sm text-muted-foreground mt-1">{t('infrastructurePage.online')}</div>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardContent className="pt-6 text-center">
-                            <div className="text-3xl font-bold text-status-critical">{data.summary.offline}</div>
-                            <div className="text-sm text-muted-foreground mt-1">{t('infrastructurePage.offline')}</div>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardContent className="pt-6 text-center">
-                            <div className="text-3xl font-bold text-status-warning">{data.summary.tls_missing}</div>
-                            <div className="text-sm text-muted-foreground mt-1">{t('infrastructurePage.stat_tls_missing')}</div>
-                        </CardContent>
-                    </Card>
-                </div>
-            )}
+            {!data && loading && <PageSkeleton rows={8} />}
+            {!data && !loading && <ErrorState title={t('infrastructurePage.load_failed')} error={error} onRetry={load} />}
 
-            {/* Filters */}
-            <Card>
-                <CardHeader>
-                    <div className="flex flex-wrap gap-3 items-center">
-                        <div className="relative flex-1 min-w-48">
-                            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                            <Input
-                                placeholder={t('infrastructurePage.search_placeholder')}
-                                value={search}
-                                onChange={e => setSearch(e.target.value)}
-                                className="pl-8"
-                            />
-                        </div>
-                        <select
-                            className="border rounded-md px-3 py-2 text-sm bg-background"
-                            value={driverFilter}
-                            onChange={e => setDriverFilter(e.target.value)}
-                        >
-                            <option value="">{t('infrastructurePage.all_drivers')}</option>
-                            {driverTypes.map(d => (
-                                <option key={d} value={d}>{d}</option>
-                            ))}
-                        </select>
-                        <select
-                            className="border rounded-md px-3 py-2 text-sm bg-background"
-                            value={statusFilter}
-                            onChange={e => setStatusFilter(e.target.value as FilterStatus)}
-                        >
-                            <option value="all">{t('infrastructurePage.all_status')}</option>
-                            <option value="online">{t('infrastructurePage.online')}</option>
-                            <option value="offline">{t('infrastructurePage.offline')}</option>
-                        </select>
-                        <div className="flex border rounded-md overflow-hidden">
-                            <button
-                                className={cn('px-3 py-2 text-sm', viewMode === 'table' ? 'bg-primary text-primary-foreground' : 'bg-background')}
-                                onClick={() => setViewMode('table')}
-                            >
-                                {t('infrastructurePage.view_table')}
-                            </button>
-                            <button
-                                className={cn('px-3 py-2 text-sm border-l', viewMode === 'tree' ? 'bg-primary text-primary-foreground' : 'bg-background')}
-                                onClick={() => setViewMode('tree')}
-                            >
-                                {t('infrastructurePage.view_tree')}
-                            </button>
-                        </div>
-                    </div>
-                </CardHeader>
-                <CardContent className="p-0">
-                    {viewMode === 'table' ? (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="border-b bg-muted/50">
-                                        <th className="text-left p-3 font-medium">{t('common.name')}</th>
-                                        <th className="text-left p-3 font-medium">{t('common.organization')}</th>
-                                        <th className="text-left p-3 font-medium">Host/IP</th>
-                                        <th className="text-left p-3 font-medium">{t('infrastructurePage.col_port')}</th>
-                                        <th className="text-left p-3 font-medium">Driver</th>
-                                        <th className="text-left p-3 font-medium">{t('infrastructurePage.col_status')}</th>
-                                        <th className="text-left p-3 font-medium">TLS</th>
-                                        <th className="text-left p-3 font-medium">{t('infrastructurePage.col_auth')}</th>
-                                        <th className="text-left p-3 font-medium">{t('infrastructurePage.col_last_seen')}</th>
-                                        <th className="text-left p-3 font-medium">{t('infrastructurePage.col_version')}</th>
-                                        <th className="text-left p-3 font-medium">{t('infrastructurePage.col_tags')}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {filtered.map(g => (
-                                        <tr key={g.id} className="border-b hover:bg-muted/30">
-                                            <td className="p-3 font-medium">{g.name}</td>
-                                            <td className="p-3 text-muted-foreground">{g.org_name}</td>
-                                            <td className="p-3 font-mono text-xs">{g.host || '-'}</td>
-                                            <td className="p-3 font-mono text-xs">{g.port || '-'}</td>
-                                            <td className="p-3">
-                                                <Badge variant="outline" className="text-xs">{g.driver_type}</Badge>
-                                            </td>
-                                            <td className="p-3">
-                                                {g.online ? (
-                                                    <span className="flex items-center gap-1 text-status-good">
-                                                        <Wifi className="h-3 w-3" /> {t('infrastructurePage.online')}
-                                                    </span>
-                                                ) : (
-                                                    <span className="flex items-center gap-1 text-status-critical">
-                                                        <WifiOff className="h-3 w-3" /> {t('infrastructurePage.offline')}
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td className="p-3">
-                                                {g.tls_enabled
-                                                    ? <ShieldCheck className="h-4 w-4 text-status-good" />
-                                                    : <ShieldAlert className="h-4 w-4 text-status-critical" />
-                                                }
-                                            </td>
-                                            <td className="p-3">
-                                                {g.mqtt_auth
-                                                    ? <ShieldCheck className="h-4 w-4 text-status-good" />
-                                                    : <ShieldAlert className="h-4 w-4 text-status-critical" />
-                                                }
-                                            </td>
-                                            <td className="p-3 text-xs text-muted-foreground">
-                                                {g.last_seen_at
-                                                    ? new Date(g.last_seen_at).toLocaleString(i18n.language)
-                                                    : '-'}
-                                            </td>
-                                            <td className="p-3 font-mono text-xs">{g.agent_version ?? '-'}</td>
-                                            <td className="p-3 text-center">{g.tag_count}</td>
-                                        </tr>
-                                    ))}
-                                    {filtered.length === 0 && (
-                                        <tr>
-                                            <td colSpan={11} className="p-8 text-center text-muted-foreground">
-                                                {t('infrastructurePage.none_found')}
-                                            </td>
-                                        </tr>
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
+            {data && (
+                <>
+                    {!!error && <ErrorState title={t('infrastructurePage.load_failed')} error={error} onRetry={load} className="py-4" />}
+                    <KpiGrid className="md:grid-cols-4 xl:grid-cols-4">
+                        <KpiTile label={t('infrastructurePage.stat_total')} value={data.summary.total} />
+                        <KpiTile label={t('infrastructurePage.online')} value={data.summary.online} />
+                        <KpiTile label={t('infrastructurePage.offline')} value={data.summary.offline} tone={data.summary.offline > 0 ? 'critical' : undefined} />
+                        <KpiTile label={t('infrastructurePage.stat_tls_missing')} value={data.summary.tls_missing} tone={data.summary.tls_missing > 0 ? 'warning' : undefined} />
+                    </KpiGrid>
+
+                    {data.gateways.length === 0 ? (
+                        <EmptyState icon={Server} className="rounded-lg border bg-card" title={t('infrastructurePage.none')} description={t('infrastructurePage.none_desc')} />
                     ) : (
-                        <div className="divide-y">
-                            {groupedByOrg.map(([orgName, gateways]) => (
-                                <div key={orgName}>
-                                    <div className="px-4 py-2 bg-muted/30 font-semibold text-sm flex items-center gap-2">
-                                        <Server className="h-4 w-4" />
-                                        {orgName}
-                                        <Badge variant="outline" className="ml-auto">{t('infrastructurePage.gateway_count', { count: gateways.length })}</Badge>
-                                    </div>
-                                    {gateways.map(g => (
-                                        <div key={g.id} className="flex items-center gap-3 px-8 py-2 hover:bg-muted/20 text-sm">
-                                            <span className={g.online ? 'text-status-good' : 'text-status-critical'}>
-                                                {g.online ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-                                            </span>
-                                            <span className="font-medium">{g.name}</span>
-                                            <Badge variant="outline" className="text-xs">{g.driver_type}</Badge>
-                                            <span className="font-mono text-xs text-muted-foreground">{g.host || '-'}:{g.port || '-'}</span>
-                                            {g.tls_enabled
-                                                ? <ShieldCheck className="h-3 w-3 text-status-good ml-auto" />
-                                                : <ShieldAlert className="h-3 w-3 text-status-critical ml-auto" />
-                                            }
-                                            <span className="text-xs text-muted-foreground">{t('infrastructurePage.tag_count', { count: g.tag_count })}</span>
-                                        </div>
-                                    ))}
+                        <section className="space-y-3">
+                            <Toolbar>
+                                <SearchInput value={search} onValueChange={setSearch} placeholder={t('infrastructurePage.search_placeholder')} className="sm:w-72" />
+                                <NativeSelect value={driverFilter} onChange={(e) => setDriverFilter(e.target.value)} aria-label={t('coreTables.gw.filter_driver')} className="max-sm:flex-1 sm:w-44">
+                                    <option value="">{t('infrastructurePage.all_drivers')}</option>
+                                    {driverTypes.map((d) => <option key={d} value={d}>{driverLabel(d)}</option>)}
+                                </NativeSelect>
+                                <NativeSelect value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as FilterStatus)} aria-label={t('infrastructurePage.col_status')} className="max-sm:flex-1 sm:w-40">
+                                    <option value="all">{t('infrastructurePage.all_status')}</option>
+                                    <option value="online">{t('infrastructurePage.online')}</option>
+                                    <option value="offline">{t('infrastructurePage.offline')}</option>
+                                </NativeSelect>
+                                <Segmented value={viewMode} onValueChange={setViewMode} label={t('infrastructurePage.view')} className="sm:ml-auto" options={[
+                                    { value: 'table', label: t('infrastructurePage.view_table') },
+                                    { value: 'tree', label: t('infrastructurePage.view_tree') },
+                                ]} />
+                            </Toolbar>
+
+                            {rows.length === 0 ? (
+                                <EmptyState icon={Server} className="rounded-lg border bg-card" title={t('infrastructurePage.none_found')}
+                                    action={filtering ? <Button variant="outline" size="sm" onClick={clear}>{t('infrastructurePage.clear')}</Button> : undefined} />
+                            ) : (
+                                <div className="overflow-hidden rounded-lg border bg-card">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>{t('infrastructurePage.col_gateway')}</TableHead>
+                                                <TableHead>{t('infrastructurePage.col_address')}</TableHead>
+                                                <TableHead>{t('infrastructurePage.col_state_seen')}</TableHead>
+                                                <TableHead>TLS</TableHead>
+                                                <TableHead>{t('infrastructurePage.col_auth')}</TableHead>
+                                                <TableHead>{t('infrastructurePage.col_version')}</TableHead>
+                                                <TableHead className="text-right">{t('infrastructurePage.col_tags')}</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {visible.map((g, i) => (
+                                                <Fragment key={g.id}>
+                                                    {viewMode === 'tree' && visible[i - 1]?.org_name !== g.org_name && (
+                                                        <TableRow className="bg-muted/40 hover:bg-muted/40">
+                                                            <TableCell colSpan={COLUMNS}>
+                                                                <span className="font-semibold">{g.org_name}</span>
+                                                                <span className="ml-2 text-muted-foreground">{t('infrastructurePage.gateway_count', { count: perOrg.get(g.org_name) ?? 0 })}</span>
+                                                            </TableCell>
+                                                        </TableRow>
+                                                    )}
+                                                    {row(g)}
+                                                </Fragment>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
                                 </div>
-                            ))}
-                            {groupedByOrg.length === 0 && (
-                                <div className="p-8 text-center text-muted-foreground">{t('infrastructurePage.none_found')}</div>
                             )}
-                        </div>
+                            <DataTablePagination {...pagination} />
+                        </section>
                     )}
-                </CardContent>
-            </Card>
+                </>
+            )}
         </div>
     );
 };

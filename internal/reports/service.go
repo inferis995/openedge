@@ -605,7 +605,7 @@ func (s *Service) deliver(ctx context.Context, j *Job) error {
 		total += f.Size
 	}
 	useLink := s.PublicURL != "" && len(s.LinkKey) > 0 && total > settings.LinkThresholdKB*1024
-	subject := fmt.Sprintf("[OpenEdge] %s — %s", entry.Title, period)
+	subject := fmt.Sprintf("[OpenEdge] %s, %s", entry.Title, period)
 	var body strings.Builder
 	fmt.Fprintf(&body, "%s\n%s: %s (%s)\n\n", entry.Title, "Periodo / Period", period, entry.Timezone)
 	details := map[string]interface{}{"recipients": to, "size": total}

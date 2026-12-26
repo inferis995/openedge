@@ -177,7 +177,7 @@ func sendNotice(ctx context.Context, db *sql.DB, m *notice) error {
 			_ = rows.Close()
 		}
 		if len(to) > 0 {
-			if err := notifications.SendMail(ctx, db, to, "OpenEdge · "+m.Subject, m.Body, nil); err != nil {
+			if err := notifications.SendMail(ctx, db, to, "OpenEdge: "+m.Subject, m.Body, nil); err != nil {
 				errs = append(errs, "email: "+err.Error())
 			}
 		}

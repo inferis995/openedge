@@ -1,5 +1,5 @@
 import { Suspense, useEffect } from 'react';
-import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import {
@@ -8,22 +8,24 @@ import {
 import { useNavigation } from '@/hooks/useNavigation';
 import { PageErrorBoundary } from '@/components/ErrorBoundary';
 import PageLoading from '@/components/PageLoading';
+import { NativeSelect } from '@/components/ui/native-select';
 import { SettingsAreaProvider } from '@/components/settings/SettingsPageHeader';
 
 /**
  * Impostazioni: every setting of the product in one place, its own menu on
- * the left (a scrolling row of sections on a phone), the open entry on the
- * right. An entry the user's role or the organization's modules do not allow
- * goes back to the first one they may open.
+ * the left (a list to pick from on a phone), the open entry on the right. An
+ * entry the user's role or the organization's modules do not allow goes back
+ * to the first one they may open.
  */
 export default function SettingsLayout() {
     const { t } = useTranslation();
     const { pathname } = useLocation();
+    const navigate = useNavigate();
     const { settings, access, pageGate } = useNavigation();
 
-    // On a phone the menu is one scrolling row: bring the open entry into view.
+    // The menu is longer than the window: bring the open entry into view.
     useEffect(() => {
-        document.querySelector('[data-settings-nav] [aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+        document.querySelector('[data-settings-nav] [aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
     }, [pathname]);
 
     const hit = findSettingsItem(settings, pathname);
@@ -40,32 +42,35 @@ export default function SettingsLayout() {
 
     return (
         <div className="grid gap-6 lg:grid-cols-[224px_minmax(0,1fr)] lg:items-start lg:gap-10">
+            {/* Forty entries in a strip to push sideways cannot be found with a
+                thumb: on a phone the menu is the phone's own list. */}
+            <div className="lg:hidden">
+                <NativeSelect aria-label={t('nav.settings')} className="w-full" value={hit.item.path} onChange={(e) => navigate(e.target.value)}>
+                    {settings.map((section) => (
+                        <optgroup key={section.key} label={t(section.key)}>
+                            {section.items.map((item) => <option key={item.path} value={item.path}>{t(item.key)}</option>)}
+                        </optgroup>
+                    ))}
+                </NativeSelect>
+            </div>
             <nav data-settings-nav aria-label={t('nav.settings')}
-                className="-mx-4 min-w-0 px-4 lg:sticky lg:top-0 lg:mx-0 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto lg:px-0 [scrollbar-width:thin]">
-                <h2 className="mb-2 hidden px-3 text-base font-semibold tracking-tight lg:block">{t('nav.settings')}</h2>
-                {/* Two levels, told apart by weight and not by icons: the
-                    section is a quiet label, its entries the links (the
-                    section's icon used to repeat on its first entry). */}
-                <ul className="flex gap-1 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible lg:pb-0 [scrollbar-width:none]">
-                    {settings.map((section, si) => (
-                        <li key={section.key} className="contents lg:block">
-                            <p className={cn('hidden px-3 pb-1 text-xs font-medium text-muted-foreground lg:block', si > 0 && 'pt-4')}>
-                                {t(section.key)}
-                            </p>
-                            <ul className="contents lg:block lg:space-y-px">
+                className="hidden min-w-0 lg:sticky lg:top-0 lg:block lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto [scrollbar-width:thin]">
+                <h2 className="mb-3 px-3 text-base font-semibold">{t('nav.settings')}</h2>
+                {/* Two levels told apart by weight: icons would only repeat
+                    those of the main menu beside it. */}
+                <ul className="space-y-4">
+                    {settings.map((section) => (
+                        <li key={section.key}>
+                            <p className="px-3 pb-1 text-sm font-semibold">{t(section.key)}</p>
+                            <ul className="space-y-px">
                                 {section.items.map((item) => {
                                     const active = item.path === hit.item.path;
                                     return (
-                                        <li key={item.path} className="shrink-0">
+                                        <li key={item.path}>
                                             <Link to={item.path} aria-current={active ? 'page' : undefined}
-                                                className={cn(
-                                                    'flex items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm transition-colors lg:whitespace-normal',
-                                                    active
-                                                        ? 'bg-muted font-medium text-foreground'
-                                                        : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-                                                )}>
-                                                <item.icon className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-muted-foreground/80')} aria-hidden />
-                                                <span>{t(item.key)}</span>
+                                                className={cn('block rounded-md px-3 py-1 text-sm transition-colors focus-visible:-outline-offset-2',
+                                                    active ? 'bg-primary/10 font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}>
+                                                {t(item.key)}
                                             </Link>
                                         </li>
                                     );

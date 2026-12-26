@@ -94,6 +94,7 @@ export interface CreateSiteDto {
 export interface CreateAreaDto {
     site_id: number;
     name: string;
+    boundary?: Record<string, unknown> | null;
     org_id?: number; // Helper for passing context to API layer
 }
 
@@ -129,6 +130,8 @@ export interface CreateTagDto {
     data_type: 'BOOL' | 'INT' | 'REAL' | 'DINT' | 'STRING';
     historize: boolean;
     deadband_value?: number;
+    /** The name the server reads the historian's deadband from. */
+    historize_deadband?: number;
     json_path?: string; // MQTT only — empty = whole payload
     // EU Scaling
     scaling_enabled?: boolean;

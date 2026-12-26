@@ -93,10 +93,10 @@ export interface Threat {
 export type CmKind = 'manual' | 'assessment' | 'vulnerability' | 'ids';
 export interface Countermeasure {
     id?: string; kind: CmKind; ref?: number; label: string; reduces: 'likelihood' | 'impact'; levels: number; note?: string;
-    effective?: boolean; credit?: number; reason?: string;
+    effective?: boolean; credit?: number; reason?: string; reason_code?: string; reason_args?: Record<string, string>;
 }
 
-export interface Factor { kind: string; reason: string; delta: number }
+export interface Factor { kind: string; reason: string; delta: number; open: number; kev: number; critical: number }
 export interface RiskResult {
     impact: number; impact_category: string; inherent: number; inherent_band: string; residual_likelihood: number; residual_impact: number;
     residual: number; residual_band: string; tolerable: boolean; suggested_likelihood: number; factors: Factor[] | null; explanation: string[];

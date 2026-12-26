@@ -115,6 +115,6 @@ describe('forms', () => {
     it('writes a draft as text to paste', () => {
         const t = draftText({ stage_name: 'Pre-notifica', number: 'INC-2026-0001', reference: 'Art. 23(4)(a)',
             entity: [{ label: 'Denominazione', value: 'Acme' }], fields: [{ label: 'Titolo', value: '' }] });
-        expect(t).toBe('Pre-notifica — INC-2026-0001\nArt. 23(4)(a)\n\nDenominazione: Acme\nTitolo: —');
+        expect(t).toBe('Pre-notifica, INC-2026-0001\nArt. 23(4)(a)\n\nDenominazione: Acme\nTitolo: –');
     });
 });

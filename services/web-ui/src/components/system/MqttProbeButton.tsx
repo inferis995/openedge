@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, Loader2, PlugZap, XCircle } from 'lucide-react';
+import { CheckCircle2, Loader2, PlugZap, XCircle } from '@/components/icons';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { testMqttBroker, type MqttProbeResult } from '@/api/system';
 import { showApiError } from '@/lib/api-error-handler';
@@ -39,28 +40,22 @@ export default function MqttProbeButton({ target, host, port, username, password
     };
 
     return (
-        <div className="space-y-2">
-            <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => void run()} disabled={busy || !host.trim()}>
-                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlugZap className="h-3.5 w-3.5" />}
+        <div className="space-y-3">
+            <Button type="button" variant="outline" size="sm" onClick={() => void run()} disabled={busy || !host.trim()}>
+                {busy ? <Loader2 className="size-4 animate-spin" /> : <PlugZap className="size-4" />}
                 {t('mqttSettings.test')}
             </Button>
             {result && (
-                <div className={`text-xs rounded-md border p-2.5 space-y-1 ${result.ok
-                    ? 'border-status-good/30 bg-status-good/10 text-status-good'
-                    : 'border-destructive/30 bg-destructive/10 text-destructive'}`}>
-                    <p className="font-medium flex items-center gap-1.5">
-                        {result.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
+                <Alert variant={result.ok ? 'success' : 'destructive'}>
+                    {result.ok ? <CheckCircle2 aria-hidden /> : <XCircle aria-hidden />}
+                    <AlertTitle>
                         {result.ok
                             ? t('mqttSettings.ok', { ms: result.latency_ms, transport: result.scheme === 'ssl' ? 'TLS' : 'TCP' })
                             : t(`mqttSettings.fail_${result.code ?? 'error'}`, { host, port, defaultValue: t('mqttSettings.fail_error') })}
-                    </p>
-                    {!result.ok && result.message && (
-                        <p className="font-mono text-[10px] opacity-80 break-all">{result.message}</p>
-                    )}
-                    {!result.ok && result.code === 'tls' && port !== 8883 && (
-                        <p>{t('mqttSettings.tls_hint')}</p>
-                    )}
-                </div>
+                    </AlertTitle>
+                    {!result.ok && result.message && <AlertDescription className="break-all font-mono text-xs text-muted-foreground">{result.message}</AlertDescription>}
+                    {!result.ok && result.code === 'tls' && port !== 8883 && <AlertDescription>{t('mqttSettings.tls_hint')}</AlertDescription>}
+                </Alert>
             )}
         </div>
     );

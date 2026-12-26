@@ -274,7 +274,19 @@ func TestAssessmentLifecycle(t *testing.T) {
 		t.Errorf("a changed snapshot not found: %+v", s)
 	}
 
-	// Actions from the gaps of the re-assessment.
+	// Actions from the gaps of the re-assessment: the one chosen, then all.
+	scored, err := st.Score(ctx, 1, y.ID)
+	if err != nil || len(scored.Gaps) != 3 {
+		t.Fatalf("gaps %+v %v", scored, err)
+	}
+	key := AnswerKey(scored.Gaps[0].Framework, scored.Gaps[0].QuestionID, scored.Gaps[0].ZoneID)
+	if _, err = st.ActionsFromGaps(ctx, 1, y.ID, &GapActionsInput{Keys: []string{key, "none|none|0"}}, as); !IsValidation(err) {
+		t.Errorf("a gap that is not there: %v", err)
+	}
+	chosen, err := st.ActionsFromGaps(ctx, 1, y.ID, &GapActionsInput{Keys: []string{key}, OwnerID: &bob.UserID}, as)
+	if err != nil || len(chosen) != 1 || chosen[0].QuestionID != scored.Gaps[0].QuestionID {
+		t.Fatalf("one gap chosen: %+v %v", chosen, err)
+	}
 	acts, err := st.ActionsFromGaps(ctx, 1, y.ID, &GapActionsInput{OwnerID: &bob.UserID}, as)
 	if err != nil || len(acts) != 3 || acts[0].Owner != "Bob Bianchi" || acts[0].DueAt == nil {
 		t.Fatalf("actions %+v %v", acts, err)
@@ -297,7 +309,12 @@ func TestAssessmentLifecycle(t *testing.T) {
 		t.Errorf("another organization's user as owner: %v", err)
 	}
 
-	// Dashboard.
+	// Dashboard: the actions of an incident are the incident's, here as in
+	// the list.
+	db.MigrateNIS2Incidents(ctx, conn)
+	if _, err = conn.ExecContext(ctx, `INSERT INTO remediation_actions (org_id, source, title) VALUES (1, 'incident', 'Cambiare le password')`); err != nil {
+		t.Fatal(err)
+	}
 	dash, err := st.Dashboard(ctx, []int{1, 2})
 	if err != nil || len(dash) != 2 || dash[0].Assessments != 2 || len(dash[0].Trend) != 2 || dash[0].OpenActions != 2 || dash[1].Assessments != 0 {
 		t.Errorf("dashboard %+v %v", dash, err)

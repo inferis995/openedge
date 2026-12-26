@@ -2,10 +2,10 @@
 // this machine from now on (module scheduling).
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { CalendarClock } from 'lucide-react';
 
 import { schedulingApi } from '@/api/scheduling';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { fmtNum } from '@/lib/mesFormat';
 
 export function MachineQueueCard({ asset }: { asset: number }) {
     const { t, i18n } = useTranslation();
@@ -16,20 +16,23 @@ export function MachineQueueCard({ asset }: { asset: number }) {
     // "Late" as of the last reading.
     const now = q.dataUpdatedAt;
     return (
-        <section className="rounded-xl border bg-card p-4" aria-labelledby="queue-title">
-            <h2 id="queue-title" className="mb-3 flex items-center gap-2 text-lg font-semibold"><CalendarClock className="size-5" />{t('sched.queue.title')}</h2>
-            <ol className="divide-y">
+        <section className="overflow-hidden rounded-lg border bg-card" aria-labelledby="queue-title">
+            <h2 id="queue-title" className="px-4 py-3 text-lg font-semibold">{t('sched.queue.title')}</h2>
+            <ol className="divide-y border-t">
                 {list.map((x) => {
                     const late = x.status !== 'running' && Date.parse(x.start) < now - 15 * 60_000;
                     return (
-                        <li key={x.key} className="flex items-center justify-between gap-3 py-2">
-                            <div className="min-w-0">
-                                <div className="truncate font-medium">{x.order_code} · {x.name}</div>
-                                <div className="text-sm text-muted-foreground">{fmt(x.start)} – {fmt(x.end)} · {x.good}/{x.quantity}</div>
+                        <li key={x.key} className="px-4 py-3">
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0 truncate text-base font-medium">{x.order_code}</div>
+                                {x.status === 'running' ? <StatusBadge tone="good">{t('sched.op_status.running')}</StatusBadge>
+                                    : late ? <StatusBadge tone="warning">{t('sched.queue.behind')}</StatusBadge>
+                                        : <StatusBadge tone="neutral">{t(`sched.op_status.${x.status}`, t(`mes.status.${x.status}`))}</StatusBadge>}
                             </div>
-                            {x.status === 'running' ? <StatusBadge tone="good" pulse>{t('sched.op_status.running')}</StatusBadge>
-                                : late ? <StatusBadge tone="warning">{t('sched.queue.behind')}</StatusBadge>
-                                    : <StatusBadge tone="neutral">{t(`sched.op_status.${x.status}`, x.status)}</StatusBadge>}
+                            <div className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground">
+                                <span>{x.name}, {fmtNum(x.good)} {t('vx.panel.of', { total: fmtNum(x.quantity) })}</span>
+                                <span>{fmt(x.start)} – {fmt(x.end)}</span>
+                            </div>
                         </li>
                     );
                 })}

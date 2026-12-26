@@ -255,7 +255,7 @@ func (h *AutomationHandler) Preview(c *gin.Context) {
 	if trs == nil {
 		trs = []automation.Transition{}
 	}
-	c.JSON(http.StatusOK, gin.H{"zone": loc.String(), "from": from, "to": to, "start": s.ValueAt(from, loc, cals), "transitions": trs})
+	c.JSON(http.StatusOK, gin.H{"zone": loc.String(), "from": from.In(loc), "to": to.In(loc), "start": s.ValueAt(from, loc, cals), "transitions": trs})
 }
 
 // SaveSchedule POST /api/automation/schedules and PUT …/:id.

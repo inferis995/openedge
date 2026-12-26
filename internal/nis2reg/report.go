@@ -91,7 +91,7 @@ func init() {
 
 func cell(s string) reports.Cell {
 	if s == "" {
-		s = "—"
+		s = "–"
 	}
 	return reports.Cell{Text: s}
 }
@@ -162,7 +162,7 @@ func renderDuties(r *registers, env *reports.SectionEnv) reports.Block {
 		done := ""
 		switch d.Status {
 		case StatusDone:
-			done = d.DoneOn + " · " + d.DoneBy
+			done = d.DoneOn + ", " + d.DoneBy
 			if d.Late {
 				done += w(" (in ritardo)", " (late)")
 			}
@@ -219,7 +219,7 @@ func renderDocuments(r *registers, env *reports.SectionEnv) reports.Block {
 		version, approval, sha := "", "", ""
 		if v := d.Approved(); v != nil {
 			version = v.Version
-			approval = v.ApprovedOn + " · " + v.ApproverName + ", " + v.ApproverRole
+			approval = v.ApprovedOn + ", " + v.ApproverName + ", " + v.ApproverRole
 			if v.ApprovalKind == "signature" {
 				approval += w(" (firma elettronica di ", " (electronic signature of ") + v.SignatureName + ")"
 			}
@@ -233,7 +233,7 @@ func renderDocuments(r *registers, env *reports.SectionEnv) reports.Block {
 		}
 		review := d.NextReviewOn
 		if d.ReviewOverdue {
-			review += w(" — SCADUTA", " — OVERDUE")
+			review += w(", SCADUTA", ", OVERDUE")
 		}
 		rows = append(rows, row(d.Title, strings.Join(d.MeasureCodes, ", "), version, approval, review, d.OwnerName, sha))
 	}
@@ -257,11 +257,11 @@ func renderSuppliers(r *registers, env *reports.SectionEnv) reports.Block {
 		}
 		review := w("mai", "never")
 		if x.LastReview != nil {
-			review = x.LastReview.ReviewedOn + " · " + outcomeName(x.LastReview.Outcome, lang)
+			review = x.LastReview.ReviewedOn + ", " + outcomeName(x.LastReview.Outcome, lang)
 		}
 		next := x.NextReviewOn
 		if next != "" && x.ReviewOverdue {
-			next += w(" — SCADUTO", " — OVERDUE")
+			next += w(", SCADUTO", ", OVERDUE")
 		}
 		access := w("no", "no")
 		if x.RemoteAccess {
@@ -305,7 +305,7 @@ func renderTraining(r *registers, env *reports.SectionEnv) reports.Block {
 		}
 		exp := t.ExpiresOn
 		if !t.Valid {
-			exp += w(" — SCADUTA", " — EXPIRED")
+			exp += w(", SCADUTA", ", EXPIRED")
 		}
 		rows = append(rows, row(t.PersonName, itemTitle(MustCatalog().RoleGroups, t.RoleGroup, lang), t.Course, t.Provider, t.HeldOn, hours(t.Hours, lang), exp, t.Verified))
 	}

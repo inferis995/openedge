@@ -1,7 +1,7 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { BookOpen, Radio } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { SettingsCard } from '@/components/settings/SettingsCard';
 
 interface Props {
     brokerMode: 'internal' | 'external';
@@ -9,15 +9,19 @@ interface Props {
     externalPort: number;
 }
 
-const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
-    <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-1 sm:gap-3 py-2 border-b border-border last:border-0">
-        <span className="text-xs font-medium text-muted-foreground">{label}</span>
-        <div className="text-sm min-w-0">{children}</div>
+const Code = ({ children }: { children: ReactNode }) => <code className="block break-all font-mono text-sm">{children}</code>;
+
+const Row = ({ label, children }: { label: string; children: ReactNode }) => (
+    <div className="grid gap-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
+        <dt className="text-sm font-medium">{label}</dt>
+        <dd className="min-w-0 space-y-1 text-sm">{children}</dd>
     </div>
 );
 
+const Note = ({ children }: { children: ReactNode }) => <p className="text-muted-foreground">{children}</p>;
+
 /**
- * How another system — a SCADA, Node-RED, a MES — reads OpenEdge's data.
+ * How another system (a SCADA, Node-RED, a MES) reads OpenEdge's data.
  *
  * The broker settings said which broker the drivers publish to, and nothing
  * about what they publish there. Someone connecting an external client had to
@@ -27,56 +31,46 @@ export default function MqttConnectGuide({ brokerMode, externalHost, externalPor
     const { t } = useTranslation();
     const host = brokerMode === 'external' && externalHost ? externalHost : window.location.hostname;
     const port = brokerMode === 'external' ? externalPort : 1883;
+    const seg = ['org', 'site', 'area', 'line', 'machine', 'tag'].map((s) => `{${t(`mqttSettings.seg_${s}`)}}`).join('/');
+    const link = 'font-medium text-primary hover:underline';
 
     return (
-        <Card className="border-border shadow-xs bg-card">
-            <CardHeader className="pb-3 border-b border-border">
-                <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-muted border flex items-center justify-center shrink-0">
-                        <BookOpen className="h-4 w-4 text-foreground" />
-                    </div>
-                    <div>
-                        <CardTitle className="text-base">{t('mqttSettings.guide_title')}</CardTitle>
-                        <CardDescription className="text-xs mt-0.5">{t('mqttSettings.guide_desc')}</CardDescription>
-                    </div>
-                </div>
-            </CardHeader>
-            <CardContent className="pt-2">
+        <SettingsCard title={t('mqttSettings.guide_title')} description={t('mqttSettings.guide_desc')}
+            footer={<Link to="/settings/system/mqtt-monitor" className={`mr-auto text-sm ${link}`}>{t('mqttSettings.guide_monitor')}</Link>}>
+            <dl className="divide-y">
                 <Row label={t('mqttSettings.guide_broker')}>
-                    <code className="font-mono">{host}:{port}</code>
-                    <span className="text-xs text-muted-foreground ml-2">
-                        {brokerMode === 'internal' ? t('mqttSettings.guide_broker_internal') : t('mqttSettings.guide_broker_external')}
-                    </span>
-                </Row>
-                <Row label={t('mqttSettings.guide_values')}>
-                    <code className="font-mono text-xs break-all">uns/&#123;{t('mqttSettings.seg_org')}&#125;/&#123;{t('mqttSettings.seg_site')}&#125;/&#123;{t('mqttSettings.seg_area')}&#125;/&#123;{t('mqttSettings.seg_line')}&#125;/&#123;{t('mqttSettings.seg_machine')}&#125;/&#123;{t('mqttSettings.seg_tag')}&#125;</code>
-                    <p className="text-xs text-muted-foreground mt-1">{t('mqttSettings.guide_values_uns')}</p>
-                    <p className="text-xs text-muted-foreground mt-1">{t('mqttSettings.guide_values_names')}</p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                        {t('mqttSettings.guide_example')} <code className="font-mono">uns/1/stabilimento-milano/reparto-forni/linea-1/forno-2/temperatura-zona-1</code>
-                    </p>
-                </Row>
-                <Row label={t('mqttSettings.guide_payload')}>
-                    <code className="font-mono text-xs">{'{"tag_id": 42, "org_id": 1, "v": 71.3, "ts": 1790000000000, "q": 0}'}</code>
-                    <p className="text-xs text-muted-foreground mt-1">{t('mqttSettings.guide_payload_desc')}</p>
-                </Row>
-                <Row label={t('mqttSettings.guide_sparkplug')}>
-                    <code className="font-mono text-xs">spBv1.0/&#123;group&#125;/DDATA/&#123;edge node&#125;/&#123;device&#125;</code>
-                    <p className="text-xs text-muted-foreground mt-1">{t('mqttSettings.guide_sparkplug_desc')}</p>
-                </Row>
-                <Row label={t('mqttSettings.guide_health')}>
-                    <code className="font-mono text-xs">sys/health/&#123;org id&#125;/&#123;gateway id&#125;</code>
-                    <p className="text-xs text-muted-foreground mt-1">{t('mqttSettings.guide_health_desc')}</p>
+                    <Code>{host}:{port}</Code>
+                    <Note>{brokerMode === 'internal' ? t('mqttSettings.guide_broker_internal') : t('mqttSettings.guide_broker_external')}</Note>
                 </Row>
                 <Row label={t('mqttSettings.guide_access')}>
-                    <p className="text-xs text-muted-foreground">{t('mqttSettings.guide_access_desc')}</p>
+                    <p>{t('mqttSettings.guide_access_desc')} <Link to="/settings/security/mqtt" className={link}>{t('settings.item.mqtt_logins')}</Link></p>
                 </Row>
-                <div className="pt-3">
-                    <Link to="/mqtt-monitor" className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline">
-                        <Radio className="h-3.5 w-3.5" /> {t('mqttSettings.guide_monitor')}
-                    </Link>
-                </div>
-            </CardContent>
-        </Card>
+                <Row label={t('mqttSettings.guide_values')}>
+                    <Code>uns/{seg}</Code>
+                    <Code><span className="text-muted-foreground">uns/1/stabilimento-milano/reparto-forni/linea-1/forno-2/temperatura-zona-1</span></Code>
+                    <Note>{t('mqttSettings.guide_values_uns')}</Note>
+                </Row>
+                <Row label={t('mqttSettings.guide_payload')}>
+                    <Code>{'{"tag_id": 42, "org_id": 1, "v": 71.3, "ts": 1790000000000, "q": 0}'}</Code>
+                    <Note>{t('mqttSettings.guide_payload_desc')}</Note>
+                </Row>
+                <Row label={t('mqttSettings.guide_beside')}>
+                    <Code>…/_meta</Code>
+                    <Note>{t('mqttSettings.guide_meta_desc')}</Note>
+                    <Code>…/_set</Code>
+                    <Note>{t('mqttSettings.guide_set_desc')}</Note>
+                    <Code>…/_events/alarm</Code>
+                    <Note>{t('mqttSettings.guide_events_desc')}</Note>
+                </Row>
+                <Row label={t('mqttSettings.guide_sparkplug')}>
+                    <Code>spBv1.0/&#123;group&#125;/DDATA/&#123;edge node&#125;/&#123;device&#125;</Code>
+                    <Note>{t('mqttSettings.guide_sparkplug_desc')}</Note>
+                </Row>
+                <Row label={t('mqttSettings.guide_health')}>
+                    <Code>sys/health/&#123;org id&#125;/&#123;gateway id&#125;</Code>
+                    <Note>{t('mqttSettings.guide_health_desc')}</Note>
+                </Row>
+            </dl>
+        </SettingsCard>
     );
 }

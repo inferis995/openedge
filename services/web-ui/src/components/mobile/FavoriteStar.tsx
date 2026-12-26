@@ -1,4 +1,4 @@
-import { Star } from 'lucide-react';
+import { Star, StarFilled } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -25,7 +25,7 @@ export function FavoriteStar({ tagId, machinePath, className }: { tagId?: number
         <Button type="button" variant="ghost" size="icon" onClick={toggle} disabled={busy}
             aria-pressed={!!current} aria-label={label} title={label}
             className={cn('size-11 md:size-8 shrink-0', className)}>
-            <Star className={cn('size-5 md:size-4', current && 'fill-status-warning text-status-warning')} aria-hidden />
+            {current ? <StarFilled className="size-5 text-primary" /> : <Star className="size-5 text-muted-foreground" />}
         </Button>
     );
 }

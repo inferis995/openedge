@@ -177,7 +177,7 @@ func (s *CommLossSweep) lastGood(ctx context.Context, r *commLossRule, now time.
 func (s *CommLossSweep) open(ctx context.Context, r *commLossRule, now time.Time) error {
 	msg := r.msg
 	if msg == "" {
-		msg = "no data received within the configured interval"
+		msg = "Nessun dato ricevuto nel tempo previsto"
 	}
 	_, err := s.DB.ExecContext(ctx, `
 		INSERT INTO alarm_events (tag_id, definition_id, status, alarm_type, severity, message, value_at_trigger, trigger_time)

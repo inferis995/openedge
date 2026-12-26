@@ -35,13 +35,13 @@ export function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
     return out;
 }
 
-/** A name for this device, from its browser ("Chrome · Android"). */
+/** A name for this device, from its browser ("Chrome, Android"). */
 export function defaultDeviceName(ua: string = navigator.userAgent): string {
     const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android'
         : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
     const browser = /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet'
         : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
-    return os ? `${browser} · ${os}` : browser;
+    return os ? `${browser}, ${os}` : browser;
 }
 
 async function registration(): Promise<ServiceWorkerRegistration> {

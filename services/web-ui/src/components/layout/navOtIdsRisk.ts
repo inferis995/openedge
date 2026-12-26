@@ -2,7 +2,7 @@
 // (Sicurezza OT pack, docs/modules/OT_IDS.md, docs/modules/OT_RISK.md), added to the
 // pack's section so that navigation.ts changes by one line each. The
 // module catalog's nav_paths hide them when the modules are off.
-import { Flame, Radar } from 'lucide-react';
+import { Flame, Radar } from '@/components/icons';
 import type { NavSection, SettingsItem } from './navigation';
 
 /** The pack's section with the IDS and the risk assessment. */

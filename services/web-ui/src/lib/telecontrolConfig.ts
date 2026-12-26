@@ -42,12 +42,12 @@ export function telecontrolConfigForForm(driver: string, c: Record<string, unkno
   return { ...defaultTelecontrolConfig(driver), ...(c ?? {}) };
 }
 
-/** One line about the gateway in the list. */
-export function telecontrolSummary(driver: string, c: Record<string, unknown> | undefined): string {
-  const host = String(c?.host ?? '—');
+/** Where the station is, for the list of gateways. */
+export function telecontrolConnection(driver: string, c: Record<string, unknown> | undefined): { address: string; detail: string } {
+  const host = String(c?.host ?? '–');
   if (driver === 'DNP3') {
-    return `${host}:${Number(c?.port ?? 20000)} · ${Number(c?.master_address ?? 1)}→${Number(c?.outstation_address ?? 10)}`;
+    return { address: `${host}:${Number(c?.port ?? 20000)}`, detail: `master ${Number(c?.master_address ?? 1)}, outstation ${Number(c?.outstation_address ?? 10)}` };
   }
   const backup = c?.backup_host ? ` / ${String(c.backup_host)}` : '';
-  return `${host}${backup}:${Number(c?.port ?? 2404)} · CA ${Number(c?.common_address ?? 1)}`;
+  return { address: `${host}${backup}:${Number(c?.port ?? 2404)}`, detail: `CA ${Number(c?.common_address ?? 1)}` };
 }

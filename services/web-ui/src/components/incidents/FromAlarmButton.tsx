@@ -5,7 +5,6 @@ import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { ShieldAlert } from 'lucide-react';
 import { incidentsApi } from '@/api/incidents';
 import { Button } from '@/components/ui/button';
 import { useAssessmentOrg } from '@/hooks/useAssessmentOrg';
@@ -28,7 +27,7 @@ export function IncidentFromAlarmButton({ alarmId, className }: { alarmId: numbe
     if (!org || !mods?.has('nis2_incidents') || !(alarmId > 0)) return null;
     return (
         <Button variant="outline" size="sm" className={className} onClick={() => open.mutate()} disabled={open.isPending}>
-            <ShieldAlert className="mr-1 size-4" aria-hidden />{t('nis2.from_alarm_button')}
+            {t('nis2.from_alarm_button')}
         </Button>
     );
 }

@@ -70,7 +70,7 @@ describe('incident page', () => {
         renderPage();
         const panel = (await screen.findByRole('heading', { name: /What to send now: Early warning/ })).closest('section') as HTMLElement;
         expect(within(panel).getByText(/Within 24 hours/)).toBeTruthy();
-        await waitFor(() => expect(within(panel).getAllByText('MISSING')).toHaveLength(2));
+        await waitFor(() => expect(within(panel).getAllByText('Missing')).toHaveLength(2));
         expect(within(panel).getByText(/2 required fields are missing/)).toBeTruthy();
         // The countdown: about 4 hours left.
         expect(within(panel).getByText(/^[34] h \d\d min$/)).toBeTruthy();
@@ -97,6 +97,8 @@ describe('incident page', () => {
         const update = vi.spyOn(incidentsApi, 'update').mockResolvedValue(x);
         renderPage();
         expect(await screen.findByText(/Are personal data involved/)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+        await screen.findByLabelText('Personal data breach?');
         // Without an answer nothing asks what happened to them.
         expect(screen.queryByLabelText('Likely consequences for the people')).toBeNull();
         fireEvent.change(screen.getByLabelText('Personal data breach?'), { target: { value: 'yes' } });
@@ -116,6 +118,7 @@ describe('incident page', () => {
         vi.spyOn(incidentsApi, 'get').mockResolvedValue(x);
         const update = vi.spyOn(incidentsApi, 'update').mockResolvedValue(x);
         renderPage();
+        fireEvent.click(await screen.findByRole('button', { name: 'Complete the details' }));
         const detected = await screen.findByLabelText<HTMLInputElement>('Detected at');
         fireEvent.change(screen.getByLabelText('Became aware at'), { target: { value: detected.value } });
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));

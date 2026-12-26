@@ -53,3 +53,16 @@ Poi accedere come `demo`. La porta MQTT è quella pubblicata da
 > È uno strumento dimostrativo: non puntarlo mai su un'organizzazione di
 > produzione. Scrive valori sullo Unified Namespace esattamente come farebbe
 > un driver.
+
+## Gli screenshot
+
+Con l'impianto dimostrativo acceso e i valori in movimento (`-live 30m`):
+
+```bash
+node scripts/demo/screenshots.mjs --url http://localhost:3000            # tutti
+node scripts/demo/screenshots.mjs --url http://localhost:3000 --only 03  # solo questo
+```
+
+Riscrive `docs/img/screenshots/` (README e documentazione, in italiano) e
+`site/img/` (landing page, in italiano e in inglese). Serve Playwright con il
+suo Chromium: `npm i -g playwright && npx playwright install chromium`.

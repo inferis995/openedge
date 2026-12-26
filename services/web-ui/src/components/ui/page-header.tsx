@@ -1,7 +1,7 @@
-import type { LucideIcon } from 'lucide-react';
+import type { IconType } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 
@@ -14,7 +14,8 @@ interface PageHeaderProps {
     title: ReactNode;
     /** One line: what the page is for. */
     description?: ReactNode;
-    icon?: LucideIcon;
+    /** Accepted and not drawn: the menu already shows it, and half the pages had none. */
+    icon?: IconType;
     /**
      * Where the page sits, for detail pages and settings (the header's trail
      * already names the page; this is for a trail inside the page).
@@ -35,13 +36,15 @@ interface PageHeaderProps {
  * Pages were written in parallel and each drew its own — h1 or h2, bold or
  * semibold, icon or not, buttons wrapping under the title on a phone. This is
  * the one header: the title is the page's only h1, actions sit on the right
- * from sm upwards and under the title on a phone.
+ * when there is room for both, and under the title otherwise.
  */
-export function PageHeader({ title, description, icon: Icon, breadcrumbs, actions, secondaryActions, children, className }: PageHeaderProps) {
+export function PageHeader({ title, description, breadcrumbs, actions, secondaryActions, children, className }: PageHeaderProps) {
     const { t } = useTranslation();
     return (
-        <div className={cn('flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between', className)} data-slot="page-header">
-            <div className="min-w-0 space-y-1">
+        // A lone icon (a refresh, the menu of the rarer actions) stays beside
+        // the title on a phone too, instead of taking a line for itself.
+        <div className={cn('flex flex-wrap items-start justify-between gap-x-6 gap-y-3 has-[[data-slot=page-actions]>:is([data-slot=more-actions],[data-slot=icon-button]):only-child]:flex-nowrap', className)} data-slot="page-header">
+            <div className="min-w-0 grow basis-full space-y-1 sm:basis-96">
                 {breadcrumbs && breadcrumbs.length > 0 && (
                     <nav aria-label={t('shell.breadcrumb')} className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                         {breadcrumbs.map((c, i) => (
@@ -52,15 +55,12 @@ export function PageHeader({ title, description, icon: Icon, breadcrumbs, action
                         ))}
                     </nav>
                 )}
-                <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-                    {Icon && <Icon className="size-6 shrink-0" aria-hidden />}
-                    <span className="min-w-0">{title}</span>
-                </h1>
-                {description && <p className="text-sm text-muted-foreground">{description}</p>}
+                <h1 className="min-w-0 text-2xl font-semibold">{title}</h1>
+                {description && <p className="max-w-[72ch] text-sm text-muted-foreground">{description}</p>}
                 {children}
             </div>
             {(actions || secondaryActions) && (
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2" data-slot="page-actions">
                     {secondaryActions}
                     {actions}
                 </div>

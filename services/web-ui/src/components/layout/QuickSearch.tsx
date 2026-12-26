@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, Cog, Cpu, Tag as TagIcon } from 'lucide-react';
+import { Cog, Cpu, Tag as TagIcon } from '@/components/icons';
 import {
     CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from '@/components/ui/command';
@@ -12,12 +12,16 @@ import { tagsApi } from '@/api/tags';
 import { gatewaysApi } from '@/api/gateways';
 import { alarmsApi } from '@/api/alarms';
 import { unsApi } from '@/api/uns';
-import { StatusBadge } from '@/components/ui/status-badge';
-import { severityTone } from '@/lib/status';
+import { PriorityMark } from '@/components/ui/priority-mark';
+import { severityPriority } from '@/lib/status';
+import { driverLabel, gatewayName } from '@/lib/gatewayDrivers';
 
 // cmdk identifies an entry by its value; two pages can share a label, so the
 // value is "label␟id" and the filter scores the label only.
 const SEP = '␟';
+// cmdk writes data-disabled="false" on every result, which the item's own
+// data-disabled: rules take for disabled: faded and deaf to the pointer.
+const ITEM = 'gap-3 data-disabled:pointer-events-auto data-disabled:opacity-100';
 const filter = (value: string, search: string, keywords?: string[]) =>
     scorePage(value.split(SEP)[0], search, keywords);
 
@@ -67,14 +71,14 @@ export default function QuickSearch() {
 
     const found = useMemo(() => {
         if (!records) return null;
-        const gwName = new Map(gateways.map((g) => [g.id, g.name]));
+        const gwName = new Map(gateways.map((g) => [g.id, gatewayName(g)]));
         // The active-alarm list carries the tag's name (alias, else address).
         const alarmName = (a: (typeof alarms)[number]) => a.tag_name || `#${a.tag_id}`;
         const tagHits = tags
             .filter((tg) => matchesQuery(`${tg.alias ?? ''} ${tg.code}`, q))
             .slice(0, MAX)
-            .map((tg) => ({ id: tg.id, label: tg.alias || tg.code, detail: [tg.code, gwName.get(tg.gateway_id)].filter(Boolean).join(' · ') }));
-        const gwHits = gateways.filter((g) => matchesQuery(`${g.name} ${g.driver_type}`, q)).slice(0, MAX);
+            .map((tg) => ({ id: tg.id, label: tg.alias || tg.code, detail: [tg.code, gwName.get(tg.gateway_id)].filter(Boolean).join(', ') }));
+        const gwHits = gateways.filter((g) => matchesQuery(`${gatewayName(g)} ${g.driver_type}`, q)).slice(0, MAX);
         const alarmHits = alarms
             .filter((a) => matchesQuery(`${alarmName(a)} ${a.message ?? ''}`, q))
             .slice(0, MAX)
@@ -107,13 +111,12 @@ export default function QuickSearch() {
                 {found && found.alarmHits.length > 0 && (
                     <CommandGroup heading={t('shell.search.alarms')}>
                         {found.alarmHits.map((a) => (
-                            <CommandItem key={`a${a.id}`} value={`${a.name} ${a.message ?? ''}${SEP}a${a.id}`} onSelect={() => go(`/alarms/${a.id}`)} className="gap-3">
-                                <Bell size={16} className="shrink-0 text-muted-foreground" aria-hidden />
+                            <CommandItem key={`a${a.id}`} value={`${a.name} ${a.message ?? ''}${SEP}a${a.id}`} onSelect={() => go(`/alarms/${a.id}`)} className={ITEM}>
+                                <PriorityMark level={severityPriority(a.severity)} label={t(`alarmsPage.severity_${a.severity}`, { defaultValue: a.severity })} />
                                 <div className="min-w-0 flex-1">
                                     <div className="truncate font-medium">{a.name}</div>
                                     <div className="truncate text-xs text-muted-foreground">{a.message}</div>
                                 </div>
-                                <StatusBadge tone={severityTone(a.severity)}>{a.severity}</StatusBadge>
                             </CommandItem>
                         ))}
                     </CommandGroup>
@@ -121,7 +124,7 @@ export default function QuickSearch() {
                 {found && found.tagHits.length > 0 && (
                     <CommandGroup heading={t('shell.search.tags')}>
                         {found.tagHits.map((tg) => (
-                            <CommandItem key={`t${tg.id}`} value={`${tg.label} ${tg.detail}${SEP}t${tg.id}`} onSelect={() => go(`/tags?q=${encodeURIComponent(tg.label)}`)} className="gap-3">
+                            <CommandItem key={`t${tg.id}`} value={`${tg.label} ${tg.detail}${SEP}t${tg.id}`} onSelect={() => go(`/tags?q=${encodeURIComponent(tg.label)}`)} className={ITEM}>
                                 <TagIcon size={16} className="shrink-0 text-muted-foreground" aria-hidden />
                                 <div className="min-w-0">
                                     <div className="truncate font-medium">{tg.label}</div>
@@ -134,7 +137,7 @@ export default function QuickSearch() {
                 {found && found.machines.length > 0 && (
                     <CommandGroup heading={t('shell.search.machines')}>
                         {found.machines.map(([path, label]) => (
-                            <CommandItem key={`m${path}`} value={`${label} ${path}${SEP}m${path}`} onSelect={() => go(`/uns?path=${encodeURIComponent(path)}`)} className="gap-3">
+                            <CommandItem key={`m${path}`} value={`${label} ${path}${SEP}m${path}`} onSelect={() => go(`/uns?path=${encodeURIComponent(path)}`)} className={ITEM}>
                                 <Cog size={16} className="shrink-0 text-muted-foreground" aria-hidden />
                                 <div className="min-w-0">
                                     <div className="truncate font-medium">{label}</div>
@@ -147,18 +150,18 @@ export default function QuickSearch() {
                 {found && found.gwHits.length > 0 && (
                     <CommandGroup heading={t('shell.search.gateways')}>
                         {found.gwHits.map((g) => (
-                            <CommandItem key={`g${g.id}`} value={`${g.name} ${g.driver_type}${SEP}g${g.id}`} onSelect={() => go(`/gateways?q=${encodeURIComponent(g.name)}`)} className="gap-3">
+                            <CommandItem key={`g${g.id}`} value={`${gatewayName(g)} ${g.driver_type}${SEP}g${g.id}`} onSelect={() => go(`/gateways?q=${encodeURIComponent(gatewayName(g))}`)} className={ITEM}>
                                 <Cpu size={16} className="shrink-0 text-muted-foreground" aria-hidden />
                                 <div className="min-w-0">
-                                    <div className="truncate font-medium">{g.name}</div>
-                                    <div className="truncate text-xs text-muted-foreground">{g.driver_type}</div>
+                                    <div className="truncate font-medium">{gatewayName(g)}</div>
+                                    <div className="truncate text-xs text-muted-foreground">{driverLabel(g.driver_type)}</div>
                                 </div>
                             </CommandItem>
                         ))}
                     </CommandGroup>
                 )}
                 {[...nav, ...settings.map((s) => ({ ...s, key: s.key, settings: true }))].map((section) => (
-                    <CommandGroup key={section.key} heading={'settings' in section ? `${t('nav.settings')} · ${t(section.key)}` : t(section.key)}>
+                    <CommandGroup key={section.key} heading={'settings' in section ? `${t('nav.settings')}: ${t(section.key)}` : t(section.key)}>
                         {section.items.map((item) => {
                             const label = t(item.key);
                             const hint = item.hint ? t(item.hint) : '';
@@ -168,7 +171,7 @@ export default function QuickSearch() {
                                     value={`${label}${SEP}${item.path}`}
                                     keywords={[hint, t(section.key), item.path]}
                                     onSelect={() => go(item.path)}
-                                    className="flex items-start gap-3 py-2"
+                                    className={`${ITEM} items-start py-2`}
                                 >
                                     <item.icon size={16} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden />
                                     <div className="min-w-0">
@@ -181,7 +184,7 @@ export default function QuickSearch() {
                     </CommandGroup>
                 ))}
             </CommandList>
-            <div className="hidden items-center gap-3 border-t px-3 py-2 text-[11px] text-muted-foreground sm:flex" aria-hidden>
+            <div className="hidden items-center gap-3 border-t px-3 py-2 text-xs text-muted-foreground sm:flex" aria-hidden>
                 <span><kbd className="rounded border px-1">↑</kbd> <kbd className="rounded border px-1">↓</kbd> {t('shell.search.kbd_move')}</span>
                 <span><kbd className="rounded border px-1">↵</kbd> {t('shell.search.kbd_open')}</span>
                 <span><kbd className="rounded border px-1">Esc</kbd> {t('shell.search.kbd_close')}</span>

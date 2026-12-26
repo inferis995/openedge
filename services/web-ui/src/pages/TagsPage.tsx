@@ -4,9 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import {
-    ArrowDown, ArrowUp, Bell, Database, Download, FileSpreadsheet, History, Pencil, Plus, Settings2, Tags as TagsIcon,
-    Trash2, Upload, WifiOff, X,
-} from 'lucide-react';
+    ArrowDown, ArrowUp, Download, History, ListTree, Pencil, Plus, Search, Settings2, Tags as TagsIcon, Trash2, Upload, WifiOff, X,
+} from '@/components/icons';
 import { useTags } from '@/hooks/useTags';
 import { tagsApi } from '@/api/tags';
 import { alarmsApi } from '@/api/alarms';
@@ -18,39 +17,42 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useStaleData, getDataStatus } from '@/hooks/useStaleData';
 import { useUrlSearch } from '@/hooks/useUrlSearch';
 import { useColumnVisibility, usePagination } from '@/hooks/useDataTable';
-import { timeAgo } from '@/lib/relativeTime';
 import { confirmAction } from '@/lib/confirm';
 import { saveBlob } from '@/lib/download';
 import { showApiError } from '@/lib/api-error-handler';
 import { DRIVERS } from '@/lib/gatewayDrivers';
 import i18n from '@/i18n';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Segmented, SearchInput, Toolbar } from '@/components/ui/filters';
+import { MoreActions } from '@/components/ui/more-actions';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
-import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
-import { ColumnVisibilityMenu, DataTablePagination, DataTableToolbar } from '@/components/ui/data-table';
-import { RowActions, type RowAction } from '@/components/table/RowActions';
+import { ErrorState } from '@/components/ui/page-state';
+import { ColumnVisibilityMenu, DataTablePagination } from '@/components/ui/data-table';
+import type { RowAction } from '@/components/table/RowActions';
 import TagHistoryChart from '@/components/TagHistoryChart';
 import TagImportDialog from '@/components/tags/TagImportDialog';
+import { GatewayPickDialog } from '@/components/tags/page/GatewayPickDialog';
 import { TagFormDialog } from '@/components/tags/page/TagFormDialog';
+import { TagList, type TagRowData } from '@/components/tags/page/TagList';
 import { OpcUaBrowseDialog } from '@/components/tags/page/OpcUaBrowseDialog';
 import { TagWriteDialog, type WriteTarget } from '@/components/tags/page/TagWriteDialog';
-import { TagStateBadge } from '@/components/tags/page/TagStateBadge';
 import {
-    absoluteTime, filterAndSortTags, formatTagValue,
-    type CurrentValue, type TagSortField, type TagState, type TagStatusFilter,
+    filterAndSortTags, type CurrentValue, type TagSortField, type TagState, type TagStatusFilter,
 } from '@/components/tags/page/tagRows';
+import { cn } from '@/lib/utils';
 import type { CreateTagDto, Tag } from '@/types';
 
-function SortIcon({ field, current, dir }: { field: string; current: string | null; dir: 'asc' | 'desc' }) {
-    if (current !== field) return <span className="ml-1 opacity-20">↕</span>;
-    return <span className="ml-1">{dir === 'asc' ? '↑' : '↓'}</span>;
-}
+type SheetFormat = 'xlsx' | 'csv' | 'txt';
+/** What the user asked for before saying on which gateway. */
+type Pending = { kind: 'new' } | { kind: 'import' } | { kind: 'export'; format: SheetFormat };
+
+/** The gateway the platform keeps the calculated tags on: not a device, nothing is added to it here. */
+const CALCULATED = 'CALCULATED';
 
 const TagsPage = () => {
     const { t: tr } = useTranslation();
@@ -71,9 +73,10 @@ const TagsPage = () => {
     const orgModules = useOrgModules(selectedOrgId);
     const forecastAvailable = !orgModules || orgModules.has('forecast');
     const { isAdmin, user } = useAuthStore();
-    // Tag export: admins always, regular users with the export flag
-    // (the backend enforces it too — this only shows the button).
-    const canExport = isAdmin() || user?.permissions?.can_export_config === true;
+    // As the server has it: administrators add, import and change tags; a
+    // user with the export flag also exports them.
+    const admin = isAdmin();
+    const canExport = admin || user?.permissions?.can_export_config === true;
 
     // Follow ?gateway_id= when it changes (a link from another page).
     // Adjusted during render rather than in an effect.
@@ -85,12 +88,10 @@ const TagsPage = () => {
 
     const { gateways } = useGateways(); // Get all gateways for filter
 
-    // Gateways by id, for the name under each tag and the device status.
-    const gatewayMap = useMemo(() => {
-        const map = new Map<number, { name: string }>();
-        gateways.forEach(g => map.set(g.id, { name: g.name }));
-        return map;
-    }, [gateways]);
+    // Gateways by id, for the name next to each tag and the device status.
+    const gatewayMap = useMemo(() => new Map(gateways.map((g) => [g.id, g])), [gateways]);
+    const devices = useMemo(() => gateways.filter((g) => (g.driver_type as string) !== CALCULATED), [gateways]);
+    const gatewayLabel = (g?: { name: string; driver_type: string }) => (g?.driver_type === CALCULATED ? tr('tagsPage.calculated') : g?.name);
 
     const gatewayPicked = !!selectedGatewayId && selectedGatewayId !== 'all';
     const { tags, isLoading, isError, error, refetch, create, remove, update } = useTags(
@@ -98,14 +99,16 @@ const TagsPage = () => {
     );
 
     // The tag form: new, edited, or prefilled from the OPC UA browser; a fresh dialog each time.
-    const [form, setForm] = useState<{ open: boolean; editing: Tag | null; prefill?: Partial<CreateTagDto>; n: number }>({ open: false, editing: null, n: 0 });
-    const openForm = (editing: Tag | null, prefill?: Partial<CreateTagDto>) => setForm((f) => ({ open: true, editing, prefill, n: f.n + 1 }));
+    const [form, setForm] = useState<{ open: boolean; editing: Tag | null; gatewayId: string; prefill?: Partial<CreateTagDto>; n: number }>({ open: false, editing: null, gatewayId: '', n: 0 });
+    const openForm = (editing: Tag | null, gatewayId: string, prefill?: Partial<CreateTagDto>) => setForm((f) => ({ open: true, editing, gatewayId, prefill, n: f.n + 1 }));
     const [writeTarget, setWriteTarget] = useState<WriteTarget | null>(null);
     // Tag whose history the operator opened (shared chart).
     const [historyTag, setHistoryTag] = useState<{ id: number; alias: string } | null>(null);
     // ?browse=1 (the gateways page's "Sfoglia server"): the OPC UA browser open on arrival.
     const [isBrowseOpen, setIsBrowseOpen] = useState(() => searchParams.get('browse') === '1');
-    const [isImportOpen, setIsImportOpen] = useState(false);
+    // The gateway tags are being imported to, and the action waiting for one.
+    const [importFor, setImportFor] = useState<string | null>(null);
+    const [pending, setPending] = useState<Pending | null>(null);
 
     // Active alarms and alarm definitions per tag.
     const [activeAlarms, setActiveAlarms] = useState<Record<number, boolean>>({});
@@ -117,13 +120,12 @@ const TagsPage = () => {
 
     // Export: Excel and CSV carry every column; the declaration text is what
     // TIA Portal and Codesys read back.
-    const handleExport = async (format: 'xlsx' | 'csv' | 'txt') => {
-        if (!gatewayPicked) return;
-        const gatewayId = parseInt(selectedGatewayId);
+    const handleExport = async (format: SheetFormat, gateway: string) => {
+        const gatewayId = parseInt(gateway);
         try {
             if (format === 'txt') {
                 const content = await tagsApi.exportTags(gatewayId);
-                saveBlob(new Blob([content], { type: 'text/plain' }), `tags_gateway_${selectedGatewayId}.txt`);
+                saveBlob(new Blob([content], { type: 'text/plain' }), `tags_gateway_${gateway}.txt`);
             } else {
                 const lang = i18n.language?.startsWith('it') ? 'it' : 'en';
                 const { blob, filename } = await tagsApi.downloadSheet(gatewayId, format, lang);
@@ -132,6 +134,21 @@ const TagsPage = () => {
         } catch (err) {
             showApiError(err, i18n.t('tags.export_failed'));
         }
+    };
+
+    const run = (action: Pending, gatewayId: string) => {
+        setPending(null);
+        // The list was on the calculated tags: follow the gateway chosen instead.
+        if (gatewayPicked) setSelectedGatewayId(gatewayId);
+        if (action.kind === 'new') openForm(null, gatewayId);
+        else if (action.kind === 'import') setImportFor(gatewayId);
+        else void handleExport(action.format, gatewayId);
+    };
+    /** On the gateway the list is filtered by; with all of them shown, asks which. */
+    const start = (action: Pending) => {
+        const picked = gatewayPicked && (action.kind === 'export' || devices.some((g) => String(g.id) === selectedGatewayId));
+        if (picked) run(action, selectedGatewayId);
+        else setPending(action);
     };
 
     // Active alarms + alarm definition counts, every 15 s.
@@ -178,7 +195,15 @@ const TagsPage = () => {
 
     // Values read once per tag list, then overlaid with the live updates.
     const [fetchedValues, setFetchedValues] = useState<Map<number, CurrentValue>>(new Map());
+    const [firstRead, setFirstRead] = useState(false);
     const { values: realtimeValues, connected: realtimeConnected } = useRealtime(selectedOrgId || undefined);
+    // Said only when it lasts: the socket needs a moment to open at every visit.
+    const [notLive, setNotLive] = useState(false);
+    useEffect(() => {
+        if (realtimeConnected) return;
+        const id = setTimeout(() => setNotLive(true), 5000);
+        return () => { clearTimeout(id); setNotLive(false); };
+    }, [realtimeConnected]);
     // Device status from Sparkplug B BIRTH/DEATH.
     const { isDeviceOnline } = useStaleData();
 
@@ -190,7 +215,7 @@ const TagsPage = () => {
     }, [fetchedValues, realtimeValues]);
     // First values batch arrived: until then every value cell renders the
     // same skeleton, so rows never visibly jump when data lands.
-    const valuesReady = fetchedValues.size > 0 || realtimeValues.size > 0;
+    const valuesReady = firstRead || fetchedValues.size > 0 || realtimeValues.size > 0;
 
     // One state per tag, the most urgent first: in alarm, its device offline,
     // a value that is not current, good, or nothing heard yet.
@@ -202,21 +227,9 @@ const TagsPage = () => {
         return getDataStatus(cv.quality, online) === 'good' ? 'ok' : 'stale';
     };
 
-    // Value and unit, figures aligned; a skeleton until the first values land.
-    const ValueText = ({ tag: t, currentValue: cv, className = '' }: { tag: Tag; currentValue?: CurrentValue; className?: string }) => {
-        if (!valuesReady) return <span className="inline-block h-4 w-16 rounded bg-muted animate-pulse align-middle" />;
-        const dim = tagState(t, cv) !== 'ok' && tagState(t, cv) !== 'alarm';
-        return (
-            <span className={`tabular-nums whitespace-nowrap ${dim ? 'text-muted-foreground' : ''} ${className}`}>
-                <span className="font-semibold">{formatTagValue(t, cv)}</span>
-                {t.eu_unit && cv && <span className="ml-1 text-xs font-normal text-muted-foreground">{t.eu_unit}</span>}
-            </span>
-        );
-    };
-
     const openWrite = (t: Tag) => {
         const bacnet = gateways.find(g => g.id === t.gateway_id)?.driver_type === 'BACNET_IP';
-        setWriteTarget({ id: t.id, alias: t.alias || '', dataType: t.data_type, currentValue: currentValues.get(t.id)?.value, bacnet });
+        setWriteTarget({ id: t.id, alias: t.alias || '', dataType: t.data_type, currentValue: currentValues.get(t.id)?.value, tag: t, bacnet });
     };
 
     const handleDelete = async (id: number) => {
@@ -254,6 +267,8 @@ const TagsPage = () => {
             try {
                 const shadows = await tagsApi.getShadowBatch();
                 shadows.forEach((s) => {
+                    // Never read: the server answers with no value and no time.
+                    if (s.value == null && !s.ts) return;
                     newValues.set(s.tag_id, { value: s.value, timestamp: s.ts, quality: s.quality });
                 });
             } catch {
@@ -275,6 +290,7 @@ const TagsPage = () => {
                     return merged;
                 });
             }
+            setFirstRead(true);
         };
         fetchInitialValues();
     }, [tags]);
@@ -284,6 +300,7 @@ const TagsPage = () => {
     if (valuesForGateway !== selectedGatewayId) {
         setValuesForGateway(selectedGatewayId);
         setFetchedValues(new Map());
+        setFirstRead(false);
     }
 
     // Without the memo every live value update would re-filter and re-sort
@@ -315,6 +332,8 @@ const TagsPage = () => {
             : statusFilter === 'configured' ? alarmDefsCount[t.id] > 0
                 : statusById.get(t.id) === statusFilter);
     const pager = usePagination(tagsList, 50);
+    // The form checks a new address against the tags of its own gateway only.
+    const formTags = useMemo(() => tags.filter((t) => String(t.gateway_id) === form.gatewayId), [tags, form.gatewayId]);
 
     const handleSelectAll = () => {
         setSelectedTagIds(selectedTagIds.length === tagsList.length ? [] : tagsList.map(t => t.id));
@@ -342,326 +361,213 @@ const TagsPage = () => {
         { id: 'value', label: tr('tagsPage.col_value') },
         { id: 'state', label: tr('tagsPage.col_state') },
         { id: 'updated', label: tr('tagsPage.col_updated') },
+        { id: 'gateway', label: tr('tagsPage.col_gateway') },
+        { id: 'address', label: tr('tagsPage.col_address') },
+        { id: 'type', label: tr('tagsPage.col_type') },
+        { id: 'history', label: tr('tagsPage.col_history') },
         { id: 'alarms', label: tr('tagsPage.col_alarms') },
-    ]);
-    const show = columns.isVisible;
+    ], ['type', 'history']);
 
-    const rowActions = (tag: Tag): RowAction[] => {
-        const name = tag.alias || tag.code || `#${tag.id}`;
+    const rows: TagRowData[] = pager.visible.map((tag) => {
+        const value = currentValues.get(tag.id);
+        return {
+            tag,
+            name: tag.alias || tag.code || `#${tag.id}`,
+            gateway: gatewayLabel(gatewayMap.get(tag.gateway_id)),
+            value,
+            state: tagState(tag, value),
+            alarmRules: alarmDefsCount[tag.id] ?? 0,
+            selected: selectedTagIds.includes(tag.id),
+        };
+    });
+
+    const openHistory = (row: TagRowData) => setHistoryTag({ id: row.tag.id, alias: row.name });
+    const rowActions = (row: TagRowData): RowAction[] => {
+        const { tag } = row;
         const actions: RowAction[] = [
-            { id: 'history', label: tr('tagsPage.view_history'), icon: History, primary: true, onSelect: () => setHistoryTag({ id: tag.id, alias: name }) },
+            { id: 'history', label: tr('tagsPage.view_history'), icon: History, onSelect: () => openHistory(row) },
         ];
-        if (isAdmin()) {
+        if (admin) {
             actions.push(
                 { id: 'write', label: tr('tagsPage.write_value'), icon: Pencil, onSelect: () => openWrite(tag) },
-                { id: 'configure', label: tr('tagsPage.configure'), icon: Settings2, onSelect: () => openForm(tag) },
+                { id: 'configure', label: tr('tagsPage.configure'), icon: Settings2, onSelect: () => openForm(tag, String(tag.gateway_id)) },
+                { id: 'up', label: tr('tagsPage.move_up'), icon: ArrowUp, separatorBefore: true, disabled: tagsList[0]?.id === tag.id, onSelect: () => void handleMoveSingle(tag.id, 'up') },
+                { id: 'down', label: tr('tagsPage.move_down'), icon: ArrowDown, disabled: tagsList[tagsList.length - 1]?.id === tag.id, onSelect: () => void handleMoveSingle(tag.id, 'down') },
                 { id: 'delete', label: tr('common.delete'), icon: Trash2, destructive: true, separatorBefore: true, onSelect: () => void handleDelete(tag.id) },
             );
         }
         return actions;
     };
 
-    if (isLoading) return <PageSkeleton />;
-    if (isError) return <ErrorState title={tr('coreTables.tags.load_error')} error={error} onRetry={() => void refetch()} />;
-
-    const pickFirst = !gatewayPicked ? tr('tagsPage.pick_gateway_first') : undefined;
     const filtersActive = !!searchInput || selectedGatewayId !== 'all' || filterDriverType !== 'all' || statusFilter !== 'all';
     const clearFilters = () => { setSearchInput(''); setSelectedGatewayId('all'); setFilterDriverType('all'); setStatusFilter('all'); };
 
-    // Nothing at all: no tag in the organization, or none on this gateway.
-    const emptyState = tags.length === 0 && !searchInput && filterDriverType === 'all' && statusFilter === 'all' ? (
+    // Only the kinds of gateway there are: the others would leave an empty list.
+    const driverOptions = [
+        ...DRIVERS.filter((d) => gateways.some((g) => g.driver_type === d.type)).map((d) => ({ value: d.type as string, label: d.label })),
+        ...(gateways.length > devices.length ? [{ value: CALCULATED, label: tr('tagsPage.calculated') }] : []),
+    ];
+    const gatewayOptions = gateways.filter((g) => (g.driver_type as string) !== CALCULATED || String(g.id) === selectedGatewayId);
+
+    const statusOptions = ([
+        ['all', filteredTags.length, ''],
+        ['alarm', statusCounts.alarm, 'text-status-critical'],
+        ['stale', statusCounts.stale, 'text-status-warning'],
+        ['fresh', statusCounts.fresh, ''],
+        ['configured', statusCounts.configured, ''],
+    ] as const).map(([value, n, tone]) => ({
+        value,
+        title: value === 'all' ? undefined : tr(`tagsPage.stat_${value}_hint`),
+        label: (
+            <>
+                {value === 'all' ? tr('tagsPage.filter_all') : tr(`tagsPage.chip_${value}`)}
+                <span className={cn('font-semibold', statusFilter !== value && n > 0 && tone)}>{n}</span>
+            </>
+        ),
+    }));
+
+    const nothingYet = tags.length === 0 && !searchInput && filterDriverType === 'all' && statusFilter === 'all';
+    const body = isLoading ? (
+        <div className="divide-y" aria-busy="true">
+            <span className="sr-only">{tr('common.loading')}</span>
+            {Array.from({ length: 10 }).map((_, i) => (
+                <div key={i} className="flex h-11 items-center gap-6 px-4"><Skeleton className="h-4 w-1/3" /><Skeleton className="ml-auto h-4 w-20" /><Skeleton className="h-4 w-24" /></div>
+            ))}
+        </div>
+    ) : nothingYet ? (
         <EmptyState
             icon={TagsIcon}
             title={tr('empty.tags_title')}
-            description={gatewayPicked ? tr('empty.tags_desc') : gateways.length === 0 ? tr('coreTables.tags.empty_no_gateway') : tr('empty.tags_pick_gateway')}
-            action={isAdmin() ? (
-                gatewayPicked ? (
-                    <div className="flex flex-wrap justify-center gap-2">
-                        <Button className="gap-2" onClick={() => setIsImportOpen(true)}>
-                            <FileSpreadsheet size={16} aria-hidden /> {tr('coreTables.tags.import_first')}
-                        </Button>
-                        <Button variant="outline" className="gap-2" onClick={() => openForm(null)}>
-                            <Plus size={16} aria-hidden /> {tr('tagsPage.add')}
-                        </Button>
-                    </div>
-                ) : gateways.length === 0 ? (
-                    <Button asChild><Link to="/gateways">{tr('coreTables.tags.go_gateways')}</Link></Button>
-                ) : undefined
-            ) : undefined}
+            description={gateways.length === 0 ? tr('coreTables.tags.empty_no_gateway') : tr('tagsPage.empty_desc')}
+            action={!admin ? undefined : devices.length === 0 ? (
+                <Button asChild><Link to="/gateways">{tr('coreTables.tags.go_gateways')}</Link></Button>
+            ) : (
+                <div className="flex flex-wrap justify-center gap-2">
+                    <Button onClick={() => start({ kind: 'new' })}><Plus size={16} aria-hidden /> {tr('tagsPage.add')}</Button>
+                    <Button variant="outline" onClick={() => start({ kind: 'import' })}>{tr('coreTables.tags.import_first')}</Button>
+                </div>
+            )}
         />
+    ) : tagsList.length === 0 ? (
+        <EmptyState icon={Search} title={tr('tagsPage.no_match_title')} description={tr('tagsPage.no_match_desc')}
+            action={<Button variant="outline" onClick={clearFilters}>{tr('tagsPage.clear_filters')}</Button>} />
     ) : (
-        <div className="flex flex-col items-center gap-2 py-8 text-sm text-muted-foreground">
-            {tr('empty.no_match')}
-            {filtersActive && <Button variant="outline" size="sm" onClick={clearFilters}>{tr('tagsPage.clear_filters')}</Button>}
-        </div>
+        <TagList
+            rows={rows}
+            valuesReady={valuesReady}
+            show={columns.isVisible}
+            selectable={admin}
+            allSelected={selectedTagIds.length === tagsList.length}
+            onSelectAll={handleSelectAll}
+            onSelect={toggleSelect}
+            sort={{ field: sortField, dir: sortDir }}
+            onSort={handleSort}
+            actions={rowActions}
+            onHistory={openHistory}
+        />
     );
+
+    const formGateway = form.open ? gatewayMap.get(Number(form.gatewayId)) : undefined;
 
     return (
         <div className="space-y-4">
             <PageHeader
                 title={tr('tagsPage.title')}
                 description={tr('tagsPage.subtitle')}
-                secondaryActions={canExport && (
-                    <>
-                        <Popover>
-                            <PopoverTrigger asChild>
-                                <Button variant="outline" className="gap-2" disabled={!gatewayPicked} title={pickFirst ?? tr('common.export')} aria-label={tr('common.export')}>
-                                    <Download size={16} aria-hidden /> <span className="hidden sm:inline">{tr('common.export')}</span>
-                                </Button>
-                            </PopoverTrigger>
-                            <PopoverContent align="end" className="w-56 p-1">
-                                {([
-                                    ['xlsx', 'tagsPage.export_xlsx'],
-                                    ['csv', 'tagsPage.export_csv'],
-                                    ['txt', 'tagsPage.export_txt'],
-                                ] as const).map(([format, key]) => (
-                                    <button key={format} type="button" onClick={() => void handleExport(format)}
-                                        className="w-full rounded px-3 py-2 text-left text-sm hover:bg-muted">
-                                        {tr(key)}
-                                    </button>
-                                ))}
-                            </PopoverContent>
-                        </Popover>
-                        <Button variant="outline" className="gap-2" onClick={() => setIsImportOpen(true)} disabled={!gatewayPicked} title={pickFirst ?? tr('common.import')} aria-label={tr('common.import')}>
-                            <Upload size={16} aria-hidden /> <span className="hidden sm:inline">{tr('common.import')}</span>
+                secondaryActions={<>
+                    {admin && selectedGatewayDriverType === 'OPC_UA' && (
+                        <Button variant="outline" onClick={() => setIsBrowseOpen(true)}>
+                            <ListTree size={16} aria-hidden /> {tr('tagsPage.browse_server')}
                         </Button>
-                        {selectedGatewayDriverType === 'OPC_UA' && (
-                            <Button variant="outline" className="gap-2" onClick={() => setIsBrowseOpen(true)}>
-                                <Database size={16} aria-hidden /> {tr('tagsPage.browse_server')}
-                            </Button>
-                        )}
-                    </>
-                )}
-                actions={canExport && (
-                    <Button className="gap-2" onClick={() => openForm(null)} disabled={!gatewayPicked} title={pickFirst}>
+                    )}
+                    {admin && (
+                        <Button variant="outline" onClick={() => start({ kind: 'import' })}>
+                            <Upload size={16} aria-hidden /> {tr('common.import')}
+                        </Button>
+                    )}
+                    {canExport && (
+                        <MoreActions actions={(['xlsx', 'csv', 'txt'] as const).map((format) => ({
+                            id: format, label: tr(`tagsPage.export_${format}`), icon: Download, onSelect: () => start({ kind: 'export', format }),
+                        }))} />
+                    )}
+                </>}
+                actions={admin && (
+                    <Button onClick={() => start({ kind: 'new' })}>
                         <Plus size={16} aria-hidden /> {tr('tagsPage.add')}
                     </Button>
                 )}
             />
 
-            <DataTableToolbar
-                search={searchInput}
-                onSearch={setSearchInput}
-                searchPlaceholder={tr('tagsPage.search_placeholder')}
-                filters={<>
-                    <Select value={selectedGatewayId} onValueChange={setSelectedGatewayId}>
-                        <SelectTrigger className="h-9 w-[calc(50vw-1.5rem)] sm:w-56" aria-label={tr('tagsPage.filter_gateway')}>
-                            <SelectValue placeholder={tr('tagsPage.filter_gateway')} />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">{tr('tagsPage.all_gateways')}</SelectItem>
-                            {gateways.map((gw) => <SelectItem key={gw.id} value={gw.id.toString()}>{gw.name}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                    <Select value={filterDriverType} onValueChange={setFilterDriverType}>
-                        <SelectTrigger className="h-9 w-[calc(50vw-1.5rem)] sm:w-44" aria-label={tr('tagsPage.all_drivers')}>
-                            <SelectValue placeholder={tr('tagsPage.all_drivers')} />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">{tr('tagsPage.all_drivers')}</SelectItem>
-                            {DRIVERS.map((d) => <SelectItem key={d.type} value={d.type}>{d.label}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                </>}
-                actions={<ColumnVisibilityMenu {...columns} />}
-            />
-
-            {/* Status filters: what the current values say, each a chip with
-                its count; the one pressed filters the list. */}
-            <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [scrollbar-width:none]">
-                {([
-                    ['all', filteredTags.length, ''],
-                    ['fresh', statusCounts.fresh, 'bg-status-good'],
-                    ['stale', statusCounts.stale, 'bg-status-warning'],
-                    ['alarm', statusCounts.alarm, 'bg-status-critical'],
-                    ['configured', statusCounts.configured, ''],
-                ] as const).map(([key, n, dot]) => {
-                    const on = statusFilter === key;
-                    return (
-                        <button key={key} type="button"
-                            onClick={() => setStatusFilter(key === 'all' ? 'all' : (f => (f === key ? 'all' : key)))}
-                            title={key === 'all' ? undefined : tr(`tagsPage.stat_${key}_hint`)}
-                            aria-pressed={on}
-                            className={`inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3 text-sm transition-colors ${on
-                                ? 'border-foreground/20 bg-foreground text-background'
-                                : 'bg-card text-muted-foreground hover:bg-muted hover:text-foreground'}`}>
-                            {dot && <span aria-hidden className={`size-2 rounded-full ${dot}`} />}
-                            {key === 'all' ? tr('tagsPage.filter_all') : tr(`tagsPage.chip_${key}`)}
-                            <span className={`tabular-nums font-semibold ${on ? '' : 'text-foreground'}`}>{n}</span>
-                        </button>
-                    );
-                })}
-                {filtersActive && (
-                    <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={clearFilters}>
-                        <X size={14} aria-hidden /> {tr('tagsPage.clear_filters')}
-                    </Button>
-                )}
-            </div>
-
-            {/* Bulk actions on the selected tags. */}
-            {selectedTagIds.length > 0 && (
-                <div role="region" aria-label={tr('coreTables.tags.bulk')} className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/60 p-2">
-                    <span className="px-2 text-sm font-medium">{tr('tagsPage.selected', { count: selectedTagIds.length })}</span>
-                    <Button variant="outline" size="sm" onClick={() => void handleBatchDelete()} className="gap-1 text-destructive hover:text-destructive">
-                        <Trash2 size={16} aria-hidden /> {tr('tagsPage.delete_selected')}
-                    </Button>
-                    <div className="flex-1" />
-                    <Button variant="ghost" size="sm" onClick={() => setSelectedTagIds([])} className="gap-1">
-                        <X size={16} aria-hidden /> {tr('coreTables.tags.clear_selection')}
-                    </Button>
-                </div>
-            )}
-
-            {!realtimeConnected && (
+            {notLive && !isError && (
                 // Without this the table kept rendering the last values as good
                 // after the socket dropped.
-                <div role="status" className="flex items-center gap-2 rounded-lg border border-status-warning/40 bg-status-warning/10 px-3 py-2 text-sm text-status-warning">
-                    <WifiOff size={16} className="shrink-0" aria-hidden />
-                    {tr('tagsPage.live_disconnected')}
+                <Alert variant="warning"><WifiOff aria-hidden /><p>{tr('tagsPage.live_disconnected')}</p></Alert>
+            )}
+
+            {isError ? <ErrorState title={tr('coreTables.tags.load_error')} error={error} onRetry={() => void refetch()} /> : (
+                <div className="@container overflow-hidden rounded-lg border bg-card">
+                    <div className="space-y-2 border-b px-4 py-3 max-sm:px-3">
+                        <Toolbar>
+                            <SearchInput value={searchInput} onValueChange={setSearchInput} placeholder={tr('tagsPage.search_placeholder')} className="sm:w-72" />
+                            <Select value={selectedGatewayId} onValueChange={setSelectedGatewayId}>
+                                <SelectTrigger className="min-w-0 flex-1 basis-32 sm:w-52 sm:flex-none sm:basis-auto" aria-label={tr('tagsPage.filter_gateway')}>
+                                    <SelectValue placeholder={tr('tagsPage.filter_gateway')} />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">{tr('tagsPage.all_gateways')}</SelectItem>
+                                    {gatewayOptions.map((gw) => <SelectItem key={gw.id} value={gw.id.toString()}>{gatewayLabel(gw)}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                            <Select value={filterDriverType} onValueChange={setFilterDriverType}>
+                                <SelectTrigger className="min-w-0 flex-1 basis-32 sm:w-48 sm:flex-none sm:basis-auto" aria-label={tr('tagsPage.all_drivers')}>
+                                    <SelectValue placeholder={tr('tagsPage.all_drivers')} />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">{tr('tagsPage.all_drivers')}</SelectItem>
+                                    {driverOptions.map((d) => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                            <div className="ml-auto hidden @min-[45rem]:block"><ColumnVisibilityMenu {...columns} /></div>
+                        </Toolbar>
+                        <Toolbar>
+                            <Segmented<TagStatusFilter> label={tr('tagsPage.filter_status')} value={statusFilter} onValueChange={setStatusFilter} options={statusOptions}
+                                // Each as wide as its words: in equal parts the long ones run over their neighbours.
+                                className="[&>button]:flex-none" />
+                            {filtersActive && tagsList.length > 0 && (
+                                <Button variant="ghost" onClick={clearFilters}><X size={16} aria-hidden /> {tr('tagsPage.clear_filters')}</Button>
+                            )}
+                        </Toolbar>
+                    </div>
+
+                    {selectedTagIds.length > 0 && (
+                        <div role="region" aria-label={tr('coreTables.tags.bulk')} className="flex flex-wrap items-center gap-2 border-b bg-primary/8 px-4 py-2">
+                            <span className="text-sm font-medium">{tr('tagsPage.selected', { count: selectedTagIds.length })}</span>
+                            <Button variant="outline" size="sm" onClick={() => void handleBatchDelete()} className="ml-2 text-destructive hover:text-destructive">
+                                {tr('tagsPage.delete_selected')}
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => setSelectedTagIds([])}>{tr('coreTables.tags.clear_selection')}</Button>
+                        </div>
+                    )}
+
+                    {body}
+                    {!isLoading && pager.total > pager.pageSize && <div className="border-t px-3"><DataTablePagination {...pager} /></div>}
                 </div>
             )}
 
-            <div className="hidden overflow-hidden rounded-lg border bg-card md:block">
-                <Table className="w-full table-fixed">
-                    <TableHeader className="bg-muted/40">
-                        <TableRow className="hover:bg-transparent">
-                            {isAdmin() && (
-                                <TableHead className="w-[64px] pl-4">
-                                    <Checkbox checked={selectedTagIds.length === tagsList.length && tagsList.length > 0}
-                                        onCheckedChange={handleSelectAll} aria-label={tr('tagsPage.select_all')} />
-                                </TableHead>
-                            )}
-                            <TableHead className="cursor-pointer select-none" onClick={() => handleSort('alias')}>
-                                {tr('tagsPage.col_tag')} <SortIcon field="alias" current={sortField} dir={sortDir} />
-                            </TableHead>
-                            {show('value') && <TableHead className="w-[140px] text-right">{tr('tagsPage.col_value')}</TableHead>}
-                            {show('state') && <TableHead className="w-[150px]">{tr('tagsPage.col_state')}</TableHead>}
-                            {show('updated') && <TableHead className="hidden w-[110px] lg:table-cell">{tr('tagsPage.col_updated')}</TableHead>}
-                            {show('alarms') && <TableHead className="hidden w-[120px] xl:table-cell">{tr('tagsPage.col_alarms')}</TableHead>}
-                            <TableHead className="w-[150px] text-right"><span className="sr-only">{tr('common.actions')}</span></TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {tagsList.length === 0 ? (
-                            <TableRow className="hover:bg-transparent">
-                                <TableCell colSpan={7}>{emptyState}</TableCell>
-                            </TableRow>
-                        ) : (
-                            pager.visible.map((tag) => {
-                                const cv = currentValues.get(tag.id);
-                                const state = tagState(tag, cv);
-                                const selected = selectedTagIds.includes(tag.id);
-                                const gwName = gatewayMap.get(tag.gateway_id)?.name;
-                                const name = tag.alias || tag.code || '-';
-                                return (
-                                    <TableRow key={tag.id} className={`group ${selected ? 'bg-muted/60' : ''} ${state === 'alarm' ? 'shadow-[inset_3px_0_0_0_hsl(var(--status-critical))]' : ''}`}>
-                                        {isAdmin() && (
-                                            <TableCell className="pl-4">
-                                                <div className="flex items-center gap-1">
-                                                    <Checkbox checked={selected} onCheckedChange={() => toggleSelect(tag.id)}
-                                                        aria-label={tr('coreTables.tags.select_one', { name })} />
-                                                    {selected && (
-                                                        <div className="flex flex-col">
-                                                            <Button variant="ghost" size="icon" className="h-4 w-5 p-0" onClick={() => void handleMoveSingle(tag.id, 'up')} aria-label={tr('tagsPage.move_up')} title={tr('tagsPage.move_up')}><ArrowUp size={12} /></Button>
-                                                            <Button variant="ghost" size="icon" className="h-4 w-5 p-0" onClick={() => void handleMoveSingle(tag.id, 'down')} aria-label={tr('tagsPage.move_down')} title={tr('tagsPage.move_down')}><ArrowDown size={12} /></Button>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </TableCell>
-                                        )}
-                                        <TableCell>
-                                            <div className="min-w-0">
-                                                <div className="truncate font-medium" title={tag.code}>{name}</div>
-                                                <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                                                    {gwName && <span className="truncate">{gwName}</span>}
-                                                    {gwName && <span aria-hidden>·</span>}
-                                                    <span className="shrink-0 font-mono">{tag.code}</span>
-                                                    <span aria-hidden>·</span>
-                                                    <span className="shrink-0">{tag.data_type}</span>
-                                                    {tag.historize && (
-                                                        <span className="inline-flex shrink-0 items-center" title={(tag.historize_deadband ?? tag.deadband_value) != null
-                                                            ? tr('tagsPage.history_on', { deadband: tag.historize_deadband ?? tag.deadband_value })
-                                                            : tr('tagsPage.history_on_plain')}>
-                                                            <Database size={11} className="ml-0.5" aria-label={tr('tagsPage.history_on_plain')} />
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </TableCell>
-                                        {show('value') && <TableCell className="text-right text-[15px]"><ValueText tag={tag} currentValue={cv} /></TableCell>}
-                                        {show('state') && <TableCell>{valuesReady || state === 'alarm' ? <TagStateBadge state={state} /> : null}</TableCell>}
-                                        {show('updated') && (
-                                            <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
-                                                {cv?.timestamp ? <span title={absoluteTime(cv.timestamp)} className={state === 'offline' || state === 'stale' ? 'text-status-warning' : ''}>{timeAgo(cv.timestamp, i18n.language)}</span> : '—'}
-                                            </TableCell>
-                                        )}
-                                        {show('alarms') && (
-                                            <TableCell className="hidden text-sm xl:table-cell">
-                                                {alarmDefsCount[tag.id]
-                                                    ? <span className="inline-flex items-center gap-1 text-muted-foreground"><Bell size={13} aria-hidden />{tr('tagsPage.alarm_rules', { count: alarmDefsCount[tag.id] })}</span>
-                                                    : <span className="text-muted-foreground/60">—</span>}
-                                            </TableCell>
-                                        )}
-                                        <TableCell className="pr-3">
-                                            <RowActions label={name} actions={rowActions(tag)} />
-                                        </TableCell>
-                                    </TableRow>
-                                );
-                            })
-                        )}
-                    </TableBody>
-                </Table>
-            </div>
-
-            {/* Phone: one compact card per tag — name and state, the value
-                large, when it came, and the actions within reach. */}
-            <div className="flex flex-col gap-2 md:hidden">
-                {tagsList.length === 0 ? (
-                    <div className="rounded-lg border bg-card p-4">{emptyState}</div>
-                ) : (
-                    pager.visible.map((tag) => {
-                        const cv = currentValues.get(tag.id);
-                        const state = tagState(tag, cv);
-                        const selected = selectedTagIds.includes(tag.id);
-                        const gwName = gatewayMap.get(tag.gateway_id)?.name;
-                        const name = tag.alias || tag.code || '-';
-                        return (
-                            <div key={tag.id}
-                                className={`rounded-lg border bg-card p-3 ${selected ? 'ring-2 ring-foreground/20' : ''} ${state === 'alarm' ? 'border-l-4 border-l-status-critical' : ''}`}>
-                                <div className="flex items-start gap-2">
-                                    {isAdmin() && (
-                                        <Checkbox className="mt-1 size-5" checked={selected} onCheckedChange={() => toggleSelect(tag.id)}
-                                            aria-label={tr('coreTables.tags.select_one', { name })} />
-                                    )}
-                                    <div className="min-w-0 flex-1">
-                                        <div className="truncate font-medium leading-snug" title={tag.code}>{name}</div>
-                                        <div className="truncate text-xs text-muted-foreground">{gwName ?? tag.data_type}</div>
-                                    </div>
-                                    {(valuesReady || state === 'alarm') && <TagStateBadge state={state} />}
-                                </div>
-                                <div className="mt-2 flex items-end justify-between gap-2">
-                                    <div className="min-w-0">
-                                        <ValueText tag={tag} currentValue={cv} className="text-xl" />
-                                        <div className="text-xs text-muted-foreground">
-                                            {cv?.timestamp ? <span title={absoluteTime(cv.timestamp)}>{timeAgo(cv.timestamp, i18n.language)}</span> : tr('tagsPage.state_never')}
-                                            {alarmDefsCount[tag.id] ? <> · <Bell size={11} className="inline -mt-0.5" aria-hidden /> {alarmDefsCount[tag.id]}</> : null}
-                                        </div>
-                                    </div>
-                                    <RowActions label={name} actions={rowActions(tag)} />
-                                </div>
-                            </div>
-                        );
-                    })
-                )}
-            </div>
-            <DataTablePagination {...pager} />
-
-            {gatewayPicked && (
+            {pending && (
+                <GatewayPickDialog
+                    title={tr(pending.kind === 'new' ? 'tagsPage.create_title' : pending.kind === 'import' ? 'tagImport.title' : 'tagsPage.export_title')}
+                    gateways={devices}
+                    onPick={(id) => run(pending, id)}
+                    onClose={() => setPending(null)}
+                />
+            )}
+            {importFor && (
                 <TagImportDialog
-                    open={isImportOpen}
-                    onOpenChange={setIsImportOpen}
-                    gatewayId={parseInt(selectedGatewayId)}
-                    driverType={selectedGatewayDriverType ?? undefined}
+                    open
+                    onOpenChange={(open) => { if (!open) setImportFor(null); }}
+                    gatewayId={parseInt(importFor)}
+                    driverType={gatewayMap.get(Number(importFor))?.driver_type}
                 />
             )}
             {form.open && (
@@ -671,9 +577,10 @@ const TagsPage = () => {
                     onOpenChange={(open) => setForm((f) => ({ ...f, open }))}
                     editing={form.editing}
                     prefill={form.prefill}
-                    selectedGatewayId={selectedGatewayId}
-                    selectedGatewayDriverType={selectedGatewayDriverType}
-                    tags={tags}
+                    selectedGatewayId={form.gatewayId}
+                    selectedGatewayDriverType={formGateway?.driver_type}
+                    gatewayName={gatewayLabel(formGateway)}
+                    tags={formTags}
                     forecastAvailable={forecastAvailable}
                     create={create}
                     update={update}
@@ -685,17 +592,17 @@ const TagsPage = () => {
                     open
                     onOpenChange={setIsBrowseOpen}
                     gatewayId={parseInt(selectedGatewayId)}
-                    onPick={(prefill) => { setIsBrowseOpen(false); openForm(null, prefill); }}
+                    onPick={(prefill) => { setIsBrowseOpen(false); openForm(null, selectedGatewayId, prefill); }}
                 />
             )}
             {writeTarget && <TagWriteDialog key={writeTarget.id} target={writeTarget} onClose={() => setWriteTarget(null)} />}
             {/* Shared history chart: same view as I3X and the map. */}
             <Dialog open={historyTag !== null} onOpenChange={(open) => { if (!open) setHistoryTag(null); }}>
-                <DialogContent className="max-w-2xl w-[calc(100vw-2rem)]">
+                <DialogContent className="max-w-3xl">
                     <DialogHeader>
                         <DialogTitle>{historyTag?.alias}</DialogTitle>
                     </DialogHeader>
-                    {historyTag && <TagHistoryChart tagId={historyTag.id} tagName={historyTag.alias} height={220} />}
+                    {historyTag && <TagHistoryChart tagId={historyTag.id} tagName={tr('tagsPage.col_history')} height={280} />}
                 </DialogContent>
             </Dialog>
         </div>

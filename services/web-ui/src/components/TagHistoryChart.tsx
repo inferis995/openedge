@@ -9,7 +9,7 @@ import {
     XAxis,
     YAxis,
 } from 'recharts';
-import { History, RefreshCw } from 'lucide-react';
+import { History, RefreshCw } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { historyApi } from '@/api/history';
@@ -82,7 +82,7 @@ export function HistoryPanel({
         <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-medium min-w-0 flex-1">
-                    <History size={14} className="text-primary shrink-0" />
+                    <History size={16} className="text-primary shrink-0" />
                     <span className="truncate">{title}</span>
                     <Badge variant="outline" className="text-xs font-mono shrink-0">
                         {t('tagHistory.samples', { count: samples })}
@@ -96,7 +96,7 @@ export function HistoryPanel({
                                 type="button"
                                 disabled={loading}
                                 onClick={() => changeRange(o.value)}
-                                className={`px-1.5 py-1 rounded text-[11px] font-mono leading-none transition-colors ${
+                                className={`px-1.5 py-1 rounded text-xs font-mono leading-none transition-colors ${
                                     range === o.value
                                         ? 'bg-primary text-primary-foreground font-semibold'
                                         : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -113,7 +113,7 @@ export function HistoryPanel({
                         onClick={() => { setLoading(true); void load(); }}
                         disabled={loading}
                     >
-                        <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+                        <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
                     </Button>
                 </div>
             </div>

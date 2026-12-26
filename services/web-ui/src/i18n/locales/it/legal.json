@@ -96,6 +96,9 @@
                     "body": ["Per informazioni: support@openedge.io"]
                 }
             ]
-        }
+        },
+        "contents": "Indice",
+        "print": "Stampa",
+        "see_also": "Vedi anche:"
     }
 }

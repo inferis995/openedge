@@ -146,7 +146,7 @@ export function emptyProcedure(): Procedure {
 
 /** A value of a change, readable in a line. */
 export function changeValue(v: unknown): string {
-    if (v === undefined || v === null) return '—';
+    if (v === undefined || v === null) return '–';
     if (typeof v === 'object') {
         const s = JSON.stringify(v);
         return s.length > 80 ? s.slice(0, 77) + '…' : s;

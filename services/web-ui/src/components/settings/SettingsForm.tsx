@@ -17,7 +17,7 @@ export function SettingsField({ id, label, help, children, className }: {
     className?: string;
 }) {
     return (
-        <div className={cn('grid gap-2 py-3 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-6', className)}>
+        <div className={cn('grid gap-2 py-4 first:pt-0 last:pb-0 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-6', className)}>
             <div className="space-y-1">
                 <Label htmlFor={id} className="text-sm font-medium">{label}</Label>
                 {help && <p id={id ? `${id}-help` : undefined} className="text-xs text-muted-foreground">{help}</p>}

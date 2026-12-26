@@ -166,7 +166,9 @@ func Analyze(sp *Space, rows []HourRow, loc *time.Location) Utilization {
 	if occ > 0 {
 		u.AvgCount = math.Round(cnt/occ*100) / 100
 	}
-	if sp.Capacity > 0 {
+	// Occupied hours without a head in them: only presence is known there, not
+	// how full the space was.
+	if sp.Capacity > 0 && (u.PeakCount > 0 || occ == 0) {
 		u.PeakUtilPct = ptr(pct(float64(u.PeakCount), float64(sp.Capacity)))
 		u.AvgUtilPct = ptr(pct(u.AvgCount, float64(sp.Capacity)))
 	}

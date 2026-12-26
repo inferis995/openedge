@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/ralph/industrial-edge-middleware/internal/brand"
 )
 
 // The sign-in and consent page.
@@ -61,48 +63,50 @@ func (v consentView) AsksWrite() bool {
 	return false
 }
 
-var consentTmpl = template.Must(template.New("consent").Parse(`<!doctype html>
+// The look of the web interface, inside the page.
+var brandFuncs = template.FuncMap{
+	"brandCSS":   func() template.CSS { return brand.CSS },
+	"brandNight": func() template.CSS { return brand.Night },
+	"brandMark":  func() template.HTML { return brand.Mark },
+}
+
+var consentTmpl = template.Must(template.New("consent").Funcs(brandFuncs).Parse(`<!doctype html>
 <html lang="it"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Autorizza {{.Request.ClientName}} — OpenEdge</title>
+<title>Autorizza {{.Request.ClientName}}, OpenEdge</title>
 <style>
   :root { color-scheme: light dark; }
-  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
-         font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-         background:#f4f5f7; color:#111827; padding:24px; }
-  @media (prefers-color-scheme: dark) { body { background:#0b1220; color:#e5e7eb; } }
-  .card { width:100%; max-width:420px; background:#fff; border-radius:14px; padding:28px;
-          box-shadow:0 1px 3px rgba(0,0,0,.12), 0 8px 28px rgba(0,0,0,.08); }
-  @media (prefers-color-scheme: dark) { .card { background:#111a2e; box-shadow:none;
-          border:1px solid #1f2a44; } }
-  h1 { font-size:19px; margin:0 0 4px; }
-  .sub { color:#6b7280; font-size:13px; margin:0 0 20px; }
-  @media (prefers-color-scheme: dark) { .sub { color:#9aa4b8; } }
-  ul { margin:0 0 20px; padding-left:20px; }
-  li { margin:4px 0; }
-  label { display:block; font-size:13px; font-weight:600; margin:12px 0 4px; }
-  input[type=text], input[type=password] { width:100%; box-sizing:border-box; padding:9px 11px;
-          border:1px solid #d1d5db; border-radius:8px; font-size:15px; background:transparent;
-          color:inherit; }
-  @media (prefers-color-scheme: dark) { input { border-color:#334155; } }
-  label.opt { display:flex; gap:8px; align-items:center; font-weight:normal; margin-top:12px; }
-  .row { display:flex; gap:10px; margin-top:22px; }
-  button { flex:1; padding:10px 14px; border-radius:8px; font-size:15px; cursor:pointer;
+  {{brandCSS}}{{brandNight}}
+  body { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
+  main { width:100%; max-width:440px; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:28px; }
+  .brand { padding-bottom:20px; margin-bottom:20px; border-bottom:1px solid var(--line); }
+  h1 { font-size:26px; font-weight:600; line-height:1.2; margin:0; overflow-wrap:anywhere; }
+  .sub { color:var(--muted); margin:4px 0 0; }
+  ul { margin:20px 0; padding:0; list-style:none; border-top:1px solid var(--line); }
+  li { padding:10px 0; border-bottom:1px solid var(--line); }
+  label { display:block; font-weight:600; margin:16px 0 4px; }
+  input[type=text], input[type=password] { width:100%; min-height:44px; padding:8px 12px; font:inherit;
+          border:1px solid var(--field); border-radius:4px; background:transparent; color:inherit; }
+  input:focus-visible, button:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+  label.opt { display:flex; gap:10px; align-items:flex-start; font-weight:400; margin-top:20px; }
+  label.opt input { width:18px; height:18px; margin:3px 0 0; flex:none; accent-color:var(--primary); }
+  .row { display:flex; gap:8px; margin-top:24px; }
+  button { flex:1; min-height:44px; padding:8px 16px; border-radius:4px; font:inherit; font-weight:600; cursor:pointer;
            border:1px solid transparent; }
-  .allow { background:#1d4ed8; color:#fff; }
-  .deny { background:transparent; border-color:#d1d5db; color:inherit; }
-  .err { background:#fee2e2; color:#991b1b; padding:9px 11px; border-radius:8px;
-         font-size:13px; margin-bottom:14px; }
-  @media (prefers-color-scheme: dark) { .err { background:#3f1d1d; color:#fecaca; } }
-  .uri { font-size:12px; color:#6b7280; word-break:break-all; margin-top:18px; }
+  .allow { background:var(--primary); color:var(--on-primary); }
+  .deny { background:transparent; border-color:var(--field); color:inherit; }
+  .err { background:var(--alarm-tint); color:var(--alarm); border:1px solid var(--alarm); padding:10px 12px;
+         border-radius:4px; margin-top:20px; }
+  .uri { font-size:14px; color:var(--muted); overflow-wrap:anywhere; margin:20px 0 0; }
 </style>
 </head><body>
-<div class="card">
+<main>
+  <div class="brand">{{brandMark}}OpenEdge</div>
   <h1>{{.Request.ClientName}}</h1>
   <p class="sub">chiede di accedere a OpenEdge per tuo conto.</p>
 
-  {{if .Error}}<div class="err">{{.Error}}</div>{{end}}
+  {{if .Error}}<div class="err" role="alert">{{.Error}}</div>{{end}}
 
   <ul>{{range .Scopes}}<li>{{.}}</li>{{end}}</ul>
 
@@ -141,41 +145,39 @@ var consentTmpl = template.Must(template.New("consent").Parse(`<!doctype html>
   </form>
 
   <p class="uri">Al termine verrai reindirizzato a<br>{{.Request.RedirectURI}}</p>
-</div>
+</main>
 </body></html>`))
 
-var authzErrorTmpl = template.Must(template.New("authzError").Parse(`<!doctype html>
+var authzErrorTmpl = template.Must(template.New("authzError").Funcs(brandFuncs).Parse(`<!doctype html>
 <html lang="it"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Richiesta non valida — OpenEdge</title>
+<title>Richiesta non valida, OpenEdge</title>
 <style>
   :root { color-scheme: light dark; }
-  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
-         font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-         background:#f4f5f7; color:#111827; padding:24px; }
-  @media (prefers-color-scheme: dark) { body { background:#0b1220; color:#e5e7eb; } }
-  .card { max-width:420px; background:#fff; border-radius:14px; padding:28px;
-          box-shadow:0 1px 3px rgba(0,0,0,.12); }
-  @media (prefers-color-scheme: dark) { .card { background:#111a2e; box-shadow:none;
-          border:1px solid #1f2a44; } }
-  h1 { font-size:18px; margin:0 0 8px; }
-  p { color:#6b7280; margin:0; }
+  {{brandCSS}}{{brandNight}}
+  body { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
+  main { width:100%; max-width:440px; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:28px; }
+  .brand { padding-bottom:20px; margin-bottom:20px; border-bottom:1px solid var(--line); }
+  h1 { font-size:26px; font-weight:600; line-height:1.2; margin:0; overflow-wrap:anywhere; }
+  .sub { color:var(--muted); margin:4px 0 0; }
+  p { margin:12px 0 0; }
 </style>
 </head><body>
-<div class="card">
+<main>
+  <div class="brand">{{brandMark}}OpenEdge</div>
   <h1>Non posso completare questa richiesta</h1>
   <p>{{.}}</p>
-  <p style="margin-top:14px">Non ti reindirizzo indietro: l'indirizzo di ritorno fa parte
+  <p class="sub">Non ti reindirizzo indietro: l'indirizzo di ritorno fa parte
      di ciò che non torna, e mandarti lì sarebbe il problema stesso.</p>
-</div>
+</main>
 </body></html>`))
 
 func renderConsent(c *gin.Context, view consentView) {
 	// A page that asks for a password must not be cached or framed.
 	c.Header("Cache-Control", "no-store")
 	c.Header("X-Frame-Options", "DENY")
-	c.Header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action "+consentFormAction(view))
+	c.Header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; font-src data:; form-action "+consentFormAction(view))
 	c.Status(http.StatusOK)
 	c.Header("Content-Type", "text/html; charset=utf-8")
 	if err := consentTmpl.Execute(c.Writer, view); err != nil {

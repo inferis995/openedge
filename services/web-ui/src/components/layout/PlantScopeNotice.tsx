@@ -1,6 +1,7 @@
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { MapPinned } from 'lucide-react';
+import { MapPin } from '@/components/icons';
+import { Alert } from '@/components/ui/alert';
 import { usePlantScopeStore } from '@/stores/usePlantScopeStore';
 
 /**
@@ -14,10 +15,10 @@ const PlantScopeNotice = () => {
     const page = usePlantScopeStore((s) => s.page);
     if (page !== pathname) return null;
     return (
-        <p role="status" className="mb-4 flex items-start gap-2 rounded-md border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
-            <MapPinned className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {t('plantScope.page')}
-        </p>
+        <Alert variant="info" className="mb-4">
+            <MapPin aria-hidden />
+            <p>{t('plantScope.page')}</p>
+        </Alert>
     );
 };
 

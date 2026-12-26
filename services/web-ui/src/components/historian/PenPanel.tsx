@@ -1,7 +1,8 @@
-import { Eye, EyeOff, X, GripVertical, TrendingUp } from 'lucide-react';
+import { Eye, EyeOff, X, GripVertical, TrendingUp } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from 'react-i18next';
 import type { ForecastStatus } from '@/api/forecast';
+import { NativeSelect } from '@/components/ui/native-select';
 
 export interface PenStats {
     min: number | null;
@@ -86,7 +87,7 @@ export function PenPanel({ pens, onToggleVisibility, onRemove, onColorChange }: 
                                 style={{ background: pen.color }}
                                 title={t('historian.change_color')}
                             />
-                            <select
+                            <NativeSelect
                                 className="absolute inset-0 opacity-0 cursor-pointer w-3 h-3"
                                 value={pen.color}
                                 onChange={e => onColorChange(pen.tagId, e.target.value)}
@@ -96,7 +97,7 @@ export function PenPanel({ pens, onToggleVisibility, onRemove, onColorChange }: 
                                         {c}
                                     </option>
                                 ))}
-                            </select>
+                            </NativeSelect>
                         </div>
 
                         <span
@@ -107,13 +108,13 @@ export function PenPanel({ pens, onToggleVisibility, onRemove, onColorChange }: 
                             {pen.label}
                         </span>
                         {pen.unit && (
-                            <span className="text-[10px] text-muted-foreground shrink-0">{pen.unit}</span>
+                            <span className="text-xs text-muted-foreground shrink-0">{pen.unit}</span>
                         )}
 
                         <Button
                             variant="ghost"
                             size="icon"
-                            className="h-5 w-5 shrink-0 hover:bg-muted hover:text-foreground"
+                            className="size-5 shrink-0 hover:bg-muted hover:text-foreground"
                             onClick={() => onToggleVisibility(pen.tagId)}
                             title={pen.visible ? t('historian.hide_pen') : t('historian.show_pen')}
                         >
@@ -125,7 +126,7 @@ export function PenPanel({ pens, onToggleVisibility, onRemove, onColorChange }: 
                         <Button
                             variant="ghost"
                             size="icon"
-                            className="h-5 w-5 shrink-0 text-destructive/60 hover:text-destructive"
+                            className="size-5 shrink-0 text-destructive/60 hover:text-destructive"
                             onClick={() => onRemove(pen.tagId)}
                             title={t('historian.remove_pen')}
                         >
@@ -143,9 +144,9 @@ export function PenPanel({ pens, onToggleVisibility, onRemove, onColorChange }: 
                                 { label: t('historian.stat_avg'), value: pen.stats.avg },
                             ].map(({ label, value }, i) => (
                                 <div key={label} className="text-center min-w-0">
-                                    <div className="text-[11px] text-muted-foreground truncate">{label}</div>
+                                    <div className="text-xs text-muted-foreground truncate">{label}</div>
                                     <div
-                                        className={i === 0 ? 'text-lg font-mono font-bold leading-tight tabular-nums truncate' : 'text-[11px] font-mono font-medium tabular-nums truncate'}
+                                        className={i === 0 ? 'text-lg font-mono font-semibold leading-tight tabular-nums truncate' : 'text-xs font-mono font-medium tabular-nums truncate'}
                                         style={i === 0 ? { color: pen.visible ? pen.color : undefined } : undefined}
                                         title={fmt(value)}
                                     >{fmt(value)}</div>
@@ -157,7 +158,7 @@ export function PenPanel({ pens, onToggleVisibility, onRemove, onColorChange }: 
                     {/* Data age and gateway contact: a logger can be in touch
                         and still send old readings, or be silent with a recent one. */}
                     {(pen.lastSampleAt || pen.contact) && (
-                        <div className="pl-5 mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground">
+                        <div className="pl-5 mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                             {pen.lastSampleAt && <span>{t('historian.last_sample', { age: ago(pen.lastSampleAt, i18n.language) })}</span>}
                             {pen.contact && (
                                 <span className={pen.contact.online ? '' : 'text-amber-600 dark:text-amber-500'}>
@@ -170,7 +171,7 @@ export function PenPanel({ pens, onToggleVisibility, onRemove, onColorChange }: 
                         </div>
                     )}
                     {pen.forecast && (
-                        <div className={`pl-5 mt-0.5 text-[10px] ${pen.forecast.status === 'ok' ? 'text-muted-foreground' : 'text-amber-600 dark:text-amber-500'}`}
+                        <div className={`pl-5 mt-0.5 text-xs ${pen.forecast.status === 'ok' ? 'text-muted-foreground' : 'text-amber-600 dark:text-amber-500'}`}
                             title={pen.forecast.reason}>
                             {t(`forecast.pen_${pen.forecast.status === 'ok' && pen.forecast.stable ? 'stable' : pen.forecast.status}`)}
                         </div>

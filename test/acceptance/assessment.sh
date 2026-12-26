@@ -178,7 +178,7 @@ curl -s -o "$WORK/asm-tech-it.pdf" "$API/assessments/$ASM/report.pdf?kind=techni
 curl -s -o "$WORK/asm-exec-en.pdf" "$API/assessments/$ASM/report.pdf?kind=executive&lang=en" -H "Authorization: Bearer $CONS_TOKEN" -H 'X-Organization-ID: 2'
 check "technical PDF (it): cover, scope, method, scores, SL, gaps, roadmap, annexes" "" \
 	"$(pdfhas "$WORK/asm-tech-it.pdf" Acceptance Perimetro Metodo Sintesi 'Punteggi per dominio' 'Livelli di sicurezza' 'Carenze per rischio' 'Piano di rientro' \
-		'Allegato' 'Tutte le risposte' Evidenze armadio.png "${H1:0:16}" NIS2-GOV-01 delibera Cella)"
+		'Allegato: tutte le risposte' 'Allegato: evidenze' armadio.png "${H1:0:16}" NIS2-GOV-01 delibera Cella)"
 check "executive PDF (en): summary, security levels, gaps, roadmap, limits, signature" "" \
 	"$(pdfhas "$WORK/asm-exec-en.pdf" 'executive summary' 'Scope and method' Summary 'Security levels' 'Gaps by risk' 'Remediation roadmap' 'not legal advice' \
 		'Marco Consulente')"

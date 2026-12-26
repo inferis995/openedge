@@ -246,7 +246,7 @@ var alarmsKPICmd = &cobra.Command{
 		}
 		dur := func(v *float64) string {
 			if v == nil {
-				return "—"
+				return "–"
 			}
 			return (time.Duration(*v) * time.Second).String()
 		}

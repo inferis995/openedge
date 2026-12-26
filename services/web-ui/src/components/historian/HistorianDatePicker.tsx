@@ -3,7 +3,7 @@ import { DayPicker, type DateRange } from 'react-day-picker';
 import { format, subDays, startOfDay, endOfDay } from 'date-fns';
 import { it, enUS } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
-import { Calendar, ChevronDown, SkipForward, Loader2 } from 'lucide-react';
+import { Calendar, ChevronDown, SkipForward, Loader2 } from '@/components/icons';
 import {
     Popover, PopoverContent, PopoverTrigger,
 } from '@/components/ui/popover';
@@ -113,7 +113,7 @@ export function HistorianDatePicker({ value, onChange }: Props) {
                         // a mis-tap. Roomier below sm, unchanged above it.
                         className={`px-3 py-2.5 sm:px-2 sm:py-1 text-xs font-medium rounded transition-all ${
                             isPresetActive(p.label)
-                                ? 'bg-background text-primary shadow-xs'
+                                ? 'bg-background text-primary '
                                 : 'text-muted-foreground hover:text-foreground'
                         }`}
                     >
@@ -169,14 +169,14 @@ export function HistorianDatePicker({ value, onChange }: Props) {
                         defaultMonth={subDays(new Date(), 7)}
                         weekStartsOn={1}
                         classNames={{
-                            today: 'font-bold text-primary',
+                            today: 'font-semibold text-primary',
                             selected: 'bg-primary text-primary-foreground',
                             range_middle: 'bg-primary/20',
                         }}
                     />
                     <div className="flex gap-2 mt-2 border-t pt-2">
                         <div className="flex-1 space-y-1">
-                            <p className="text-[10px] text-muted-foreground">{t('historian.from_time')}</p>
+                            <p className="text-xs text-muted-foreground">{t('historian.from_time')}</p>
                             <Input
                                 type="time"
                                 value={startTime}
@@ -185,7 +185,7 @@ export function HistorianDatePicker({ value, onChange }: Props) {
                             />
                         </div>
                         <div className="flex-1 space-y-1">
-                            <p className="text-[10px] text-muted-foreground">{t('historian.to_time')}</p>
+                            <p className="text-xs text-muted-foreground">{t('historian.to_time')}</p>
                             <Input
                                 type="time"
                                 value={endTime}

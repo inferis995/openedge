@@ -91,7 +91,7 @@ func (p *pagerDutyChannel) Send(ctx context.Context, e *Event) error {
 		"event_action": eventAction,
 		"dedup_key":    dedupKey(e),
 		"payload": map[string]interface{}{
-			"summary":   fmt.Sprintf("[OpenEdge] %s — %s: %s", strings.ToUpper(e.Severity), e.TagAlias, e.Description),
+			"summary":   fmt.Sprintf("[OpenEdge] %s, %s: %s", strings.ToUpper(e.Severity), e.TagAlias, e.Description),
 			"timestamp": e.OccurredAt.Format(time.RFC3339),
 			"severity":  pdSeverity,
 			"source":    "OpenEdge",

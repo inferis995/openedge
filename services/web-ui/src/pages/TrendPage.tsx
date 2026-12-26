@@ -5,7 +5,7 @@ import {
     Activity, Play, Pause, RefreshCw, Download, PanelLeft, PanelRight,
     BarChart2, Settings2, ZoomOut, ChevronLeft, ChevronRight, Ruler, GitCompareArrows, MoveVertical,
     Bookmark, Trash2, Rows3, Layers, TrendingUp,
-} from 'lucide-react';
+} from '@/components/icons';
 import {
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -81,7 +81,7 @@ function AxisRow({ label, eu, mode, onChange }: {
                     else if (v === 'eu') onChange('eu');
                     else onChange({ min: Number(lo) || 0, max: Number(hi) > Number(lo) ? Number(hi) : (Number(lo) || 0) + 1 });
                 }}>
-                    <SelectTrigger className="h-7 w-40 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value="auto">{t('trendPage.axis_auto')}</SelectItem>
                         <SelectItem value="eu" disabled={!eu}>
@@ -93,10 +93,10 @@ function AxisRow({ label, eu, mode, onChange }: {
             </div>
             {kind === 'fixed' && (
                 <div className="flex items-center gap-2 pl-1">
-                    <Input className="h-7 text-xs" inputMode="decimal" value={lo} aria-label="min"
+                    <Input inputMode="decimal" value={lo} aria-label="min"
                         onChange={e => setLo(e.target.value)} onBlur={commit} onKeyDown={e => e.key === 'Enter' && commit()} />
                     <span className="text-xs text-muted-foreground">–</span>
-                    <Input className="h-7 text-xs" inputMode="decimal" value={hi} aria-label="max"
+                    <Input inputMode="decimal" value={hi} aria-label="max"
                         onChange={e => setHi(e.target.value)} onBlur={commit} onKeyDown={e => e.key === 'Enter' && commit()} />
                 </div>
             )}
@@ -794,14 +794,14 @@ export default function TrendPage() {
                         <Button variant="ghost" size="icon" className="h-9 sm:h-7 w-9 sm:w-7 hover:bg-muted hover:text-foreground"
                             onClick={() => { setSidebarOpen(o => !o); if (!isWide) setPenPanelOpen(false); }}
                             title={tr('trendPage.toggle_tags')} aria-label={tr('trendPage.toggle_tags')}>
-                            <PanelLeft className={`w-4 h-4 ${sidebarOpen ? 'text-primary' : 'text-muted-foreground'}`} />
+                            <PanelLeft className={`size-4 ${sidebarOpen ? 'text-primary' : 'text-muted-foreground'}`} />
                         </Button>
                         <div className="p-1 bg-primary/10 rounded">
-                            <Activity className="w-4 h-4 text-primary" />
+                            <Activity className="size-4 text-primary" />
                         </div>
                         <div>
                             <h1 className="text-sm font-semibold">{tr('trendPage.title')}</h1>
-                            <p className="text-[10px] text-muted-foreground leading-none">
+                            <p className="text-xs text-muted-foreground leading-none">
                                 {tr('trendPage.pens_count', { count: pens.length })} · {tr('trendPage.points_count', { count: totalPoints, formatted: totalPoints.toLocaleString(i18n.language) })}
                                 {isFetching && <span className="ml-1 text-primary">{tr('trendPage.loading')}</span>}
                                 {liveMode && (rtConnected ? (
@@ -823,7 +823,7 @@ export default function TrendPage() {
                     <div className="flex flex-wrap items-center gap-1.5">
                         {/* Aggregation */}
                         <Select value={aggregation} onValueChange={v => setAggregation(v as AggregationType)}>
-                            <SelectTrigger className="h-9 sm:h-7 w-24 text-xs">
+                            <SelectTrigger className="sm:h-7 w-24">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -837,7 +837,7 @@ export default function TrendPage() {
                         <Button
                             size="sm"
                             variant={liveMode ? 'default' : 'outline'}
-                            className="h-9 sm:h-7 text-xs gap-1"
+                            className="sm:h-7"
                             onClick={toggleLive}
                             disabled={timeRange.preset === 'custom'}
                         >
@@ -846,7 +846,7 @@ export default function TrendPage() {
 
                         {/* Reset zoom */}
                         {zoomStack.length > 0 && (
-                            <Button size="sm" variant="outline" className="h-9 sm:h-7 text-xs gap-1"
+                            <Button size="sm" variant="outline" className="sm:h-7"
                                 onClick={handleZoomOut} title={tr('trendPage.zoom_out')}>
                                 <ZoomOut className="w-3 h-3" />
                                 {zoomStack.length > 1 ? tr('trendPage.zoom_undo', { n: zoomStack.length }) : tr('trendPage.zoom_reset')}
@@ -857,17 +857,17 @@ export default function TrendPage() {
                         <div className="flex">
                             <Button size="icon" variant="outline" className="h-9 sm:h-7 w-9 sm:w-7 rounded-r-none"
                                 onClick={() => pan(-1)} title={tr('trendPage.pan_back')} aria-label={tr('trendPage.pan_back')}>
-                                <ChevronLeft className="w-3.5 h-3.5" />
+                                <ChevronLeft className="size-4" />
                             </Button>
                             <Button size="icon" variant="outline" className="h-9 sm:h-7 w-9 sm:w-7 rounded-l-none border-l-0"
                                 onClick={() => pan(1)} disabled={liveMode || timeRange.preset !== 'custom'}
                                 title={tr('trendPage.pan_fwd')} aria-label={tr('trendPage.pan_fwd')}>
-                                <ChevronRight className="w-3.5 h-3.5" />
+                                <ChevronRight className="size-4" />
                             </Button>
                         </div>
 
                         {/* Measure */}
-                        <Button size="sm" variant={measure ? 'default' : 'outline'} className="h-9 sm:h-7 text-xs gap-1"
+                        <Button size="sm" variant={measure ? 'default' : 'outline'} className="sm:h-7"
                             onClick={() => { setMeasure(m => !m); setMarks({ a: null, b: null }); }}
                             title={tr('trendPage.measure_hint')}>
                             <Ruler className="w-3 h-3" /> {tr('trendPage.measure')}
@@ -875,7 +875,7 @@ export default function TrendPage() {
 
                         {/* Compare */}
                         <Select value={compare} onValueChange={v => setCompare(v as CompareMode)}>
-                            <SelectTrigger className="h-9 sm:h-7 w-auto gap-1 text-xs" aria-label={tr('trendPage.compare')}>
+                            <SelectTrigger className="sm:h-7 w-auto gap-1" aria-label={tr('trendPage.compare')}>
                                 <GitCompareArrows className="w-3 h-3" />
                                 <SelectValue />
                             </SelectTrigger>
@@ -887,7 +887,7 @@ export default function TrendPage() {
                         </Select>
 
                         {/* Forecast */}
-                        {forecastAvailable && <Button size="sm" variant={forecastOn ? 'default' : 'outline'} className="h-9 sm:h-7 text-xs gap-1"
+                        {forecastAvailable && <Button size="sm" variant={forecastOn ? 'default' : 'outline'} className="sm:h-7"
                             onClick={() => setForecastOn(v => !v)} aria-pressed={forecastOn}
                             title={tr('trendPage.forecast_hint')}>
                             <TrendingUp className="w-3 h-3" /> {tr('trendPage.forecast')}
@@ -896,7 +896,7 @@ export default function TrendPage() {
                         {/* Saved views */}
                         <Popover>
                             <PopoverTrigger asChild>
-                                <Button size="sm" variant="outline" className="h-9 sm:h-7 text-xs gap-1">
+                                <Button size="sm" variant="outline" className="sm:h-7">
                                     <Bookmark className="w-3 h-3" /> {tr('trendPage.views')}
                                 </Button>
                             </PopoverTrigger>
@@ -914,12 +914,12 @@ export default function TrendPage() {
                                                 <button className="flex-1 min-w-0 text-left" disabled={!parsed}
                                                     onClick={() => parsed && applyView(parsed)}>
                                                     <div className="text-xs font-medium truncate">{v.name}</div>
-                                                    {v.author && <div className="text-[10px] text-muted-foreground truncate">{v.author}</div>}
+                                                    {v.author && <div className="text-xs text-muted-foreground truncate">{v.author}</div>}
                                                 </button>
                                                 {mine && (
                                                     <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive/70 hover:text-destructive"
                                                         onClick={() => deleteView(v.id)} aria-label={tr('trendPage.view_delete')} title={tr('trendPage.view_delete')}>
-                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                        <Trash2 className="size-4" />
                                                     </Button>
                                                 )}
                                             </div>
@@ -927,9 +927,9 @@ export default function TrendPage() {
                                     })}
                                 </div>
                                 <div className="flex gap-2 pt-1 border-t">
-                                    <Input className="h-8 text-xs" placeholder={tr('trendPage.view_name')} value={viewName} maxLength={100}
+                                    <Input placeholder={tr('trendPage.view_name')} value={viewName} maxLength={100}
                                         onChange={e => setViewName(e.target.value)} onKeyDown={e => e.key === 'Enter' && saveView()} />
-                                    <Button size="sm" className="h-8 text-xs" onClick={saveView} disabled={!viewName.trim() || pens.length === 0}>
+                                    <Button size="sm" onClick={saveView} disabled={!viewName.trim() || pens.length === 0}>
                                         {tr('trendPage.view_save')}
                                     </Button>
                                 </div>
@@ -940,7 +940,7 @@ export default function TrendPage() {
                         {axisGroups.length > 0 && (
                             <Popover>
                                 <PopoverTrigger asChild>
-                                    <Button size="sm" variant={Object.keys(yRanges).length ? 'default' : 'outline'} className="h-9 sm:h-7 text-xs gap-1">
+                                    <Button size="sm" variant={Object.keys(yRanges).length ? 'default' : 'outline'} className="sm:h-7">
                                         <MoveVertical className="w-3 h-3" /> {tr('trendPage.axes')}
                                     </Button>
                                 </PopoverTrigger>
@@ -956,7 +956,7 @@ export default function TrendPage() {
 
                         {/* Lanes or overlaid: only matters with more than one axis */}
                         {axisGroups.length > 1 && (
-                            <Button size="sm" variant="outline" className="h-9 sm:h-7 text-xs gap-1"
+                            <Button size="sm" variant="outline" className="sm:h-7"
                                 onClick={() => setLayout(l => (l === 'lanes' ? 'overlay' : 'lanes'))}
                                 title={tr(layout === 'lanes' ? 'trendPage.layout_to_overlay' : 'trendPage.layout_to_lanes')}>
                                 {layout === 'lanes' ? <Rows3 className="w-3 h-3" /> : <Layers className="w-3 h-3" />}
@@ -974,7 +974,7 @@ export default function TrendPage() {
                         {/* Export: CSV of what is drawn, Excel from the server, PNG of the chart */}
                         <Popover>
                             <PopoverTrigger asChild>
-                                <Button size="sm" variant="outline" className="h-9 sm:h-7 text-xs gap-1" disabled={pens.length === 0}>
+                                <Button size="sm" variant="outline" className="sm:h-7" disabled={pens.length === 0}>
                                     <Download className="w-3 h-3" /> {tr('trendPage.export')}
                                 </Button>
                             </PopoverTrigger>
@@ -986,15 +986,15 @@ export default function TrendPage() {
                                         toast.success(tr('trendPage.csv_exported'));
                                     }}>
                                     <div className="font-medium">CSV</div>
-                                    <div className="text-[10px] text-muted-foreground">{tr('trendPage.export_csv_hint')}</div>
+                                    <div className="text-xs text-muted-foreground">{tr('trendPage.export_csv_hint')}</div>
                                 </button>
                                 <button className="w-full text-left px-3 py-2 text-xs rounded hover:bg-muted" onClick={exportExcel}>
                                     <div className="font-medium">Excel</div>
-                                    <div className="text-[10px] text-muted-foreground">{tr('trendPage.export_xlsx_hint')}</div>
+                                    <div className="text-xs text-muted-foreground">{tr('trendPage.export_xlsx_hint')}</div>
                                 </button>
                                 <button className="w-full text-left px-3 py-2 text-xs rounded hover:bg-muted" onClick={exportPNG}>
                                     <div className="font-medium">PNG</div>
-                                    <div className="text-[10px] text-muted-foreground">{tr('trendPage.export_png_hint')}</div>
+                                    <div className="text-xs text-muted-foreground">{tr('trendPage.export_png_hint')}</div>
                                 </button>
                             </PopoverContent>
                         </Popover>
@@ -1003,7 +1003,7 @@ export default function TrendPage() {
                         <Button variant="ghost" size="icon" className="h-9 sm:h-7 w-9 sm:w-7 hover:bg-[#050505] hover:text-[#D4FF00] dark:hover:bg-[#D4FF00] dark:hover:text-[#050505]"
                             onClick={() => { setPenPanelOpen(o => !o); if (!isWide) setSidebarOpen(false); }}
                             title={tr('trendPage.toggle_pens')} aria-label={tr('trendPage.toggle_pens')}>
-                            <PanelRight className={`w-4 h-4 ${penPanelOpen ? '' : 'opacity-50'}`} />
+                            <PanelRight className={`size-4 ${penPanelOpen ? '' : 'opacity-50'}`} />
                         </Button>
                     </div>
                 </div>
@@ -1116,15 +1116,15 @@ export default function TrendPage() {
                                 <p className="text-muted-foreground">{tr('trendPage.measure_hint')}</p>
                             ) : (
                                 <div className="overflow-x-auto">
-                                    <div className="flex items-center gap-3 mb-1 font-mono text-[11px]">
+                                    <div className="flex items-center gap-3 mb-1 font-mono text-xs">
                                         <span>A {new Date(marks.a).toLocaleString(i18n.language)}</span>
                                         {marks.b !== null && <span>B {new Date(marks.b).toLocaleString(i18n.language)}</span>}
                                         {marks.b !== null && <span className="font-semibold">{tr('trendPage.delta_t')} {fmtDuration(Math.abs(marks.b - marks.a))}</span>}
-                                        <Button size="sm" variant="ghost" className="h-6 ml-auto text-xs" onClick={() => setMarks({ a: null, b: null })}>
+                                        <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setMarks({ a: null, b: null })}>
                                             {tr('trendPage.measure_clear')}
                                         </Button>
                                     </div>
-                                    <table className="w-full font-mono text-[11px]">
+                                    <table className="w-full font-mono text-xs">
                                         <tbody>
                                             {measurement?.map(({ pen, a, b, delta }) => (
                                                 <tr key={pen.tagId}>
@@ -1148,10 +1148,10 @@ export default function TrendPage() {
                         ? 'w-56 shrink-0 border-l flex flex-col bg-card/50'
                         : 'absolute inset-y-0 right-0 z-20 w-[85%] max-w-xs border-l flex flex-col bg-card shadow-xl'}>
                         <div className="px-3 py-2 border-b flex items-center gap-1.5">
-                            <Settings2 className="w-3.5 h-3.5 text-muted-foreground" />
+                            <Settings2 className="size-4 text-muted-foreground" />
                             <span className="text-xs font-medium">{tr('trendPage.pens')}</span>
                             {pens.length > 0 && (
-                                <Badge variant="secondary" className="ml-auto text-[10px] h-4 px-1">
+                                <Badge variant="secondary" className="ml-auto text-xs h-4 px-1">
                                     {pens.length}
                                 </Badge>
                             )}

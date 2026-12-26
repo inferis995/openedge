@@ -80,7 +80,7 @@ type autoScheduleLine struct {
 
 func (s *autoScheduleLine) nextText() string {
 	if s.Next == nil {
-		return "—"
+		return "–"
 	}
 	return autoValue(s.Next.Value) + " at " + s.Next.At.Local().Format("Mon 02/01 15:04")
 }
@@ -94,14 +94,14 @@ func (s *autoScheduleLine) overrideText() string {
 
 func autoValue(v interface{}) string {
 	if v == nil {
-		return "—"
+		return "–"
 	}
 	return fmt.Sprint(v)
 }
 
 func autoTime(t *time.Time) string {
 	if t == nil {
-		return "—"
+		return "–"
 	}
 	return t.Local().Format("02/01 15:04")
 }

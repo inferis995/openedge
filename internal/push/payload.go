@@ -56,9 +56,9 @@ func NewPayload(a *Alert) Payload {
 	if what == "" {
 		what = "OpenEdge"
 	}
-	title := sev + " · " + what
+	title := sev + ": " + what
 	if strings.EqualFold(a.Status, "CLEARED") {
-		title = "OK · " + what
+		title = "OK: " + what
 	}
 	body := strings.TrimSpace(a.Description)
 	if a.Value != 0 || a.Threshold != 0 {

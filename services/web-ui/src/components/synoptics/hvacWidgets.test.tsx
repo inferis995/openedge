@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@/i18n';
 import { SynopticWidgetView } from './SynopticWidget';
+import { PLANT } from './plantColors';
 import type { SynopticWidget } from '@/api/synoptics';
 
 const w = (type: SynopticWidget['type'], extra: Partial<SynopticWidget> = {}): SynopticWidget =>
@@ -26,7 +27,7 @@ describe('building services widgets', () => {
 
     it('a clogged filter turns red', () => {
         const { container } = render(<SynopticWidgetView widget={w('filter')} live={{ value: true, quality: 0 }} />);
-        expect(container.innerHTML).toContain('#ef4444');
+        expect(container.innerHTML).toContain(PLANT.alarm);
     });
 });
 

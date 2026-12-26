@@ -74,7 +74,7 @@ func TestFormatNumber(t *testing.T) {
 		{-1234567.891, 1, "it", "-1.234.567,9"},
 		{-0.001, 2, "it", "0,00"},
 		{999, 0, "it", "999"},
-		{math.NaN(), 2, "it", "—"},
+		{math.NaN(), 2, "it", "–"},
 	}
 	for _, c := range cases {
 		if got := FormatNumber(c.v, c.d, c.lang); got != c.want {
@@ -194,7 +194,7 @@ func TestBuildNumbers(t *testing.T) {
 	if strings.Join(got, " ") != "240,00 110,00 50,00 80,00" {
 		t.Errorf("energy row %v", got)
 	}
-	if tbl.Rows[1][0].Text != "tag #9 (rimosso)" || tbl.Rows[1][2].Text != "—" {
+	if tbl.Rows[1][0].Text != "tag #9 (rimosso)" || tbl.Rows[1][2].Text != "–" {
 		t.Errorf("a removed tag: %v", tbl.Rows[1])
 	}
 	if hrs := tbl.Rows[2]; hrs[3].Text != "11" || hrs[4].Text != "5" || hrs[5].Text != "8" {
