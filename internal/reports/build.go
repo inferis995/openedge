@@ -179,6 +179,10 @@ func AggregateLabel(agg, lang string) string {
 	return agg
 }
 
+// unitOf is the unit of an aggregate of a tag: a count has none, an integral
+// is in the tag's unit times hours. The two are called as the historian's.
+func unitOf(agg, unit string) string { return history.Function(agg).Unit(unit) }
+
 // FormatNumber writes v with the given decimals and the language's
 // separators: 1.234,56 in Italian, 1,234.56 in English.
 func FormatNumber(v float64, decimals int, lang string) string {
@@ -562,7 +566,7 @@ func (b *builder) chart(s *Section) *Chart {
 			}
 		}
 		ch.Series = append(ch.Series, cs)
-		if u := b.tags[id].Unit; u != "" {
+		if u := unitOf(s.Aggregate, b.tags[id].Unit); u != "" {
 			units[u] = true
 		}
 	}
@@ -580,7 +584,7 @@ func (b *builder) tiles(s *Section) []TileValue {
 		c := b.value(tl.TagID, tl.Aggregate, tl.Band, b.tagDecimals(tl.TagID, tl.Decimals))
 		unit := tl.Unit
 		if unit == "" {
-			unit = b.tags[tl.TagID].Unit
+			unit = unitOf(tl.Aggregate, b.tags[tl.TagID].Unit)
 		}
 		label := tl.Label
 		if label == "" {
