@@ -1626,7 +1626,7 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return string(out), nil
 
 	case "get_oee_history", "get_oee_by_shift", "get_loss_tree", "get_oee_reliability":
-		path, query, err := oeeToolRequest(name, args, time.Now())
+		path, query, err := oeeToolRequest(name, args)
 		if err != nil {
 			return "", err
 		}
