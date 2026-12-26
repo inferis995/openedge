@@ -302,6 +302,7 @@ rompe.
 | gateway o dispositivo non più collegato | la stessa riga vuota, con `source` = `offline`; quando il collegamento torna, se dopo 15 secondi non è arrivata una lettura nuova, l'ultimo valore ripreso (`source` = `held`, `quality` = 1) |
 | qualità incerta | il valore, con `quality` = 1 |
 | orario più avanti di 5 minuti rispetto al server, prima del 2000 o prima di quanto lo storico conserva | il valore, all'ora in cui è arrivato |
+| registro di un dispositivo che comincia prima di quanto lo storico conserva | niente per le letture troppo vecchie, contate con `reason="too_old"`; le altre al loro orario |
 | orario nel passato | il valore, al suo orario |
 
 Un orario che non può essere vuol dire che l'orologio del dispositivo, o il suo

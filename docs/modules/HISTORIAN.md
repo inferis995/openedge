@@ -115,8 +115,9 @@ Meglio non spegnere il tempo massimo (0) su una misura: una lettura ogni
 dieci minuti costa pochissimo e dice che lo strumento era vivo.
 
 Le impostazioni si cambiano dalla pagina *Storicizzazione* (anche per molti
-tag insieme), dal modulo del tag, dal foglio Excel/CSV dei tag, dalla CLI o dalle API. Servono i permessi di amministratore; chiunque veda il
-tag può leggerle.
+tag insieme), dal modulo del tag, dal foglio Excel/CSV dei tag, dalla CLI o
+dalle API. Servono i permessi di amministratore; chiunque veda il tag può
+leggerle.
 
 ```bash
 openedge history storage list --gateway 1
@@ -168,6 +169,10 @@ Quello che lo storico scrive da sé si riconosce dall'origine della riga:
 | il collegamento torna ma il dispositivo non manda subito una lettura nuova | dopo 15 secondi il valore di prima viene ripreso dal momento del ritorno, **incerto**, `source` = `held`; vale fino alla prima lettura vera |
 | la storicizzazione viene spenta | una riga senza valore, `source` = `off`; riaccendendola si salva il valore corrente |
 
+Una media di un'ora con mezz'ora di buco è la media della mezz'ora nota, e
+`percent_good` dice 50. Se di un intervallo non si sa nulla il risultato è
+vuoto (`null`, un trattino, una cella vuota), **mai zero**.
+
 ### Un gateway che si scollega e torna
 
 Il gateway cade alle 10:00 e torna alle 10:20. Dei suoi tag resta:
@@ -183,10 +188,6 @@ Se il gateway ha continuato a leggere e **conserva** ciò che non ha potuto
 mandare, le sue letture vanno al loro posto quando arrivano, il buco si
 riempie, e il valore ripreso diventa l'ultimo di quelli: un contatore passato
 da 100 a 130 nel frattempo riparte da 130.
-
-Una media di un'ora con mezz'ora di buco è la media della mezz'ora nota, e
-`percent_good` dice 50. Se di un intervallo non si sa nulla il risultato è
-vuoto (`null`, un trattino, una cella vuota), **mai zero**.
 
 ## Orari, ritardi e correzioni
 
@@ -225,8 +226,9 @@ le ultime 48 ore: per giorni più vecchi `openedge oee recompute --from
 - **Una lettura lasciata fuori non torna.** Un tag vale 40 alle 10:00, alle
   10:01 e alle 10:02, e la seconda e la terza non sono state salvate perché
   uguali. Alle 11:00 arriva in ritardo un 41 delle 10:00:30: viene salvato, ma
-  i 40 delle 10:01 e delle 10:02 non ci sono più, e lo storico dice 41 fino
-  alla riga dopo, al massimo il tempo di *Almeno ogni* (10 minuti). Dove i
+  i 40 delle 10:01 e delle 10:02 non ci sono più, e per lo storico il valore è
+  41, o una retta che ne parte, fino alla riga dopo: al massimo il tempo di
+  *Almeno ogni* (10 minuti). Dove i
   ritardi sono normali e conta ogni lettura, il modo è `all`.
 - **Se si spegne tutto il server insieme** (manca la corrente anche a
   OpenEdge) nessuno può scrivere che i valori non sono più noti: fino alla
