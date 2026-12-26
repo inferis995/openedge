@@ -358,7 +358,7 @@ queste prove (due prove, nell'ordine mostrato):
 
 - I tag calcolati sono valutati sul server, non su un dispositivo edge: un
   dispositivo edge non li riceve.
-- Una finestra copre al massimo 24 h e 20.000 campioni per tag.
+- Una finestra copre al massimo 24 h.
 - Una componente connessa del grafo è un solo worker: diecimila tag
   calcolati che leggono tutti un tag comune vengono valutati su una sola
   goroutine.
