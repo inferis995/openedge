@@ -67,6 +67,11 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Fixed
 
+- **The history's own jobs always find a process to run in.** Rollups,
+  compression and retention shared 8 processes with the parallel queries and
+  could be put off under load; PostgreSQL now has 27 (`max_worker_processes`
+  in `postgres/postgresql.conf`).
+
 - **The history knows what a tag was worth at every moment, also when it sends
   one reading every eight hours.** The value in force when a period begins is
   part of it, a value lasts until the next one, and time without data is a gap
