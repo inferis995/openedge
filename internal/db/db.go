@@ -1722,6 +1722,8 @@ func runAutoMigrations(db Execer) {
 		}
 	}
 
+	migrateAccountReferences(db)
+
 	// Migration: historian retention days setting
 	historianSeed := `
 	INSERT INTO global_settings (key, value, description) VALUES

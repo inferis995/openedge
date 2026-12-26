@@ -2314,6 +2314,11 @@ api PUT "/organizations/$RIVAL/modules" '{"enable":["energy","tenant_billing"]}'
 . "$ROOT/test/acceptance/ot_ids_risk.sh"
 . "$ROOT/test/acceptance/plant_scope.sh"
 
+# Last: the organization of all the checks above, with a row in most tables.
+echo "== The end of an organization"
+check "an organization with a plant, orders, batches and charges is deleted" 204 "$(api DELETE /organizations/2)"
+check "nothing of its plant is left" 0 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM sites WHERE org_id = 2")"
+
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"
 [ "$FAIL" -eq 0 ]

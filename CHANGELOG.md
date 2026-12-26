@@ -131,6 +131,10 @@ How this file is kept (docs/development/RELEASES.md):
   historian drew a gap in its tags' history. It is now "offline" within
   seconds, also after a restore.
 
+- **An organization can be deleted whatever it holds.** With quality defects,
+  batches, charges, hours or spare parts on work orders the answer was 500. An
+  account that had sent an invitation or approved an update can be deleted too.
+
 - **The links in the emails open.** An invitation and a password reset led to
   `https://localhost:3000` on every server without a proxy: `docker-compose.yml`
   did not pass on `OPENEDGE_PUBLIC_URL`, and the emails did not read it. Unset,
