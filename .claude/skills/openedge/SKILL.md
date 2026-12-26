@@ -466,8 +466,8 @@ Il corpo è `{"error": "…", "code": "…"}`. In `query`, `analysis`, `export`,
 | `file_too_big` | 422 | `rows` e `max` dicono quante righe: un intervallo, o meno tag |
 | `busy` | 503 | altri file in preparazione: riprovare dopo `Retry-After` |
 
-Un token di sola lettura (`openedge:read`) usa solo le `GET`: `query`,
-`analysis` ed `export` le accettano tutte.
+Un token di sola lettura (`openedge:read`) basta per tutto ciò che legge:
+`query`, `analysis` ed `export` anche in `POST`.
 
 CLI: `openedge history query|stats|export|range|events|notes|storage`,
 `openedge trends list|show|save|delete|data`. Tool MCP: `query_history`,
@@ -2367,9 +2367,11 @@ quello che l'utente ha approvato.
 | `POST /oauth/revoke` | 7009 |
 
 - Scope: `openedge:read` e `openedge:write`. Il **write è applicato** in
-  `middleware.RequireAuth`: un token read-only prende 403 su POST/PUT/PATCH/DELETE,
-  anche dove la POST non scrive (prove di espressioni, anteprime). Lo storico si
-  legge tutto con le GET.
+  `middleware.RequireAuth`: un token read-only prende 403 su POST/PUT/PATCH/DELETE.
+  Passano solo le POST che non scrivono: `/api/history/query`, `analysis` ed
+  `export`, `/api/calculated-tags/test`, `/api/rules/test`, le anteprime di
+  `/api/engineering` e di `/api/tenant-billing`, il link di un report, la
+  verifica di una prova di integrità.
 - I token da login con password non hanno lo scope claim: valgono quanto i
   permessi dell'utente.
 - Access token 1 ora, refresh token 30 giorni con **rotazione**. Un codice o un

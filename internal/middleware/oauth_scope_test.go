@@ -125,3 +125,69 @@ func TestScopeIsMatchedWholeNotByPrefix(t *testing.T) {
 		t.Fatalf("a scope that merely starts with the write scope was accepted: %d", w.Code)
 	}
 }
+
+// Some questions are a POST because they do not fit an address. The rest of
+// their path decides, and never what comes after it: the ones beside them that
+// write stay closed.
+func TestReadOnlyScopeCanAskWithAPost(t *testing.T) {
+	r := gin.New()
+	r.Use(RequireAuth)
+	ok := func(c *gin.Context) { c.Status(http.StatusOK) }
+	r.POST("/api/history/:what", ok) // stands for a route that is not in the list
+	for route := range readingPosts {
+		if !strings.HasPrefix(route, "/api/history/") {
+			r.POST(route, ok)
+		}
+	}
+	for _, route := range []string{"/api/history/query", "/api/history/analysis", "/api/history/export", "/api/history/notes",
+		"/api/calculated-tags", "/api/rules", "/api/rules/:id", "/api/engineering/apply", "/api/engineering/delete/apply",
+		"/api/reports/archive/:id", "/api/trend-views", "/api/tenant-billing/statements/generate", "/api/compliance/audit/verify"} {
+		r.POST(route, ok)
+	}
+	r.PUT("/api/history/query", ok)
+	r.DELETE("/api/rules/test", ok)
+
+	claims := baseClaims()
+	claims["scope"] = "openedge:read"
+	token := "Bearer " + makeToken(t, claims)
+	for _, tc := range []struct {
+		method, path string
+		want         int
+	}{
+		{"POST", "/api/history/query", 200},
+		{"POST", "/api/history/analysis", 200},
+		{"POST", "/api/history/export", 200},
+		{"POST", "/api/calculated-tags/test", 200},
+		{"POST", "/api/rules/test", 200},
+		{"POST", "/api/reports/archive/7/link", 200},
+		{"POST", "/api/engineering/preview", 200},
+		{"POST", "/api/engineering/ede/preview", 200},
+		{"POST", "/api/engineering/bacnet/preview", 200},
+		{"POST", "/api/engineering/haystack/preview", 200},
+		{"POST", "/api/engineering/rename/preview", 200},
+		{"POST", "/api/engineering/delete/preview", 200},
+		{"POST", "/api/tenant-billing/preview", 200},
+		{"POST", "/api/compliance/integrity/proofs/7/verify", 200},
+		{"POST", "/api/history/notes", 403},
+		{"POST", "/api/history/notes?x=/api/history/query", 403},
+		{"POST", "/api/history/anything", 403},
+		{"POST", "/api/calculated-tags", 403},
+		{"POST", "/api/rules", 403},
+		{"POST", "/api/rules/7", 403},
+		{"POST", "/api/engineering/apply", 403},
+		{"POST", "/api/engineering/delete/apply", 403},
+		{"POST", "/api/reports/archive/link", 403},
+		{"POST", "/api/trend-views", 403},
+		{"POST", "/api/tenant-billing/statements/generate", 403},
+		{"POST", "/api/compliance/audit/verify", 403},
+		{"PUT", "/api/history/query", 403},
+		{"DELETE", "/api/rules/test", 403},
+	} {
+		w, req := httptest.NewRecorder(), httptest.NewRequest(tc.method, tc.path, nil)
+		req.Header.Set("Authorization", token)
+		r.ServeHTTP(w, req)
+		if w.Code != tc.want {
+			t.Errorf("%s %s with a read-only token: %d, want %d", tc.method, tc.path, w.Code, tc.want)
+		}
+	}
+}

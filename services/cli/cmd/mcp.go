@@ -168,7 +168,8 @@ func annotateTool(name string) *mcpToolAnnotations {
 // world: they must not be annotated read-only, and code mode treats them as
 // writes.
 var notReadOnly = map[string]bool{
-	"test_siem_destination": true, // sends an event to the SIEM
+	"test_siem_destination":     true, // sends an event to the SIEM
+	"get_nis2_registers_report": true, // puts the report in the archive
 }
 
 type mcpToolsListResult struct {

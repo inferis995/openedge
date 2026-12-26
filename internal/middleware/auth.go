@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -84,7 +85,7 @@ func RequireAuth(c *gin.Context) {
 	// A token minted by the OAuth flow carries the scope the user consented to.
 	// A password login carries none, and stays unrestricted — so existing
 	// sessions behave exactly as before and only delegated access is narrowed.
-	if !scopeAllowsRequest(claims, c.Request.Method) {
+	if !scopeAllowsRequest(claims, c.Request.Method, c.FullPath()) {
 		c.Header("WWW-Authenticate",
 			`Bearer error="insufficient_scope", scope="`+scopeWrite+`"`)
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
@@ -166,25 +167,49 @@ func tokenVersionCurrent(ctx context.Context, claims jwt.MapClaims) bool {
 // package being enforced.
 const scopeWrite = "openedge:write"
 
+// readingPosts are the POST routes that change nothing: questions with more in
+// them than an address holds, and previews of what another route would do.
+// They are route patterns, whole: a route is added here only when its handler
+// writes nothing.
+var readingPosts = map[string]bool{
+	"/api/history/query":                          true,
+	"/api/history/analysis":                       true,
+	"/api/history/export":                         true,
+	"/api/calculated-tags/test":                   true,
+	"/api/rules/test":                             true,
+	"/api/reports/archive/:id/link":               true,
+	"/api/tenant-billing/preview":                 true,
+	"/api/compliance/integrity/proofs/:id/verify": true,
+	"/api/engineering/preview":                    true,
+	"/api/engineering/ede/preview":                true,
+	"/api/engineering/bacnet/preview":             true,
+	"/api/engineering/haystack/preview":           true,
+	"/api/engineering/rename/preview":             true,
+	"/api/engineering/delete/preview":             true,
+}
+
+// ReadsOnly reports whether a request changes nothing, by its method and the
+// pattern of its route (c.FullPath(), not the address).
+func ReadsOnly(method, route string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return true
+	case http.MethodPost:
+		return readingPosts[route]
+	}
+	return false
+}
+
 // scopeAllowsRequest reports whether a scoped token may perform this request.
 // Only the write scope is checked: a token that reached this point has already
 // proven who it belongs to, and what that person may read is decided by the
 // org scoping and permission checks further down.
-func scopeAllowsRequest(claims jwt.MapClaims, method string) bool {
+func scopeAllowsRequest(claims jwt.MapClaims, method, route string) bool {
 	scope, ok := claims["scope"].(string)
 	if !ok {
 		return true // not a delegated token
 	}
-	switch method {
-	case http.MethodGet, http.MethodHead, http.MethodOptions:
-		return true
-	}
-	for _, s := range strings.Fields(scope) {
-		if s == scopeWrite {
-			return true
-		}
-	}
-	return false
+	return ReadsOnly(method, route) || slices.Contains(strings.Fields(scope), scopeWrite)
 }
 
 // HasI3xWrite returns true if the caller is allowed to write via the i3X API.

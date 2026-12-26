@@ -194,12 +194,14 @@ un token già ruotato revoca l'intera famiglia. Due scope:
 
 | Scope | Concede |
 |---|---|
-| `openedge:read` | tutto ciò che si legge con una `GET`: valori, storico, statistiche, esportazioni, allarmi, report, configurazione |
-| `openedge:write` | scrittura dei valori dei tag, conferma degli allarmi, creazione ed eliminazione di oggetti; e i pochi calcoli che passano da una `POST` senza salvare niente: la prova di un'espressione o di una regola, le anteprime dell'ingegneria massiva, il link di un report, soglie proprie (`above`, `below`) in `analyze_history` |
+| `openedge:read` | tutto ciò che si legge: valori, storico, statistiche, esportazioni, allarmi, report, configurazione. Anche le domande che passano da una `POST` senza salvare niente: storico, analisi ed esportazioni, la prova di un'espressione o di una regola, le anteprime dell'ingegneria massiva e dei rendiconti degli inquilini, il link di un report, la verifica di una prova di integrità |
+| `openedge:write` | scrittura dei valori dei tag, conferma degli allarmi, creazione, modifica ed eliminazione di oggetti. Lo chiedono anche `verify_audit_chain`, che annota la verifica nell'audit trail, e `list_bacnet_schedules` con `refresh`, che interroga di nuovo il controllore |
 
 Un token senza `openedge:write` riceve `403 insufficient_scope` su qualsiasi
-richiesta che modifica dati: il controllo è nel middleware delle API, non
-nelle descrizioni dei tool, quindi regge comunque venga istruito il modello.
+richiesta che modifica dati: il controllo è nel middleware delle API (le `POST`
+che leggono soltanto sono un elenco chiuso, `readingPosts` in
+`internal/middleware/auth.go`), non nelle descrizioni dei tool, quindi regge
+comunque venga istruito il modello.
 
 `--allow-origin` è vuoto per default e **qualsiasi** Origin del browser viene
 rifiutato finché non se ne indica uno. È voluto: un server MCP su localhost

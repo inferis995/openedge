@@ -1674,7 +1674,8 @@ curl -s https://app.miazienda.com/.well-known/oauth-authorization-server | jq .
 ```
 
 - Scope `openedge:read` / `openedge:write`. Un token read-only viene rifiutato
-  con 403 su ogni POST/PUT/PATCH/DELETE.
+  con 403 su ogni POST/PUT/PATCH/DELETE che modifica qualcosa; le POST che
+  leggono soltanto (storico, prove, anteprime) passano.
 - Access token 1 ora, refresh 30 giorni con rotazione.
 - La registrazione dei client è aperta (RFC 7591) e passa dal rate limiter del
   login. Un client registrato senza un utente che lo approva non accede a nulla.

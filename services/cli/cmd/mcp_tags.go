@@ -64,6 +64,9 @@ func (s *mcpServer) toolTagValue(args map[string]interface{}) (string, error) {
 		return "", err
 	}
 	t := tags[id]
+	if t == nil {
+		return "", fmt.Errorf("tag %d is not there any more", id)
+	}
 	return marshaled(lastValue(shadow, t.Name, t.Unit, t.ValueLabels, loc))
 }
 
