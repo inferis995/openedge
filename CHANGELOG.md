@@ -509,7 +509,7 @@ How this file is kept (docs/development/RELEASES.md):
 - **MES: the lots and the machines' counters from the CLI and the MCP server.**
   `openedge mes lots list|consume|produce|set` and `openedge mes schedule
   machines|counters`; MCP tools `list_lots`, `record_lot_movement`,
-  `update_lot`, `list_schedule_machines` and `set_machine_counters` (311 tools
+  `update_lot`, `list_schedule_machines` and `set_machine_counters` (317 tools
   in all). `--client-id`, or `client_id`, names the pieces entered by hand:
   sent again, they are recorded once.
 
