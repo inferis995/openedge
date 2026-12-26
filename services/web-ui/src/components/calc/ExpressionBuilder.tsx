@@ -23,7 +23,7 @@ function useTagOptions(excludeTagId?: number) {
         for (const tg of tags) count.set((tg.alias ?? '').toLowerCase(), (count.get((tg.alias ?? '').toLowerCase()) ?? 0) + 1);
         return tags.filter((tg) => tg.id !== excludeTagId).map((tg) => ({
             ref: tagReference(tg.alias ?? '', tg.id, (count.get((tg.alias ?? '').toLowerCase()) ?? 0) <= 1),
-            label: `${tg.alias || tg.code}${tg.gateway_name ? ` · ${tg.gateway_name}` : ''}`,
+            label: `${tg.alias || tg.code}${tg.gateway_name ? `, ${tg.gateway_name}` : ''}`,
             unit: (tg as { eu_unit?: string }).eu_unit ?? '',
         }));
     }, [tags, excludeTagId]);

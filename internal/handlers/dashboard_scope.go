@@ -9,13 +9,8 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
 
-// dashScope is whose data a dashboard shows.
-//
-// The dashboard overview read every table whole: any signed-in user of any
-// organization saw every other organization's alarm messages and tag names,
-// who logged in and wrote to a PLC, recipe loads, OEE profiles and custom
-// KPIs. Each block now narrows by the caller's organization; a global admin
-// with none selected still sees the whole installation.
+// dashScope is whose data a dashboard shows: the caller's organization's, or
+// the whole installation's for a global admin with none selected.
 //
 // The predicates inline the organization id. It is an int from the JWT
 // (middleware.GetOrganizationID), never text from the request, and inlining

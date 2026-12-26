@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OEEHistoryRow } from '@/api/dashboard';
-import { clocksDiffer, dayOf, dayTicks, formatMinutes, formatPercent, oeeRemarks, oeeTone, pagesOf, shiftGrid, standsAlone, trendPoints, whyNoOee, worstFactor } from './oee';
+import { clocksDiffer, dayOf, dayTicks, formatMinutes, formatPercent, oeeRemarks, oeeTone, pagesOf, partlyChecked, shiftGrid, standsAlone, trendPoints, whyNoOee, worstFactor } from './oee';
 
 const row = (over: Partial<OEEHistoryRow>): OEEHistoryRow => ({
     bucket_start: '2026-06-01T04:00:00Z', bucket_end: '2026-06-01T12:00:00Z', date: '2026-06-01', oee: 60, availability: 80, performance: 75, quality: 100,
@@ -16,6 +16,12 @@ describe('how the OEE is told', () => {
     it('writes a time in its two largest units', () => {
         expect([0, 0.2, 45, 59.6, 293, 480, 48 * 60, 3075].map((m) => formatMinutes(m, 'it'))).toEqual(['0 min', '< 1 min', '45 min', '1 h', '4 h 53 min', '8 h', '2 g', '2 g 3 h']);
         expect(formatMinutes(null, 'en')).toBe('–');
+    });
+    it('says how many pieces were checked, when it was not all of them', () => {
+        expect(partlyChecked({ pieces_produced: 11786, pieces_checked: 7455 })).toBe(7455);
+        expect(partlyChecked({ pieces_produced: 7455, pieces_checked: 7450 })).toBeNull();
+        expect(partlyChecked({ pieces_produced: 7455, pieces_checked: null })).toBeNull();
+        expect(partlyChecked({ pieces_produced: 0, pieces_checked: 0 })).toBeNull();
     });
     it('names the factor that costs the most, when something is lost', () => {
         expect(worstFactor({ availability: 90, performance: 60, quality: 99 })).toBe('performance');

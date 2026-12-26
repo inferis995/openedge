@@ -172,7 +172,7 @@ function OEECard({ o }: { o: OEEForecast }) {
                 </>
             ) : (
                 <p className="flex items-start gap-2 text-sm text-muted-foreground">
-                    <Gauge className="mt-0.5 size-4 shrink-0 opacity-60" />{t('forecast.oee_no_pieces')}
+                    <Gauge className="mt-0.5 size-4 shrink-0 opacity-60" />{t(o.missing.includes('planned_time') ? 'forecast.oee_no_plan' : 'forecast.oee_no_pieces')}
                 </p>
             )}
         </div>

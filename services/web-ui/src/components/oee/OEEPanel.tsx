@@ -7,7 +7,7 @@ import { ChevronRight } from '@/components/icons';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/page-state';
 import { MiniColumns } from '@/components/ui/range-bar';
-import { dayOf, formatMinutes, formatNumber, formatPercent, OEE_REFERENCE } from '@/lib/oee';
+import { dayOf, formatMinutes, formatNumber, formatPercent, OEE_REFERENCE, partlyChecked } from '@/lib/oee';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { OEETable, type OEELine } from './OEETable';
 
@@ -74,11 +74,13 @@ function Amounts({ o }: { o: OEESnapshot }) {
     const { t, i18n } = useTranslation();
     const lang = i18n.language;
     if (o.unplanned) return null;
+    const checked = partlyChecked(o);
+    const good = formatNumber(o.pieces_good, 0, lang);
     return (
         <dl className="mt-4 space-y-1 text-sm">
             {o.known_minutes > 0 && <Pair label={t('oee.downtime')}>{formatMinutes(o.downtime_minutes, lang)}</Pair>}
             {o.pieces_produced !== null && <Pair label={t('oee.pieces_produced')}>{formatNumber(o.pieces_produced, 0, lang)}</Pair>}
-            {o.pieces_good !== null && <Pair label={t('oee.pieces_good')}>{formatNumber(o.pieces_good, 0, lang)}</Pair>}
+            {o.pieces_good !== null && <Pair label={t('oee.pieces_good')}>{checked === null ? good : t('oee.good_of', { good, checked: formatNumber(checked, 0, lang) })}</Pair>}
         </dl>
     );
 }

@@ -3,22 +3,25 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"math"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/forecast"
+	"github.com/ralph/industrial-edge-middleware/internal/history"
+	"github.com/ralph/industrial-edge-middleware/internal/intervals"
 )
 
-// OEE at the end of the shift (or of the day, with no shift on), from the
-// forecasts of an OEE profile's tags: hours running from its run tag, pieces
-// from its counters. The same formula as the OEE page, over the period:
-// availability = hours running / hours of the period, performance = pieces /
-// (target per hour × hours running), quality = good / pieces.
+// OEE at the end of the shift (or of the day, with no shift on): what the line
+// did so far, measured as the OEE page measures it (OEEHandler.measure), and
+// for the rest of the planned time what the forecasts of the profile's tags
+// say: hours running from its run tag, pieces from its counters.
 
 // Band is a forecast value with its P10–P90.
 type Band struct {
@@ -37,6 +40,8 @@ type OEEForecast struct {
 	PeriodName string     `json:"period_name,omitempty"`
 	Start      *time.Time `json:"start,omitempty"`
 	End        *time.Time `json:"end,omitempty"`
+	// PlannedHours is the planned production time of the whole period.
+	PlannedHours *float64 `json:"planned_hours,omitempty"`
 	// OEE, Availability, Performance, Quality in %. The band comes from
 	// running time and pieces; quality is at its median.
 	OEE          *Band `json:"oee,omitempty"`
@@ -49,74 +54,116 @@ type OEEForecast struct {
 	// Missing: the profile's inputs with no reliable forecast for the period
 	// (run_time, produced, good). As on the OEE page, a factor that is missing
 	// is left out of the OEE, and without the run time the pieces are set
-	// against the whole period; with no pieces there is no forecast.
+	// against all of the planned time; with no pieces there is no forecast,
+	// nor is there one when none of the period is planned (planned_time).
 	Missing []string `json:"missing"`
 	// Extrapolated: the period ends past the forecasts' horizon.
 	Extrapolated bool `json:"extrapolated,omitempty"`
 }
 
-type oeeProfileRow struct {
-	id                   int
-	name                 string
-	run, produced, good  int
-	targetPPH, targetOEE float64
+// tagTotals are the period totals of a tag, and when they were forecast.
+type tagTotals struct {
+	at      time.Time
+	periods []forecast.PeriodTotal
 }
 
-// projectOEE works out a profile's OEE from its tags' period totals.
-func projectOEE(p *oeeProfileRow, periods map[int][]forecast.PeriodTotal) OEEForecast {
-	out := OEEForecast{ProfileID: p.id, Name: p.name, TargetOEE: p.targetOEE, Missing: []string{}}
-	pick := func(tag int, w *forecast.PeriodTotal) *forecast.PeriodTotal {
-		for i := range periods[tag] {
-			x := &periods[tag][i]
-			if w == nil && (x.Period == forecast.PeriodShift || x.Period == forecast.PeriodDay) {
-				return x
-			}
-			if w != nil && x.Period == w.Period && x.Start.Equal(w.Start) {
-				return x
-			}
+// find is the total for the shift now is in, else for the day; or, given a
+// period, for that one.
+func (t tagTotals) find(now time.Time, of *forecast.PeriodTotal) *forecast.PeriodTotal {
+	for i := range t.periods {
+		p := &t.periods[i]
+		switch {
+		case !p.End.After(now) || p.Start.After(now): // forecast before that shift, or day, began
+		case of == nil && (p.Period == forecast.PeriodShift || p.Period == forecast.PeriodDay):
+			return p
+		case of != nil && p.Period == of.Period && p.Start.Equal(of.Start):
+			return p
 		}
-		return nil
 	}
-	if p.produced == 0 {
-		out.Missing = append(out.Missing, "produced")
-		return out
-	}
-	// The shift when one is on (it comes first), the day otherwise.
-	prod := pick(p.produced, nil)
-	if prod == nil || p.targetPPH <= 0 {
-		out.Missing = append(out.Missing, "produced")
-		return out
-	}
-	start, end := prod.Start, prod.End
-	out.Period, out.PeriodName, out.Start, out.End = prod.Period, prod.Name, &start, &end
-	hours := end.Sub(start).Hours()
-	out.Produced = &Band{prod.Q10, prod.Q50, prod.Q90}
-	out.Extrapolated = prod.Extrapolated
+	return nil
+}
 
-	a, running := Band{100, 100, 100}, Band{hours, hours, hours}
-	if run := pick(p.run, prod); p.run > 0 && run != nil {
-		running = Band{run.Q10, run.Q50, run.Q90}
-		a = Band{share(run.Q10, hours), share(run.Q50, hours), share(run.Q90, hours)}
-		out.RunHours, out.Availability = &running, &a
-		out.Extrapolated = out.Extrapolated || run.Extrapolated
-	} else {
-		out.Missing = append(out.Missing, "run_time")
+// rest is what is still to come of a total between now and its end: the
+// forecast for the time since it was made, in proportion.
+func (t tagTotals) rest(p *forecast.PeriodTotal, now time.Time) Band {
+	left := 1.0
+	if t.at.Before(now) {
+		left = float64(p.End.Sub(now)) / float64(p.End.Sub(t.at))
 	}
-	perf := Band{share(prod.Q10, p.targetPPH*running.Q10), share(prod.Q50, p.targetPPH*running.Q50), share(prod.Q90, p.targetPPH*running.Q90)}
-	out.Performance = &perf
-	q := 100.0
-	if good := pick(p.good, prod); p.good > 0 && good != nil {
-		out.Good = &Band{good.Q10, good.Q50, good.Q90}
-		out.Extrapolated = out.Extrapolated || good.Extrapolated
-		if prod.Q50 > 0 {
-			q = share(good.Q50, prod.Q50)
-			out.Quality = &Band{q, q, q}
+	return Band{max(0, p.Q10-p.SoFar) * left, max(0, p.Q50-p.SoFar) * left, max(0, p.Q90-p.SoFar) * left}
+}
+
+// toCome is what is expected of a line until the end of the period; nil: there
+// is no reliable forecast of it.
+type toCome struct {
+	planned             float64 // minutes
+	produced, good, run *Band   // run in hours
+}
+
+// project works out the OEE at the end of the period from what the line did
+// so far and what is to come.
+func (o *OEEForecast) project(m *oeeMeasure, next toCome, targetPPH float64) {
+	planned := m.Planned + next.planned
+	hours := planned / 60
+	o.PlannedHours = &hours
+	if planned <= 0 {
+		o.Missing = append(o.Missing, "planned_time")
+		return
+	}
+	if next.planned <= 0 { // what is still made is not made in planned time
+		none := func(b **Band) {
+			if *b != nil {
+				*b = &Band{}
+			}
+		}
+		none(&next.produced)
+		none(&next.good)
+		none(&next.run)
+	}
+	each := func(f func(q func(*Band) float64) float64) *Band {
+		return &Band{
+			f(func(b *Band) float64 { return b.Q10 }),
+			f(func(b *Band) float64 { return b.Q50 }),
+			f(func(b *Band) float64 { return b.Q90 }),
+		}
+	}
+	so := func(v *float64) float64 {
+		if v == nil {
+			return 0
+		}
+		return *v
+	}
+	ideal := func(pieces float64) float64 { return 60 * pieces / targetPPH }
+
+	o.Produced = each(func(q func(*Band) float64) float64 { return so(m.Produced) + q(next.produced) })
+	a := &Band{100, 100, 100}
+	if next.run != nil {
+		run := func(q func(*Band) float64) float64 { return min(60*q(next.run), next.planned) }
+		o.RunHours = each(func(q func(*Band) float64) float64 { return (m.Run + run(q)) / 60 })
+		a = each(func(q func(*Band) float64) float64 { return share(m.Run+run(q), m.Known+next.planned) })
+		o.Availability = a
+		o.Performance = each(func(q func(*Band) float64) float64 {
+			return share(m.Ideal+ideal(q(next.produced)), m.Timed+run(q))
+		})
+	} else {
+		o.Missing = append(o.Missing, "run_time")
+		o.Performance = each(func(q func(*Band) float64) float64 { return share(ideal(so(m.Produced)+q(next.produced)), planned) })
+	}
+	quality := 100.0
+	if next.good != nil {
+		o.Good = each(func(q func(*Band) float64) float64 { return so(m.Good) + q(next.good) })
+		if judged := m.Judged + next.produced.Q50; judged > 0 {
+			quality = share(m.Passed+next.good.Q50, judged)
+			o.Quality = &Band{quality, quality, quality}
 		}
 	} else {
-		out.Missing = append(out.Missing, "good")
+		o.Missing = append(o.Missing, "good")
 	}
-	out.OEE = &Band{a.Q10 * perf.Q10 * q / 1e4, a.Q50 * perf.Q50 * q / 1e4, a.Q90 * perf.Q90 * q / 1e4}
-	return out
+	o.OEE = each(func(q func(*Band) float64) float64 { return q(a) * q(o.Performance) * quality / 1e4 })
+	// The more it runs, the more slowly it made the same pieces.
+	p := []float64{o.Performance.Q10, o.Performance.Q50, o.Performance.Q90}
+	slices.Sort(p)
+	o.Performance = &Band{p[0], p[1], p[2]}
 }
 
 // share is x in percent of the whole, between 0 and 100; of nothing it is 0.
@@ -127,6 +174,55 @@ func share(x, of float64) float64 {
 	return math.Min(100, math.Max(0, x/of*100))
 }
 
+// tellsOnOff says whether a run tag that is on or off (the only one whose
+// hours are forecast) means what the profile says: on is running, off is not.
+func (cfg *oeeConfig) tellsOnOff() bool {
+	b := cfg.running()
+	return b.Low > 0 && b.Low <= 1 && b.High >= 1
+}
+
+// outlook is the expected OEE of a profile.
+func (h *ForecastHandler) outlook(ctx context.Context, p *OEEProfile, totals map[int]tagTotals, now time.Time) (OEEForecast, error) {
+	out := OEEForecast{ProfileID: p.ID, Name: p.Name, TargetOEE: p.TargetOEE, Missing: []string{}}
+	cfg := p.config()
+	produced := totals[cfg.ProducedTagID].find(now, nil)
+	if cfg.ProducedTagID == 0 || cfg.TargetPPH <= 0 || produced == nil {
+		out.Missing = append(out.Missing, "produced")
+		return out, nil
+	}
+	out.Period, out.PeriodName, out.Start, out.End, out.Extrapolated = produced.Period, produced.Name, &produced.Start, &produced.End, produced.Extrapolated
+
+	rest := func(tag int) *Band {
+		t := totals[tag]
+		total := t.find(now, produced)
+		if tag == 0 || total == nil {
+			return nil
+		}
+		out.Extrapolated = out.Extrapolated || total.Extrapolated
+		b := t.rest(total, now)
+		return &b
+	}
+	next := toCome{produced: rest(cfg.ProducedTagID), good: rest(cfg.GoodTagID)}
+	if cfg.tellsOnOff() {
+		next.run = rest(cfg.RunTimeTagID)
+	}
+	off, err := h.oee.offTime(ctx, &cfg, now, produced.End)
+	if err != nil {
+		return out, err
+	}
+	for _, s := range intervals.Complement(off, now, produced.End) {
+		next.planned += s.To.Sub(s.From).Minutes()
+	}
+	sofar := []oeeMeasure{{}}
+	if now.Sub(produced.Start) >= time.Millisecond {
+		if sofar, err = h.oee.measure(ctx, &cfg, []history.Window{{From: produced.Start, To: now}}); err != nil {
+			return out, err
+		}
+	}
+	out.project(&sofar[0], next, cfg.TargetPPH)
+	return out, nil
+}
+
 // OEEForecasts is GET /api/forecast/oee: every enabled OEE profile of the
 // organization with its OEE expected by the end of the shift.
 func (h *ForecastHandler) OEEForecasts(c *gin.Context) {
@@ -134,7 +230,7 @@ func (h *ForecastHandler) OEEForecasts(c *gin.Context) {
 	if !ok {
 		return
 	}
-	out, err := h.oeeForecasts(c.Request.Context(), org)
+	out, err := h.oeeForecasts(c.Request.Context(), org, time.Now())
 	if err != nil {
 		log.Printf("[FORECAST] oee: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read OEE forecasts"})
@@ -143,54 +239,61 @@ func (h *ForecastHandler) OEEForecasts(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"profiles": out})
 }
 
-func (h *ForecastHandler) oeeForecasts(ctx context.Context, org int) ([]OEEForecast, error) {
-	rows, err := h.db.QueryContext(ctx, `
-		SELECT id, name, COALESCE(run_time_tag_id, 0), COALESCE(produced_tag_id, 0), COALESCE(good_tag_id, 0),
-		       COALESCE(target_pieces_per_hour, 0), COALESCE(target_oee, 0)
-		FROM oee_profiles WHERE org_id = $1 AND enabled ORDER BY display_order, name`, org)
+func (h *ForecastHandler) oeeForecasts(ctx context.Context, org int, now time.Time) ([]OEEForecast, error) {
+	profiles, err := h.oee.enabledProfiles(ctx, &org)
 	if err != nil {
 		return nil, err
 	}
-	var profiles []oeeProfileRow
-	var tags []int64
-	for rows.Next() {
-		var p oeeProfileRow
-		if err = rows.Scan(&p.id, &p.name, &p.run, &p.produced, &p.good, &p.targetPPH, &p.targetOEE); err != nil {
-			_ = rows.Close()
-			return nil, err
-		}
-		profiles = append(profiles, p)
-		for _, t := range []int{p.run, p.produced, p.good} {
-			if t > 0 {
-				tags = append(tags, int64(t))
+	var tags []int
+	for i := range profiles {
+		cfg := profiles[i].config()
+		for _, t := range []int{cfg.RunTimeTagID, cfg.ProducedTagID, cfg.GoodTagID} {
+			if t > 0 && !slices.Contains(tags, t) {
+				tags = append(tags, t)
 			}
 		}
 	}
-	_ = rows.Close()
-	periods := map[int][]forecast.PeriodTotal{}
-	if len(tags) > 0 {
-		// Only reliable forecasts have periods; the tags were checked to be
-		// the organization's when the profile was saved.
-		prow, qerr := h.db.QueryContext(ctx, `
-			SELECT tag_id, periods FROM tag_forecasts WHERE tag_id = ANY($1) AND status = 'ok'`, pq.Array(tags))
-		if qerr != nil {
-			return nil, qerr
-		}
-		for prow.Next() {
-			var id int
-			var raw []byte
-			if prow.Scan(&id, &raw) == nil {
-				var ps []forecast.PeriodTotal
-				if json.Unmarshal(raw, &ps) == nil {
-					periods[id] = ps
-				}
-			}
-		}
-		_ = prow.Close()
+	totals, err := h.totals(ctx, tags)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]OEEForecast, 0, len(profiles))
 	for i := range profiles {
-		out = append(out, projectOEE(&profiles[i], periods))
+		o, err := h.outlook(ctx, &profiles[i], totals, now)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
 	}
 	return out, nil
+}
+
+// totals reads the period totals of some tags: only reliable forecasts have
+// them. The tags were checked to be the organization's when the profile was
+// saved.
+func (h *ForecastHandler) totals(ctx context.Context, tags []int) (map[int]tagTotals, error) {
+	out := map[int]tagTotals{}
+	if len(tags) == 0 {
+		return out, nil
+	}
+	rows, err := h.db.QueryContext(ctx, `
+		SELECT tag_id, generated_at, periods FROM tag_forecasts WHERE tag_id = ANY($1) AND status = 'ok'`, pq.Array(tags))
+	if err != nil {
+		return nil, fmt.Errorf("reading the period totals: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			id  int
+			t   tagTotals
+			raw []byte
+		)
+		if err := rows.Scan(&id, &t.at, &raw); err != nil {
+			return nil, fmt.Errorf("reading the period totals: %w", err)
+		}
+		if json.Unmarshal(raw, &t.periods) == nil {
+			out[id] = t
+		}
+	}
+	return out, rows.Err()
 }

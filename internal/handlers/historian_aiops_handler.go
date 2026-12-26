@@ -386,10 +386,11 @@ func (u *usually) rare(v float64) bool {
 // statisticsOf are the figures of an hour that can be unusual, for a kind of
 // tag. A spike between two readings of a slow signal shows in the hour's
 // extremes and not in its average; of a counter, what counts is how much it
-// went up.
+// went up. A BOOL has the time it was on, whatever its two values are called;
+// the numbers of other states are names, and have no average.
 func statisticsOf(t *history.Tag, baseline []history.Bucket) []history.Function {
 	switch {
-	case t.Text() || len(t.ValueLabels) > 0:
+	case t.Text() || len(t.ValueLabels) > 0 && t.DataType != "BOOL":
 		return nil
 	case t.Discrete():
 		return []history.Function{history.Average}

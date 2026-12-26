@@ -66,6 +66,7 @@ type HistoryRow struct {
 
 	PiecesProduced *float64 `json:"pieces_produced"`
 	PiecesGood     *float64 `json:"pieces_good"`
+	PiecesChecked  *float64 `json:"pieces_checked"` // see OEESnapshot
 
 	AvailabilitySource string   `json:"availability_source,omitempty"`
 	PerformanceSource  string   `json:"performance_source,omitempty"`
@@ -81,7 +82,7 @@ func (r *HistoryRow) fill(m *oeeMeasure) {
 	r.measure = *m
 	r.OEE, r.Availability, r.Performance, r.Quality = s.OEE, s.Availability, s.Performance, s.Quality
 	r.PlannedMin, r.KnownMin, r.RunMin, r.DowntimeMin, r.Coverage = s.PlannedMinutes, s.KnownMinutes, s.RunMinutes, s.DowntimeMinutes, s.Coverage
-	r.PiecesProduced, r.PiecesGood = s.PiecesProduced, s.PiecesGood
+	r.PiecesProduced, r.PiecesGood, r.PiecesChecked = s.PiecesProduced, s.PiecesGood, s.PiecesChecked
 	r.AvailabilitySource, r.PerformanceSource, r.QualitySource = s.AvailabilitySource, s.PerformanceSource, s.QualitySource
 	r.Notes = s.Notes
 }
@@ -206,6 +207,9 @@ func (h *OEEHandler) rows(ctx context.Context, loc *time.Location, where string,
 		m.Produced, m.Good = r.PiecesProduced, r.PiecesGood
 		m.Availability, m.Performance, m.Quality = r.AvailabilitySource, r.PerformanceSource, r.QualitySource
 		m.Assumed = slices.Contains(r.Notes, noteRunAssumed)
+		if r.Quality != nil && m.Judged > 0 {
+			r.PiecesChecked = &m.Judged
+		}
 		if r.Notes == nil {
 			r.Notes = []string{}
 		}

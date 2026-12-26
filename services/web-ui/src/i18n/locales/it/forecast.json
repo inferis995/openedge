@@ -180,6 +180,7 @@
     "oee_not_forecast": "non prevista, esclusa dal calcolo",
     "oee_pieces": "{{value}} pezzi previsti",
     "oee_good": "{{value}} buoni",
+    "oee_no_plan": "Nessun tempo di produzione pianificato in questo periodo.",
     "oee_no_pieces": "Serve una previsione affidabile sul contatore dei pezzi del profilo (e un obiettivo pezzi/ora).",
     "totals_title": "Totali di periodo",
     "totals_intro": "Contatori (energia, volumi, pezzi) e stati: quanto avranno contato a fine turno, a fine giornata e a fine mese. La parte già trascorsa è misurata, il resto è previsto con la sua fascia.",

@@ -44,7 +44,11 @@ che mancano sono in `missing`.
   tempo degli ultimi 30 giorni, reimparati ogni giorno, esclusi i periodi in
   allarme.
 - **Contatori.** I pezzi sono l'aumento del contatore dal valore che aveva
-  all'inizio: azzeramenti e giri sono contati.
+  all'inizio: azzeramenti e giri sono contati. Quelli fatti mentre il gateway
+  era irraggiungibile, che il contatore mostra quando torna, sono nei pezzi
+  prodotti; nelle prestazioni no, perché non si sa in quanto tempo sono stati
+  fatti. Quando dei pezzi buoni si sa per meno tempo che dei prodotti, la
+  qualità è quella dei pezzi di quel tempo.
 - **Tempo non noto.** Un gateway irraggiungibile non è una linea ferma e
   nemmeno una linea in marcia: quel tempo resta fuori, e `coverage` dice quanta
   parte del pianificato è nota. Se non si sa nulla la fonte è `no-data` e la
@@ -117,7 +121,7 @@ Un KPI è un tag, una funzione dello storico e un periodo:
 
 | `aggregation` | Che cosa è |
 |---|---|
-| `increase` | quanto è salito un contatore, azzeramenti compresi |
+| `increase` | quanto è salito un contatore, compresi gli azzeramenti e ciò che ha contato mentre il gateway era irraggiungibile |
 | `avg` | la media pesata per il tempo |
 | `min`, `max`, `last` | il minimo, il massimo, il valore di adesso |
 | `delta` | il valore di adesso meno quello all'inizio |

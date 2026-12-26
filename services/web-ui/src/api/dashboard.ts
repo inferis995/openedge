@@ -21,7 +21,10 @@ export interface AlarmSummary {
 }
 
 export interface TrendBucket {
+    /** When the day began. */
     bucket: string;
+    /** The day of the plant, YYYY-MM-DD. */
+    date: string;
     count: number;
 }
 
@@ -129,6 +132,8 @@ export interface OEEFigures {
     coverage: number | null;
     pieces_produced: number | null;
     pieces_good: number | null;
+    /** The produced pieces it is known how many were good of: the quality is about these. */
+    pieces_checked: number | null;
     notes: OEENote[];
 }
 
@@ -296,6 +301,8 @@ export interface OEEPeriod {
 
 export interface DashboardOverview {
     generated_at: string;
+    /** The clock of the plant's times. */
+    tz: string;
     system: SystemStatus;
     alarms: AlarmsBlock;
     gateways: GatewaysBlock;

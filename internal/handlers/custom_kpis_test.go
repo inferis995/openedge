@@ -158,6 +158,40 @@ func TestKPIAfterAGap(t *testing.T) {
 	}
 }
 
+// What a meter counted while the gateway was away is in its increase, and that
+// time is known of. Still away, it is known up to when it was last read.
+func TestKPIOfAMeterThatWasAway(t *testing.T) {
+	api, h := newKPIs(t)
+	now := time.Now().Truncate(time.Second)
+	h.now = func() time.Time { return now }
+	at := func(minutes int) time.Time { return now.Add(time.Duration(minutes) * time.Minute) }
+	api.Put(4, at(-120), 100)
+	api.Put(4, at(-61), 160)
+	api.Put(4, at(-45), 175)
+	api.Bad(4, at(-44))
+	api.Put(4, at(-15), 215) // 40 of them while it was away
+	api.Put(4, at(-5), 230)
+	api.ok(boss, http.MethodPost, "/api/custom-kpis", map[string]any{"name": "a", "tag_id": 4, "aggregation": "increase", "window_minutes": 60, "multiplier": 2}, nil)
+	figure := func() *KPIFigure {
+		t.Helper()
+		var list []CustomKPI
+		api.ok(boss, http.MethodGet, "/api/custom-kpis", nil, &list)
+		if len(list) != 1 || list[0].Current == nil {
+			t.Fatalf("%+v", list)
+		}
+		return list[0].Current
+	}
+	f := figure()
+	near(t, "counted", f.Value, 2*70)
+	near(t, "coverage", f.Coverage, 100)
+	near(t, "counted the hour before", f.Previous, 2*60)
+
+	api.Bad(4, at(-3))
+	f = figure()
+	near(t, "counted until it went away", f.Value, 2*70)
+	near(t, "coverage until it went away", f.Coverage, 95)
+}
+
 // A tag with no history has no value, and a target is not judged on it.
 func TestKPIWithoutData(t *testing.T) {
 	api, h := newKPIs(t)

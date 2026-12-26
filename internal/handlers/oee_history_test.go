@@ -89,8 +89,10 @@ func TestLateReadingsChangeTheHistory(t *testing.T) {
 	now := time.Now().In(loc)
 	at := func(h int) time.Time { return time.Date(now.Year(), now.Month(), now.Day()-1, h, 0, 0, 0, loc) } // yesterday
 	f.shift("Mattina", "06:00", "14:00", "{0,1,2,3,4,5,6}")
-	line := f.profile("Linea A", runTag, producedTag, 0, 100)
+	line := f.profile("Linea A", runTag, producedTag, goodTag, 100)
 	f.Put(runTag, at(5), 1)
+	f.Put(goodTag, at(6), 0)
+	f.Put(goodTag, at(13).Add(30*time.Minute), 450)
 	f.Put(producedTag, at(6), 0)
 	f.Put(producedTag, at(7), 100)
 	f.Bad(runTag, at(9)) // the gateway goes away
@@ -125,6 +127,8 @@ func TestLateReadingsChangeTheHistory(t *testing.T) {
 	near(t, "availability", s.Availability, 75)
 	near(t, "pieces", s.PiecesProduced, 500)
 	near(t, "performance", s.Performance, 100*5.0/6)
+	near(t, "quality", s.Quality, 90)
+	near(t, "pieces checked", s.PiecesChecked, 500)
 	hours := f.history(bucketHour, "profile_id="+itoa(line)+"&from=yesterday&to=today")
 	if len(hours) != 8 || hours[5].RunMin != 0 || hours[6].RunMin != 0 || hours[7].RunMin != 60 {
 		t.Errorf("%d hours: %+v", len(hours), hours)

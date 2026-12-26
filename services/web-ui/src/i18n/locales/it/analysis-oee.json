@@ -23,6 +23,7 @@
     "downtime": "Tempo di fermo",
     "pieces_produced": "Pezzi prodotti",
     "pieces_good": "Pezzi buoni",
+    "good_of": "{{good}} su {{checked}} controllati",
     "last_7_days": "Ultimi 7 giorni",
     "why_off_shift": "Fuori turno",
     "why_no_data": "Nessun dato",

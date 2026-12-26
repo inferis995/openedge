@@ -53,6 +53,52 @@ func TestDashboardTagsInError(t *testing.T) {
 	check("not known is not zero", mine, math.NaN())
 }
 
+// The plant is in Tokyo and the server is not: the shift that is on, who is on
+// it and the days of the alarms are the plant's.
+func TestTheDashboardIsOnThePlantsClock(t *testing.T) {
+	d := historytest.New(t)
+	for _, q := range []string{
+		`UPDATE organizations SET timezone = 'Asia/Tokyo' WHERE id = 1`,
+		`CREATE TABLE users (id SERIAL PRIMARY KEY, username TEXT, org_id INT)`,
+		`INSERT INTO users (username, org_id) VALUES ('anna', 1), ('bruno', 1), ('carla', 2)`,
+		`CREATE TABLE shifts (id SERIAL PRIMARY KEY, name TEXT, start_time TIME, end_time TIME, weekdays INT[], active BOOLEAN DEFAULT true, org_id INT)`,
+		`CREATE TABLE shift_assignments (shift_id INT, user_id INT, valid_from DATE, valid_to DATE)`,
+		`CREATE TABLE alarm_events (id SERIAL PRIMARY KEY, tag_id INT, severity TEXT, status TEXT, message TEXT, trigger_time TIMESTAMPTZ)`,
+	} {
+		d.Exec(q)
+	}
+	loc, err := time.LoadLocation("Asia/Tokyo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().In(loc)
+	start, end := now.Add(-time.Hour), now.Add(time.Hour)
+	d.Exec(`INSERT INTO shifts (name, start_time, end_time, weekdays, org_id) VALUES ('Turno', $1, $2, '{0,1,2,3,4,5,6}', 1)`,
+		start.Format("15:04"), end.Format("15:04"))
+	d.Exec(`INSERT INTO shift_assignments VALUES (1, 1, $1, $1), (1, 2, $2, NULL), (1, 3, $1, $1)`,
+		start.Format(time.DateOnly), start.AddDate(0, 0, 1).Format(time.DateOnly))
+	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	for _, at := range []time.Time{midnight, midnight.Add(-time.Minute), midnight.Add(-2 * time.Minute), midnight.AddDate(0, 0, -6), midnight.AddDate(0, 0, -6).Add(-time.Minute)} {
+		d.Exec(`INSERT INTO alarm_events (tag_id, severity, status, trigger_time) VALUES (1, 'high', 'CLEARED', $1), (6, 'high', 'CLEARED', $1)`, at)
+	}
+
+	h, ctx, mine := NewDashboardHandler(d.DB), context.Background(), dashScope{org: 1}
+	zone := h.zone(ctx, mine)
+	sh := h.currentShift(ctx, mine, zone)
+	if sh == nil || sh.Name != "Turno" || sh.TimeLeftMin < 58 || len(sh.Operators) != 1 || sh.Operators[0] != "anna" {
+		t.Errorf("shift: %+v", sh)
+	}
+	days := h.alarms(ctx, mine, zone).Trend7d
+	if len(days) != 7 || days[6].Date != now.Format(time.DateOnly) {
+		t.Fatalf("days: %+v", days)
+	}
+	for i, want := range []int{1, 0, 0, 0, 0, 2, 1} {
+		if days[i].Count != want {
+			t.Errorf("%s: %d alarms, want %d", days[i].Date, days[i].Count, want)
+		}
+	}
+}
+
 func TestKPITrend(t *testing.T) {
 	v := func(f float64) *float64 { return &f }
 	for _, c := range []struct {

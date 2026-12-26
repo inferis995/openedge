@@ -36,7 +36,7 @@ var oeeWords = map[string]map[string]string{
 		"hour": "ora", "day": "giorno", "offset": "UTC",
 		"availability": "Disponibilità %", "performance": "Prestazioni %", "quality": "Qualità %",
 		"planned": "Minuti pianificati", "known": "Minuti noti", "run": "Minuti in marcia", "down": "Minuti di fermo", "coverage": "Copertura %",
-		"produced": "Pezzi prodotti", "good": "Pezzi buoni",
+		"produced": "Pezzi prodotti", "good": "Pezzi buoni", "checked": "Pezzi controllati",
 		"category": "Categoria", "pillar": "Fattore", "duration": "Durata (min)", "source": "Origine", "notes": "Note",
 		"alarm": "allarme", "maintenance": "manutenzione", "no_run_tag": "tag di marcia",
 		"p_availability": "disponibilità", "p_performance": "prestazioni", "p_quality": "qualità",
@@ -51,7 +51,7 @@ var oeeWords = map[string]map[string]string{
 		"hour": "hour", "day": "day", "offset": "UTC offset",
 		"availability": "Availability %", "performance": "Performance %", "quality": "Quality %",
 		"planned": "Planned minutes", "known": "Known minutes", "run": "Running minutes", "down": "Downtime minutes", "coverage": "Coverage %",
-		"produced": "Pieces produced", "good": "Good pieces",
+		"produced": "Pieces produced", "good": "Good pieces", "checked": "Pieces checked",
 		"category": "Category", "pillar": "Factor", "duration": "Duration (min)", "source": "Source", "notes": "Notes",
 		"alarm": "alarm", "maintenance": "maintenance", "no_run_tag": "run tag",
 		"p_availability": "availability", "p_performance": "performance", "p_quality": "quality",
@@ -156,7 +156,7 @@ func (f *oeeCSV) end() {
 // figures adds the headings (r nil) or the figures of a row.
 func (f *oeeCSV) figures(r *HistoryRow) {
 	if r == nil {
-		f.text("OEE %").word("availability", "performance", "quality", "planned", "known", "run", "down", "coverage", "produced", "good").end()
+		f.text("OEE %").word("availability", "performance", "quality", "planned", "known", "run", "down", "coverage", "produced", "good", "checked").end()
 		return
 	}
 	run, down := &r.RunMin, &r.DowntimeMin
@@ -165,7 +165,7 @@ func (f *oeeCSV) figures(r *HistoryRow) {
 	}
 	f.number(r.OEE, 1).number(r.Availability, 1).number(r.Performance, 1).number(r.Quality, 1).
 		number(&r.PlannedMin, 1).number(&r.KnownMin, 1).number(run, 1).number(down, 1).number(r.Coverage, 1).
-		number(r.PiecesProduced, 0).number(r.PiecesGood, 0).end()
+		number(r.PiecesProduced, 0).number(r.PiecesGood, 0).number(r.PiecesChecked, 0).end()
 }
 
 func (f *oeeCSV) line(r *HistoryRow) *oeeCSV {

@@ -12,12 +12,18 @@ import (
 	"time"
 
 	_ "github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/history"
+	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
 )
 
-// The runner against a real Postgres (OPENEDGE_TEST_DSN), in a schema of its
-// own: two packages that drop and fill the same tables at once end in a
-// deadlock. It builds the few tables it needs itself and uses no TimescaleDB,
-// so it also covers the path without continuous aggregates.
+// The runner against a real Postgres. Set OPENEDGE_TEST_DSN to a database
+// that may be wiped, e.g.
+//
+//	OPENEDGE_TEST_DSN='postgres://test@127.0.0.1:55432/postgres?sslmode=disable'
+//
+// It builds the few tables it needs itself and uses no TimescaleDB, so it also
+// covers the path without continuous aggregates.
 func testDB(t *testing.T) *sql.DB {
 	dsn := os.Getenv("OPENEDGE_TEST_DSN")
 	if dsn == "" {
@@ -48,13 +54,15 @@ func testDB(t *testing.T) *sql.DB {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
+	historytest.Extend(t, db)
 	return db
 }
 
 var schema = []string{
-	`CREATE TABLE organizations (id SERIAL PRIMARY KEY, name TEXT)`,
+	`CREATE TABLE organizations (id SERIAL PRIMARY KEY, name TEXT, timezone TEXT)`,
 	`CREATE TABLE users (id SERIAL PRIMARY KEY)`,
-	`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT REFERENCES organizations(id), name TEXT)`,
+	`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT REFERENCES organizations(id), name TEXT, timezone TEXT)`,
+	`CREATE TABLE shifts (id SERIAL PRIMARY KEY, name TEXT, start_time TIME, end_time TIME, weekdays INT[], active BOOL DEFAULT true, org_id INT)`,
 	`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT REFERENCES sites(id), name TEXT)`,
 	`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT REFERENCES areas(id), name TEXT)`,
 	`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT REFERENCES gateways(id) ON DELETE CASCADE,
@@ -158,11 +166,93 @@ func stored(t *testing.T, db *sql.DB, tag int) storedForecast {
 	return x
 }
 
+// runnerAt is one for which it is now.
+func runnerAt(db *sql.DB, now time.Time) *Runner {
+	r := NewRunner(db, "")
+	r.Now = func() time.Time { return now }
+	r.Hist = history.NewAt(db, r.Now)
+	return r
+}
+
+// What was measured so far of a state and of a counter that are stored when
+// they change, on the clock of a plant that is not the server's.
+func TestSoFar(t *testing.T) {
+	db, ctx := testDB(t), context.Background()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`UPDATE organizations SET timezone = 'Asia/Tokyo'`)
+	exec(`UPDATE tags SET data_type = 'DINT' WHERE id = 7`)
+	exec(`INSERT INTO shifts (name, start_time, end_time, weekdays, org_id) VALUES
+		('Giorno', '08:00', '20:00', '{0,1,2,3,4,5,6}', 1), ('Piattaforma', '00:00', '23:59', '{0,1,2,3,4,5,6}', NULL)`)
+	tokyo, zoneErr := time.LoadLocation("Asia/Tokyo")
+	if zoneErr != nil {
+		t.Fatal(zoneErr)
+	}
+	at := func(d, h, m int) time.Time { return time.Date(2026, 10, d, h, m, 0, 0, tokyo) }
+	now := at(22, 14, 0)
+	put := func(tag int, at time.Time, v float64) {
+		exec(`INSERT INTO tag_history (time, tag_id, value) VALUES ($1, $2, $3)`, at, tag, v)
+	}
+	// On since the day before, off for an hour and a half, away for one.
+	put(3, at(21, 23, 0), 1)
+	put(3, at(22, 9, 0), 0)
+	put(3, at(22, 10, 30), 1)
+	exec(`INSERT INTO tag_history (time, tag_id, quality) VALUES ($1, 3, 2)`, at(22, 12, 0))
+	put(3, at(22, 13, 0), 1)
+	// 100 from midnight to eight, 40 from there to a reset, and 25 since.
+	put(7, at(21, 23, 59), 900)
+	put(7, at(22, 7, 59), 1000)
+	put(7, at(22, 9, 0), 1040)
+	put(7, at(22, 9, 30), 0)
+	put(7, at(22, 13, 0), 25)
+
+	r := runnerAt(db, now)
+	cal := r.calendars(ctx, []int{1}, now)[1]
+	windows := cal.Windows(now)
+	if len(windows) != 3 || windows[0].Name != "Giorno" || !windows[0].Start.Equal(at(22, 8, 0)) || !windows[1].Start.Equal(at(22, 0, 0)) {
+		t.Fatalf("%+v", windows)
+	}
+	for _, c := range []struct {
+		tag  int
+		kind Kind
+		want [3]float64 // the shift, the day, the month
+	}{
+		{3, KindState, [3]float64{3.5, 11.5, 12.5}},
+		{7, KindCounter, [3]float64{65, 165, 165}},
+	} {
+		so, err := r.soFar(ctx, c.tag, c.kind, windows, now)
+		if err != nil || len(so) != 3 {
+			t.Fatalf("%s: %v %v", c.kind, so, err)
+		}
+		for i, want := range c.want {
+			if math.Abs(so[i]-want) > 1e-6 {
+				t.Errorf("%s, %s: %v, want %v", c.kind, windows[i].Period, so[i], want)
+			}
+		}
+	}
+	duty, err := r.dutyAt(ctx, 3, time.Hour, 24, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []float64{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0.5, 1, math.NaN(), 1} // from 23 to 14
+	if !duty.Start.Equal(at(21, 23, 0)) || len(duty.Values) != len(want) {
+		t.Fatalf("%+v", duty)
+	}
+	for i, w := range want {
+		if v := duty.Values[i]; math.IsNaN(v) != math.IsNaN(w) || math.Abs(v-w) > 1e-6 {
+			t.Errorf("at %s: %v, want %v", duty.Start.Add(time.Duration(i)*time.Hour).In(tokyo).Format("15:04"), v, w)
+		}
+	}
+}
+
 func TestRunnerAgainstPostgres(t *testing.T) {
 	db := testDB(t)
 	seed(t, db)
-	r := NewRunner(db, "")
-	r.Now = func() time.Time { return dbNow }
+	r := runnerAt(db, dbNow)
 	var notices []RiskNotice
 	r.OnRisk = func(n RiskNotice) { notices = append(notices, n) }
 	n, err := r.RunDue(context.Background())
@@ -311,19 +401,29 @@ func scheduling(t *testing.T, db *sql.DB, r *Runner) {
 
 	// Due again, but no reading newer than the ones each forecast was made
 	// from: reliable and unreliable forecasts stand and go back in the queue;
-	// only the others (learning, disabled) run.
+	// only the others (learning, disabled) run, and the states, which go on
+	// without a reading.
 	if _, err := db.ExecContext(ctx, `UPDATE tag_forecasts SET next_run_at = $1`, dbNow.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	var others int
-	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tag_forecasts WHERE status NOT IN ('ok', 'unreliable')`).Scan(&others)
+	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tag_forecasts WHERE status NOT IN ('ok', 'unreliable') OR kind = 'state'`).Scan(&others)
 	if n, err := r.RunDue(ctx); err != nil || n != others {
-		t.Errorf("nothing new: %d tags forecast, want %d (only those not ok or unreliable), %v", n, others, err)
+		t.Errorf("nothing new: %d tags forecast, want %d, %v", n, others, err)
 	}
 	var next time.Time
 	_ = db.QueryRowContext(ctx, `SELECT next_run_at FROM tag_forecasts WHERE tag_id = 1`).Scan(&next)
 	if !next.After(dbNow) {
 		t.Errorf("tag 1 not put back in the queue: next run %v", next)
+	}
+	// A total whose period is over: forecast again.
+	if _, err := db.ExecContext(ctx, `UPDATE tag_forecasts SET next_run_at = $1, periods = CASE tag_id WHEN 7
+		THEN jsonb_build_array(jsonb_build_object('period', 'day', 'end', $2::text)) ELSE periods END`,
+		dbNow.Add(-time.Hour), dbNow.Add(-time.Minute).Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := r.RunDue(ctx); err != nil || n != others+1 {
+		t.Errorf("a day that is over: %d tags forecast, want %d, %v", n, others+1, err)
 	}
 	// A new reading: forecast again.
 	if _, err := db.ExecContext(ctx, `INSERT INTO tag_history (time, tag_id, value) VALUES ($1, 1, 10)`, dbNow.Add(-time.Minute)); err != nil {
@@ -332,7 +432,7 @@ func scheduling(t *testing.T, db *sql.DB, r *Runner) {
 	if _, err := db.ExecContext(ctx, `UPDATE tag_forecasts SET next_run_at = $1`, dbNow.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tag_forecasts WHERE status NOT IN ('ok', 'unreliable')`).Scan(&others)
+	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tag_forecasts WHERE status NOT IN ('ok', 'unreliable') OR kind = 'state'`).Scan(&others)
 	if n, err := r.RunDue(ctx); err != nil || n != others+1 {
 		t.Errorf("after a new reading on tag 1: %d tags forecast, want %d, %v", n, others+1, err)
 	}
