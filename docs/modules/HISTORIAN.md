@@ -201,7 +201,7 @@ del cambio dell'ora dura 23 o 25 ore.
 |---|---|
 | una lettura **in ritardo** (un edge rimasto isolato una notte, un logger che scarica la memoria) | va al suo posto, anche se è uguale a quella prima. Il valore corrente resta il più recente |
 | una lettura con **lo stesso istante** di una già salvata | la sostituisce: è il modo di **correggere** un valore. Lo stesso valore con una qualità peggiore non corregge niente |
-| un'ora che **non può essere vera** (oltre 5 minuti nel futuro, prima del 2000, prima di quanto lo storico conserva) | l'orologio del dispositivo è sbagliato: la lettura viene salvata **all'ora di arrivo** e contata |
+| un'ora che **non può essere vera** (oltre 5 minuti nel futuro, prima del 2001 perché è da lì che ripartono gli orologi senza batteria, prima di quanto lo storico conserva) | l'orologio del dispositivo è sbagliato: la lettura viene salvata **all'ora di arrivo** e contata |
 | un **registro più vecchio della conservazione** (un logger che svuota due anni di memoria dove se ne conserva uno) | le letture troppo vecchie sono **lasciate fuori** e contate, le altre salvate. Quelle verrebbero cancellate il giorno stesso, e messe all'ora di arrivo sarebbero valori di adesso, falsi |
 
 **Orologio sbagliato o registro vecchio?** Si distinguono dal passo: un
@@ -209,6 +209,11 @@ orologio sbagliato va avanti alla velocità del nostro, un registro attraversa
 giorni in pochi secondi. La prima lettura da sola non lo dice: se è più
 recente dell'ultima che si conosce del tag vale come registro, altrimenti come
 orologio sbagliato, e quella sola resta all'ora di arrivo.
+
+Un orologio tornato indietro, ma di un tempo che può essere vero, non si
+riconosce nello storico: le sue letture vanno dove dicono. Il valore corrente
+non resta fermo per questo: se vanno avanti alla velocità del nostro orologio,
+le segue all'ora di arrivo.
 
 Il log dell'historian dice quale gateway ha l'ora sbagliata (una volta
 all'ora) e di quale tag sono le letture troppo vecchie. Le conta la metrica
