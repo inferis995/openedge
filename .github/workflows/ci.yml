@@ -341,7 +341,12 @@ jobs:
 
       # As root: the Postgres cluster runs as the postgres user.
       - name: Upgrade and verify
-        run: sudo env "PATH=$PATH" WORK="$RUNNER_TEMP/upgrade" test/upgrade/run.sh
+        # backup_settings: the backup settings nobody saw, since 4.0 in
+        # global_settings with the others (internal/db/backup.go moves them).
+        run: >-
+          sudo env "PATH=$PATH" WORK="$RUNNER_TEMP/upgrade"
+          UPGRADE_ALLOW_DROP="backup_settings"
+          test/upgrade/run.sh
 
       - name: Logs on failure
         if: failure()
@@ -819,9 +824,28 @@ jobs:
         run: docker compose build
 
       - name: Start the cloud stack
+        # The runner has port 443 taken for a while, one run in two: who has
+        # it goes in the log, and the stack waits for it to be free.
         run: |
           set -o pipefail
-          docker compose up -d 2>&1 | tee /tmp/compose-vps-up.log || {
+          taken() { sudo ss -Hltnp '( sport = :80 or sport = :443 or sport = :8883 )'; }
+          wait_for_ports() {
+            for _ in $(seq 1 24); do
+              if [ -z "$(taken)" ]; then return 0; fi
+              echo "ports of the stack in use on this machine:"; taken
+              sleep 5
+            done
+          }
+          start() { docker compose up -d 2>&1 | tee /tmp/compose-vps-up.log; }
+          wait_for_ports
+          again() {
+            grep -q 'address already in use' /tmp/compose-vps-up.log || return 1
+            taken
+            docker compose stop traefik
+            wait_for_ports
+            start
+          }
+          start || again || {
             echo "=== compose up failed — container states ==="
             docker compose ps -a
             for c in $(docker compose ps -aq); do
