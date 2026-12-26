@@ -412,7 +412,7 @@ func TestCommandsThatOverlap(t *testing.T) {
 func TestRedundancyGroup(t *testing.T) {
 	t.Parallel()
 	s := iec104test.New(t, 2, has(1, 1, 1, []byte{0}))
-	b := start(t, s, map[string]interface{}{"backup_host": "127.0.0.1", "backup_port": s.Port(1), "t3_s": 1}, drivertest.Tag(1, "1/1:sp", "BOOL"))
+	b := start(t, s, map[string]interface{}{"backup_host": "127.0.0.1", "backup_port": s.Port(1), "t3_s": 1, "w": 1}, drivertest.Tag(1, "1/1:sp", "BOOL"))
 	b.Want(1, false)
 	if !drivertest.Eventually(func() bool { return s.Count("connected 1") > 0 && s.Count("test 1") > 1 }) {
 		t.Fatal("the other connection is not open and tested")
