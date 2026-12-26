@@ -7,9 +7,9 @@ import "time"
 // years.
 const ClockAhead = 5 * time.Minute
 
-// firstReading: no plant had a historian before, and a device that lost its
-// clock begins again from some date in the last century.
-var firstReading = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+// firstReading: a device that lost its clock begins again from 1970, 1980 or,
+// most of them, the first of January 2000.
+var firstReading = time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
 
 // ReadingTime is the instant a reading was taken, epoch ms: the first of the
 // times it came with that can be true, in order of preference, or else when

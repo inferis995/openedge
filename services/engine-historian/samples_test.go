@@ -211,6 +211,23 @@ func TestReadingsOlderThanTheHistory(t *testing.T) {
 		{name: "a clock 45 days behind, of a tag that had a good one", known: true, n: 40,
 			every: func(i int64) int64 { return i * 10_000 }, behind: func(i int64) int64 { return 60*day - i%3*200 },
 			want: numbers(0, 39), redated: 40},
+		{name: "a clock behind that runs a little fast, a reading every eight hours", n: 40,
+			every: func(i int64) int64 { return i * day / 3 }, behind: func(i int64) int64 { return 60*day - i*3000 },
+			want: numbers(0, 39), redated: 40},
+		{name: "a log a long time after the clock was wrong", known: true, n: 60,
+			every: func(i int64) int64 {
+				if i == 0 {
+					return -100 * day
+				}
+				return i * 10
+			},
+			behind: func(i int64) int64 {
+				if i == 0 {
+					return 40 * day
+				}
+				return (60-i)*day/3 + 30*day
+			},
+			want: numbers(0, 0), left: 59, redated: 1},
 		{name: "a clock that was set back", n: 20,
 			every: func(i int64) int64 { return i * 10_000 }, behind: func(i int64) int64 { return (45 + i/10*300) * day },
 			want: numbers(0, 19), redated: 20},

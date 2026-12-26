@@ -1867,7 +1867,8 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 	key := fmt.Sprintf("realtime:%d", update.TagID)
 	// A time that cannot be true (a clock ahead, or in another unit) would
 	// hold the live value: nothing that follows is newer than next year.
-	ts, own := uns.ReadingTime(time.Now(), 0, update.Timestamp)
+	now := time.Now()
+	ts, own := uns.ReadingTime(now, 0, update.Timestamp)
 	timed := own && update.Timestamp != 0
 	fixed := ts != update.Timestamp
 	update.Timestamp = ts
@@ -1880,6 +1881,10 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 			return
 		}
 		update.OrgID, fixed = t.OrgID, true
+	}
+	stored := readLive(redisClient, key)
+	if timed && !retained && clocks.wentBack(update.TagID, now.UnixMilli(), ts, stored.Timestamp) {
+		update.Timestamp, fixed = now.UnixMilli(), true
 	}
 	if fixed {
 		if p, err := json.Marshal(update); err == nil {
@@ -1909,7 +1914,6 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 		}
 	}
 
-	stored := readLive(redisClient, key)
 	known := retained && stored.knows(&update, timed)
 	if timed || !known {
 		noteArrival(&update, retained)
@@ -1926,7 +1930,7 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 
 	// A sample older than the current value (a batch of past readings, a late
 	// message) is history only: it must not replace what the screens show.
-	if stored.Timestamp > update.Timestamp {
+	if stored.Timestamp > update.Timestamp && !stored.ofTheFuture(now) {
 		return
 	}
 

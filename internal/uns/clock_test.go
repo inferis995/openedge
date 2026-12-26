@@ -30,6 +30,7 @@ func TestReadingTime(t *testing.T) {
 		{"before what is kept", year, []int64{now.Add(-year - time.Hour).UnixMilli()}, now, false},
 		{"old, and kept for ever", 0, []int64{now.Add(-10 * year).UnixMilli()}, now.Add(-10 * year), true},
 		{"a clock that was never set", 0, []int64{12345}, now, false},
+		{"a clock three days after its battery ran out", 0, []int64{time.Date(2000, 1, 3, 9, 0, 0, 0, time.UTC).UnixMilli()}, now, false},
 		{"negative", year, []int64{-1}, now, false},
 		{"the largest number there is", year, []int64{1<<63 - 1}, now, false},
 	} {

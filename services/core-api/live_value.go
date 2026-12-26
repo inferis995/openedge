@@ -3,9 +3,11 @@ package main
 import (
 	"encoding/json"
 	"reflect"
+	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
 // liveValue is a tag's live value as it is kept in Redis (realtime:{id}).
@@ -33,6 +35,12 @@ func parseLive(raw string) liveValue {
 		return liveValue{}
 	}
 	return v
+}
+
+// ofTheFuture reports a value kept with the time of a clock that was ahead, by
+// a version that took it as it was: it is not newer than anything.
+func (c *liveValue) ofTheFuture(now time.Time) bool {
+	return c.Timestamp > now.Add(uns.ClockAhead).UnixMilli()
 }
 
 // knows reports whether a message the broker had kept says nothing new. It

@@ -58,6 +58,9 @@ func MigrateHistory(ctx context.Context, db Execer) {
 		log.Printf("Warning: failed to migrate the historian's rollups: %v", err)
 	}
 	if len(fill) == 0 {
+		if err := compressMinutes(ctx, optional(db, "the 1-minute rollup takes four times the space")); err != nil {
+			log.Printf("Warning: the minutes of the history are not compressed: %v", err)
+		}
 		return
 	}
 	if err := inBackground(ctx, db, "history: computing the rollups of the readings there are", func(ctx context.Context, conn *sql.Conn, progress func(string)) error {
@@ -74,12 +77,13 @@ func MigrateHistory(ctx context.Context, db Execer) {
 type rollup struct {
 	view, width       string
 	start, end, every string // of its refresh policy
+	bucket            time.Duration
 }
 
 var rollups = []rollup{
-	{"tag_history_1m", "1 minute", "2 hours", "1 minute", "1 minute"},
-	{"tag_history_1h", "1 hour", "1 day", "1 hour", "5 minutes"},
-	{"tag_history_1d", "1 day", "7 days", "1 day", "1 hour"},
+	{"tag_history_1m", "1 minute", "2 hours", "1 minute", "1 minute", time.Minute},
+	{"tag_history_1h", "1 hour", "1 day", "1 hour", "5 minutes", time.Hour},
+	{"tag_history_1d", "1 day", "7 days", "1 day", "1 hour", 24 * time.Hour},
 }
 
 func (r *rollup) create() string {
@@ -176,6 +180,35 @@ func RefreshRollup(ctx context.Context, db Execer, view string, from, to time.Ti
 	return err
 }
 
+// compressMinutes has the 1-minute rollup compressed after a week, as the
+// readings are: a row of it takes 200 bytes, a hundred megabytes a year for a
+// tag that never stands still. What arrives later than that is computed into
+// the compressed chunks all the same, and compressed at the policy's next run.
+// Done once: a policy an administrator took away does not come back.
+func compressMinutes(ctx context.Context, db Execer) error {
+	if !isHypertable(db, "tag_history") {
+		return nil
+	}
+	var due bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM timescaledb_information.continuous_aggregates
+		WHERE view_name = 'tag_history_1m' AND view_schema = current_schema() AND NOT compression_enabled)`).Scan(&due); err != nil || !due {
+		return err
+	}
+	return inTx(ctx, db, "tag_history_1m: compressed after a week", func(tx *sql.Tx) error {
+		for _, q := range []string{
+			`ALTER MATERIALIZED VIEW tag_history_1m SET (timescaledb.compress,
+				timescaledb.compress_segmentby = 'tag_id', timescaledb.compress_orderby = 'bucket DESC')`,
+			`SELECT add_compression_policy('tag_history_1m', INTERVAL '7 days', if_not_exists => TRUE)`,
+		} {
+			if _, err := tx.ExecContext(ctx, q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // fillRollups computes rollups over the readings there already are and then
 // has them kept up to date.
 //
@@ -200,11 +233,18 @@ func fillRollups(ctx context.Context, conn *sql.Conn, fill []rollup, progress fu
 	}
 	const slice = 10 * 24 * time.Hour
 	for _, r := range fill {
-		began, now := time.Now(), time.Now().UTC()
+		began := time.Now()
 		if oldest.Valid {
-			for from := oldest.Time.UTC().Truncate(24 * time.Hour); from.Before(now); from = from.Add(slice) {
+			// Not the bucket that is still going on: once stored it would stay
+			// as it is until it is over.
+			end := began.UTC().Truncate(r.bucket)
+			for from := oldest.Time.UTC().Truncate(24 * time.Hour); from.Before(end); from = from.Add(slice) {
 				progress(r.view + " from " + from.Format(time.DateOnly))
-				if err := RefreshRollup(ctx, connExecer{conn}, r.view, from, from.Add(slice)); err != nil {
+				to := from.Add(slice)
+				if to.After(end) {
+					to = end
+				}
+				if err := RefreshRollup(ctx, connExecer{conn}, r.view, from, to); err != nil {
 					return fmt.Errorf("%s: %w", r.view, err)
 				}
 			}
@@ -229,5 +269,5 @@ func fillRollups(ctx context.Context, conn *sql.Conn, fill []rollup, progress fu
 	if days, err := HistorianRetentionDays(ctx, connExecer{conn}); err == nil {
 		applyRefreshWindows(ctx, connExecer{conn}, days)
 	}
-	return nil
+	return compressMinutes(ctx, connExecer{conn})
 }

@@ -32,7 +32,7 @@ const maxHistoryEvents = 5000
 // @Param X-Organization-ID header int false "Organization"
 // @Param start query string false "As in /api/history/query"
 // @Param end query string false "As in /api/history/query"
-// @Param tz query string false "IANA time zone of start and end (default: UTC)"
+// @Param tz query string false "IANA time zone of start and end (default: the plant's)"
 // @Param gateway_id query int false "Of one gateway"
 // @Param limit query int false "Up to 5000 (the default)"
 // @Success 200 {array} HistoryEvent
@@ -46,7 +46,7 @@ func (h *HistoryHandler) QueryEvents(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	loc, err := h.zone(ctx, c.Query("tz"), nil)
+	loc, err := h.zone(ctx, c.Query("tz"), who.Org, nil)
 	if err != nil {
 		badHistory(c, "time_zone", err)
 		return

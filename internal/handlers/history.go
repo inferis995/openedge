@@ -202,7 +202,7 @@ func (h *HistoryHandler) ask(c *gin.Context, most int) (*asked, bool) {
 		c.JSON(http.StatusForbidden, gin.H{"error": fmt.Sprintf("tags not found or access denied: %v", missing), "code": "tags_not_found", "tag_ids": missing})
 		return nil, false
 	}
-	if a.loc, err = h.zone(ctx, r.TZ, a.tags); err != nil {
+	if a.loc, err = h.zone(ctx, r.TZ, who.Org, a.tags); err != nil {
 		badHistory(c, "time_zone", err)
 		return nil, false
 	}
@@ -214,8 +214,8 @@ func (h *HistoryHandler) ask(c *gin.Context, most int) (*asked, bool) {
 }
 
 // zone is the one asked for, or the plant's: the site's when all the tags
-// are of one, the organization's, or UTC.
-func (h *HistoryHandler) zone(ctx context.Context, name string, tags []*history.Tag) (*time.Location, error) {
+// are of one, the organization's, the one its sites have in common, or UTC.
+func (h *HistoryHandler) zone(ctx context.Context, name string, org int, tags []*history.Tag) (*time.Location, error) {
 	if name = strings.TrimSpace(name); name != "" {
 		if strings.EqualFold(name, "local") {
 			return nil, fmt.Errorf("unknown time zone %q", name)
@@ -226,11 +226,11 @@ func (h *HistoryHandler) zone(ctx context.Context, name string, tags []*history.
 		}
 		return loc, nil
 	}
-	if len(tags) == 0 {
-		return time.UTC, nil
-	}
-	org, site := tags[0].OrgID, tags[0].SiteID
-	for _, t := range tags {
+	site := 0
+	for i, t := range tags {
+		if i == 0 {
+			org, site = t.OrgID, t.SiteID
+		}
 		if t.OrgID != org {
 			return time.UTC, nil
 		}
@@ -238,7 +238,20 @@ func (h *HistoryHandler) zone(ctx context.Context, name string, tags []*history.
 			site = 0
 		}
 	}
-	return orgzone.Load(ctx, h.db, org).Location(site, time.UTC), nil
+	if org == 0 {
+		return time.UTC, nil
+	}
+	zones := orgzone.Load(ctx, h.db, org)
+	if len(zones.Names(site)) == 0 {
+		site = 0
+		for id := range zones.Sites {
+			if site != 0 && zones.Sites[id] != zones.Sites[site] {
+				return time.UTC, nil
+			}
+			site = id
+		}
+	}
+	return zones.Location(site, time.UTC), nil
 }
 
 func (a *asked) window(usual time.Duration) (err error) {

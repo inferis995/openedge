@@ -329,6 +329,39 @@ func TestEventsAreTheOrganizations(t *testing.T) {
 	}
 }
 
+// A day begins at the plant's midnight, and not at UTC's, also where no tag
+// says which plant.
+func TestADayOfEventsAndNotesIsThePlants(t *testing.T) {
+	a := newHistoryAPI(t)
+	for _, at := range []string{"2026-07-01T22:30:00Z", "2026-07-02T21:30:00Z", "2026-07-02T22:30:00Z"} {
+		a.Exec(`INSERT INTO system_events (time, gateway_id, status) VALUES ($1, 1, 'online')`, at)
+		a.Exec(`INSERT INTO trend_notes (org_id, start_time, body) VALUES (1, $1, 'x')`, at)
+	}
+	first := func(name, zone string, want string) {
+		t.Helper()
+		for _, what := range []string{"events", "notes"} {
+			var got []struct{ Timestamp, Start int64 }
+			a.ok(anna, "GET", "/api/history/"+what+"?start=2026-07-02&end=2026-07-03"+zone, nil, &got)
+			if len(got) == 0 {
+				t.Errorf("%s, %s: none", name, what)
+				continue
+			}
+			if at := time.UnixMilli(max(got[0].Timestamp, got[0].Start)).UTC().Format(time.RFC3339); at != want {
+				t.Errorf("%s: the %s of the day begin at %s, want %s", name, what, at, want)
+			}
+		}
+	}
+	const rome, utc = "2026-07-01T22:30:00Z", "2026-07-02T21:30:00Z"
+	first("the organization's zone", "", rome)
+	first("another one", "&tz=UTC", utc)
+	a.Exec(`UPDATE organizations SET timezone = NULL`)
+	first("nobody's zone", "", utc)
+	a.Exec(`UPDATE sites SET timezone = 'Europe/Rome'`)
+	first("its site's zone", "", rome)
+	a.Exec(`INSERT INTO sites (org_id, name, timezone) VALUES (1, 'Far', 'America/New_York')`)
+	first("sites in two zones", "", utc)
+}
+
 func TestNotes(t *testing.T) {
 	a := newHistoryAPI(t)
 	now := time.Now().UnixMilli()
