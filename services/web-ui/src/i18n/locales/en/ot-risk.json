@@ -69,12 +69,12 @@
       "title": "OT risk assessment",
       "help": "The scales in the organization's words, the score's bands, the tolerable level and the threat catalog.",
       "saved": "Scales saved", "description": "Description", "impacts": "Impacts",
-      "bands": "Risk bands", "bands_help": "The score is likelihood × impact (1–25). The last band reaches 25.",
-      "band_name": "Band name", "up_to": "up to", "tolerable": "Tolerable level", "review_months": "Review every (months)",
+      "bands": "Bands and threshold", "bands_help": "The score of a risk is likelihood by impact, from 1 to 25.",
+      "band_name": "Band", "up_to": "Up to", "tolerable": "Tolerable level", "review_months": "Review every",
       "threats": "Threat catalog",
-      "threats_help": "About twenty OT threats with likelihood, impacts, attacker level and typical countermeasures; the organization adds its own.",
-      "key": "Code", "attacker": "Attacker (SL)", "threat_delete_q": "Delete this threat? The risks made from it stay.",
-      "add_threat": "Add a threat of the organization", "threat_name": "Threat name", "cm_lines": "Typical countermeasures, one per line"
+      "threats_help": "The threats a risk starts from, with estimates and typical countermeasures. You can add your own.",
+      "key": "Code", "attacker": "Attacker", "threat_delete_q": "Delete this threat?",
+      "add_threat": "Add threat", "threat_name": "Threat name", "cm_lines": "One per line.", "scales": "Rating scales", "scales_help": "Five levels of likelihood and impact, described in the organization's own words.", "level_name": "Level", "from": "From", "tolerable_help": "A higher residual has to be treated or accepted.", "review_help": "An acceptance is valid until the next review.", "months": "months", "preview": "How the matrix becomes", "save": "Save scales", "search_threat": "Search a threat", "worst_impact": "Highest impact", "attacker_level": "Attacker level", "sl_1": "SL 1, casual violation", "sl_2": "SL 2, simple means", "sl_3": "SL 3, sophisticated means", "sl_4": "SL 4, extended resources", "own": "Yours", "typical": "Typical countermeasures", "frs": "IEC 62443 requirements involved: {{frs}}", "new_threat": "New threat of the organization", "new_threat_help": "The estimates are the starting proposal: each risk can correct them.", "threat_added": "Threat added", "threat_delete": "Delete threat", "threat_delete_help": "The risks created from it stay."
     },
     "report_other": "PDF in Italian",
     "matrix": "Risk matrix",
@@ -120,6 +120,7 @@
     "save": "Save changes",
     "create": "Register risk",
     "missing": "Still missing: {{what}}.",
-    "need": {"where": "the zone or conduit", "title": "the title", "impact": "at least one impact"}
+    "need": {"where": "the zone or conduit", "title": "the title", "impact": "at least one impact"},
+    "residual_short": "Residual"
   }
 }

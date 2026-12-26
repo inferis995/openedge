@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Boxes, FileJson, FileUp, RefreshCw, Trash2 } from '@/components/icons';
+import { FileJson, FileUp, RefreshCw, Server, Trash2 } from '@/components/icons';
 import { otApi, type Feed, type ImportRecord } from '@/api/otAssets';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -17,7 +17,7 @@ import { Section } from '@/components/verticals/kit';
 import { useOtOrg } from '@/hooks/useOtOrg';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
-import { driverLabel } from '@/lib/gatewayDrivers';
+import { driverLabel, isCalculated } from '@/lib/gatewayDrivers';
 import { fmtWhen } from '@/lib/mesFormat';
 import { NativeSelect } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
@@ -59,7 +59,7 @@ export default function OtSettingsPage() {
     });
     if (!org) return <p className="p-6 text-muted-foreground">{t('asm.pick_org')}</p>;
     const readable = (ident.data ?? []).filter((g) => g.supported);
-    const mute = (ident.data ?? []).filter((g) => !g.supported && g.driver_type !== 'calculated');
+    const mute = (ident.data ?? []).filter((g) => !g.supported && !isCalculated(g.driver_type));
     const made = (imports.data ?? []).filter((x) => x.status !== 'preview');
     const removeFeed = async (f: Feed) => {
         if (!(await confirmAction({ title: t('ota.set.feed_delete_q'), destructive: true }))) return;
@@ -75,7 +75,7 @@ export default function OtSettingsPage() {
             <Section title={t('ota.set.identify')} description={t('ota.set.identify_help')}>
                 <QueryState isLoading={ident.isLoading} error={ident.data ? undefined : ident.error} onRetry={() => void ident.refetch()}>
                     <div className={panel}>
-                        {readable.length === 0 ? <EmptyState icon={Boxes} title={t('ota.set.none_readable')} description={t('ota.set.none_readable_help')} /> : (
+                        {readable.length === 0 ? <EmptyState icon={Server} title={t('ota.set.none_readable')} description={t('ota.set.none_readable_help')} /> : (
                             <Table>
                                 <TableHeader><TableRow><TableHead>{t('common.gateway')}</TableHead><TableHead>{t('ota.set.driver')}</TableHead><TableHead>{t('ota.set.on')}</TableHead>
                                     <TableHead>{t('ota.set.every')}</TableHead><TableHead>{t('ota.set.last_read')}</TableHead>{writer && <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>}</TableRow></TableHeader>

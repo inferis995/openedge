@@ -2,19 +2,22 @@ import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ClipboardCheck, Download, Settings2 } from '@/components/icons';
+import { AlertTriangle, ClipboardCheck, Download } from '@/components/icons';
 import { nis2RegistersApi, type Deadline, type DeadlineKind } from '@/api/nis2Registers';
 import { OrgPicker } from '@/components/assessment/common';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
-import { QueryState } from '@/components/ui/page-state';
+import { ErrorState, QueryState } from '@/components/ui/page-state';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { KpiGrid, KpiTile } from '@/components/verticals/kit';
 import { useAssessmentOrg } from '@/hooks/useAssessmentOrg';
 import { showApiError } from '@/lib/api-error-handler';
 import { download } from '@/lib/otAssets';
-import { DueBadge } from './common';
+import { cn } from '@/lib/utils';
+import { DueDay, None } from './common';
 import { DocumentsTab } from './DocumentsTab';
 import { DutiesTab } from './DutiesTab';
 import { ServicesTab } from './ServicesTab';
@@ -26,6 +29,8 @@ import { TrainingTab } from './TrainingTab';
 const TABS = ['duties', 'documents', 'suppliers', 'training', 'services'] as const;
 type TabKey = (typeof TABS)[number];
 const TAB_OF: Record<DeadlineKind, TabKey> = { duty: 'duties', document: 'documents', supplier: 'suppliers', contract: 'suppliers', training: 'training' };
+/** The deadlines in sight, as tall as the figures beside them. */
+const DUE_SHOWN = 3;
 
 /**
  * Sicurezza OT › Registri NIS2: what ACN asks an entity to show. One tab per
@@ -38,6 +43,7 @@ export default function Nis2RegistersPage() {
     const lang = useLang();
     const [params, setParams] = useSearchParams();
     const [configuring, setConfiguring] = useState(false);
+    const [allDue, setAllDue] = useState(false);
     const tab = TABS.find((x) => x === params.get('tab')) ?? 'duties';
     const open = params.get('open') ?? '';
     const go = useCallback((to: TabKey, item = '') => setParams(item ? { tab: to, open: item } : { tab: to }, { replace: true }), [setParams]);
@@ -48,7 +54,7 @@ export default function Nis2RegistersPage() {
     const settings = useQuery({ queryKey: ['nis2reg', 'settings', org], queryFn: () => nis2RegistersApi.settings(org as number), enabled });
     const summary = useQuery({ queryKey: ['nis2reg', 'summary', org], queryFn: () => nis2RegistersApi.summary(org as number), enabled });
     const due = useQuery({ queryKey: ['nis2reg', 'deadlines', org], queryFn: () => nis2RegistersApi.deadlines(org as number, 60), enabled });
-    if (!org) return <p className="p-6 text-muted-foreground">{t('asm.pick_org')}</p>;
+    if (!org) return <EmptyState icon={ClipboardCheck} title={t('nis2.pick_org')} />;
     const manager = !!me.data?.manager;
     const s = summary.data;
     const st = settings.data;
@@ -57,38 +63,42 @@ export default function Nis2RegistersPage() {
     };
     const error = me.error ?? meta.error ?? settings.error;
     const props = meta.data && { org, manager, meta: meta.data, open, setOpen };
+    const items = due.data ?? [];
+    const beside = items.length > 0 || !!due.error;
     return (
-        <div className="space-y-4">
-            <PageHeader title={t('nis2reg.title')} icon={ClipboardCheck} description={t('nis2reg.help')} secondaryActions={<>
+        <div className="space-y-6">
+            <PageHeader title={t('nis2reg.title')} description={t('nis2reg.help')} secondaryActions={<>
                 <OrgPicker />
-                {st && meta.data && <Button variant="outline" size="sm" onClick={() => setConfiguring(true)}><Settings2 className="mr-1 size-4" aria-hidden />{t('nis2reg.set.title')}</Button>}
+                {st && meta.data && <Button variant="outline" onClick={() => setConfiguring(true)}>{t('nis2reg.set.title')}</Button>}
                 <DropdownMenu>
-                    <DropdownMenuTrigger asChild><Button variant="outline" size="sm"><Download className="mr-1 size-4" aria-hidden />{t('nis2reg.report')}</Button></DropdownMenuTrigger>
+                    <DropdownMenuTrigger asChild><Button variant="outline"><Download className="size-4" aria-hidden />{t('nis2reg.report')}</Button></DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => void getReport('pdf', lang)}>PDF</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => void getReport('xlsx', lang)}>Excel</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => void getReport('pdf', lang === 'it' ? 'en' : 'it')}>PDF ({lang === 'it' ? 'English' : 'italiano'})</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => void getReport('pdf', lang)}>{t('nis2reg.report_pdf')}</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => void getReport('xlsx', lang)}>{t('nis2reg.report_excel')}</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => void getReport('pdf', lang === 'it' ? 'en' : 'it')}>{t('nis2reg.report_pdf_other')}</DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
             </>} />
             {st && !st.listed_on && st.entity_type !== 'not_in_scope' && (
-                <div role="status" className="flex items-start gap-2 rounded-md border border-status-warning/40 bg-status-warning/10 p-3 text-sm">
-                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-status-warning" aria-hidden />
-                    <span>{t('nis2reg.not_listed')} {manager && <button type="button" className="font-medium underline" onClick={() => setConfiguring(true)}>{t('nis2reg.set_listed')}</button>}</span>
-                </div>
+                <Alert variant="warning"><AlertTriangle aria-hidden />
+                    <AlertDescription>{t('nis2reg.not_listed')} {manager && <button type="button" className="font-medium underline underline-offset-2" onClick={() => setConfiguring(true)}>{t('nis2reg.set_listed')}</button>}</AlertDescription>
+                </Alert>
             )}
-            <KpiGrid>
-                <KpiTile label={t('nis2reg.kpi.overdue')} value={s?.overdue ?? '—'} tone={s?.overdue ? 'critical' : undefined} help={t('nis2reg.kpi.overdue_help')} />
-                <KpiTile label={t('nis2reg.kpi.due_30')} value={s?.due_30 ?? '—'} tone={s?.due_30 ? 'warning' : undefined} />
-                <KpiTile label={t('nis2reg.kpi.documents')} value={s ? `${s.approved_documents}/${s.expected_documents}` : '—'} help={t('nis2reg.kpi.documents_help')} />
-                <KpiTile label={t('nis2reg.kpi.suppliers')} value={s?.relevant_suppliers ?? '—'} period={s?.suppliers_to_assess ? t('nis2reg.kpi.to_assess', { count: s.suppliers_to_assess }) : undefined} />
-                <KpiTile label={t('nis2reg.kpi.trained')} value={s?.trained ?? '—'} period={s?.without_training ? t('nis2reg.kpi.without', { count: s.without_training }) : undefined} />
-                <KpiTile label={t('nis2reg.kpi.services')} value={s?.services ?? '—'} />
-            </KpiGrid>
-            {(due.data ?? []).length > 0 && <DueList items={due.data ?? []} onOpen={(d) => go(TAB_OF[d.kind], d.item.slice(d.item.indexOf(':') + 1))} />}
+            <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-4', beside && 'lg:grid-cols-2', allDue && 'lg:items-start')}>
+                <KpiGrid className={beside ? 'xl:grid-cols-3' : undefined}>
+                    <KpiTile label={t('nis2reg.kpi.overdue')} value={s?.overdue ?? <None />} tone={s?.overdue ? 'critical' : undefined} help={t('nis2reg.kpi.overdue_help')} />
+                    <KpiTile label={t('nis2reg.kpi.due_30')} value={s?.due_30 ?? <None />} tone={s?.due_30 ? 'warning' : undefined} />
+                    <KpiTile label={t('nis2reg.kpi.documents')} value={s?.approved_documents ?? <None />} unit={s && t('nis2reg.kpi.of', { count: s.expected_documents })} help={t('nis2reg.kpi.documents_help')} />
+                    <KpiTile label={t('nis2reg.kpi.suppliers')} value={s?.relevant_suppliers ?? <None />} period={s?.suppliers_to_assess ? t('nis2reg.kpi.to_assess', { count: s.suppliers_to_assess }) : undefined} />
+                    <KpiTile label={t('nis2reg.kpi.trained')} value={s?.trained ?? <None />} period={s?.without_training ? t('nis2reg.kpi.without', { count: s.without_training }) : undefined} />
+                    <KpiTile label={t('nis2reg.kpi.services')} value={s?.services ?? <None />} />
+                </KpiGrid>
+                {due.error ? <ErrorState title={t('nis2reg.due.failed')} error={due.error} onRetry={() => void due.refetch()} className="py-4" />
+                    : items.length > 0 && <DueList items={items} all={allDue} setAll={setAllDue} onOpen={(d) => go(TAB_OF[d.kind], d.item.slice(d.item.indexOf(':') + 1))} />}
+            </div>
             <QueryState isLoading={!error && (me.isLoading || meta.isLoading || settings.isLoading)} error={error} onRetry={() => { void me.refetch(); void meta.refetch(); void settings.refetch(); }}>
                 {props && st && <Tabs value={tab} onValueChange={(v) => go(v as TabKey)}>
-                    <TabsList className="max-w-full justify-start overflow-x-auto">
+                    <TabsList>
                         {TABS.map((k) => <TabsTrigger key={k} value={k}>{t(`nis2reg.tab.${k}`)}</TabsTrigger>)}
                     </TabsList>
                     <TabsContent value="duties"><DutiesTab key={org} {...props} /></TabsContent>
@@ -104,26 +114,32 @@ export default function Nis2RegistersPage() {
     );
 }
 
-/** What falls due next, whatever the register: the first ones, the rest on request. */
-function DueList({ items, onOpen }: { items: Deadline[]; onOpen: (d: Deadline) => void }) {
+/** What is late or falls due next, whatever the register: the first ones, the rest on request. */
+function DueList({ items, all, setAll, onOpen }: { items: Deadline[]; all: boolean; setAll: (v: boolean) => void; onOpen: (d: Deadline) => void }) {
     const { t } = useTranslation();
     const tx = useText();
-    const [all, setAll] = useState(false);
-    const shown = all ? items : items.slice(0, 3);
     return (
-        <section className="space-y-2 rounded-md border p-3" aria-label={t('nis2reg.due.title')}>
-            <h2 className="text-sm font-semibold">{t('nis2reg.due.title')}</h2>
+        <section className="rounded-lg border bg-card" aria-label={t('nis2reg.due.title')}>
+            <div className="flex min-h-10 items-center justify-between gap-3 px-4 pt-1">
+                <h2 className="text-sm font-semibold">{t('nis2reg.due.title')}</h2>
+                {items.length > DUE_SHOWN && <Button variant="link" size="sm" className="px-0" onClick={() => setAll(!all)}>{all ? t('nis2reg.due.less') : t('nis2reg.due.more', { count: items.length - DUE_SHOWN })}</Button>}
+            </div>
             <ul className="divide-y">
-                {shown.map((d) => (
-                    <li key={d.item} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm">
-                        <span className="w-24 text-xs text-muted-foreground">{t(`nis2reg.due.kind.${d.kind}`)}</span>
-                        <button type="button" className="min-w-0 flex-1 text-left hover:underline" onClick={() => onOpen(d)}>{tx(d.title)}{d.detail && <span className="text-muted-foreground"> · {d.detail}</span>}</button>
-                        {d.owner_name && <span className="text-xs text-muted-foreground">{d.owner_name}</span>}
-                        <DueBadge day={d.due} overdue={d.overdue} />
-                    </li>
-                ))}
+                {(all ? items : items.slice(0, DUE_SHOWN)).map((d) => {
+                    // A yearly duty carries its year: it belongs to the name.
+                    const year = d.kind === 'duty' && !!d.detail && /^\d{4}$/.test(d.detail);
+                    const facts = [t(`nis2reg.due.kind.${d.kind}`), !year && d.detail, d.owner_name].filter(Boolean).join(', ');
+                    return (
+                        <li key={d.item} className="flex items-center justify-between gap-4 px-4 py-2 text-sm">
+                            <div className="min-w-0">
+                                <button type="button" className="line-clamp-2 text-left font-medium hover:underline sm:line-clamp-1" onClick={() => onOpen(d)}>{tx(d.title)}{year && ` ${d.detail}`}</button>
+                                <div className="truncate text-xs text-muted-foreground">{facts}</div>
+                            </div>
+                            <div className="shrink-0 text-right"><DueDay day={d.due} overdue={d.overdue} /></div>
+                        </li>
+                    );
+                })}
             </ul>
-            {items.length > 3 && <Button variant="ghost" size="sm" onClick={() => setAll(!all)}>{all ? t('nis2reg.due.less') : t('nis2reg.due.more', { count: items.length - 3 })}</Button>}
         </section>
     );
 }
@@ -132,5 +148,5 @@ function DisclaimerText({ text, version, updated }: { text: { it: string; en: st
     const { t } = useTranslation();
     const tx = useText();
     const day = useDay();
-    return <p className="text-xs text-muted-foreground">{tx(text)} {t('nis2reg.catalog_version', { version, updated: day(updated) })}</p>;
+    return <p className="max-w-[110ch] text-xs text-muted-foreground">{tx(text)} {t('nis2reg.catalog_version', { version, updated: day(updated) })}</p>;
 }

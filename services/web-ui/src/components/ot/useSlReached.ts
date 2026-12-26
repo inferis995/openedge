@@ -7,7 +7,8 @@ import type { Zone } from '@/api/otAssets';
 
 export interface Reached { level: number; assessment: string }
 
-export function useSlReached(org: number, zones: Zone[]): Record<number, Reached> {
+/** `loading`: some of the scores are still on their way, so a missing level says nothing yet. */
+export function useSlReached(org: number, zones: Zone[]): { reached: Record<number, Reached>; loading: boolean } {
     const ids = [...new Set(zones.flatMap((z) => z.assessments.map((l) => l.assessment_id)))].sort((a, b) => b - a);
     const scores = useQueries({
         queries: ids.map((id) => ({
@@ -26,5 +27,5 @@ export function useSlReached(org: number, zones: Zone[]): Record<number, Reached
             break;
         }
     }
-    return out;
+    return { reached: out, loading: scores.some((s) => s.isLoading) };
 }

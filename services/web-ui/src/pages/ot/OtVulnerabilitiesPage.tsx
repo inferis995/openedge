@@ -81,6 +81,8 @@ export default function OtVulnerabilitiesPage() {
     }, [list.data, zones.data, t]);
     if (!org) return <p className="p-6 text-muted-foreground">{t('asm.pick_org')}</p>;
     const all = list.data ?? [];
+    // Not known yet is not zero.
+    const count = (is: (m: VulnMatch) => boolean) => (list.data ? all.filter(is).length : none);
     const lang = i18n.language;
     const score = (v: number) => new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
     // A match decided under the reader leaves the list: the panel goes back to the first.
@@ -104,10 +106,10 @@ export default function OtVulnerabilitiesPage() {
                 {writer && <MoreActions actions={[{ id: 'rematch', label: t('ota.vuln.rematch'), disabled: rematch.isPending, onSelect: () => rematch.mutate() }]} />}
             </>} />
             <KpiGrid className="md:grid-cols-4 xl:grid-cols-4">
-                <KpiTile label={t('ota.vuln.kpi_kev')} value={all.filter((m) => m.kev).length} tone={all.some((m) => m.kev) ? 'critical' : undefined} help={t('ota.kev_help')} />
-                <KpiTile label={t('ota.vuln.kpi_suggested')} value={all.filter((m) => m.status === 'suggested').length} help={t('ota.vuln.kpi_suggested_help')} />
-                <KpiTile label={t('ota.vuln.kpi_confirmed')} value={all.filter((m) => m.status === 'confirmed').length} />
-                <KpiTile label={t('ota.vuln.kpi_no_action')} value={all.filter((m) => m.status === 'confirmed' && !m.action_id).length} help={t('ota.vuln.kpi_no_action_help')} />
+                <KpiTile label={t('ota.vuln.kpi_kev')} value={count((m) => m.kev)} tone={all.some((m) => m.kev) ? 'critical' : undefined} help={t('ota.kev_help')} />
+                <KpiTile label={t('ota.vuln.kpi_suggested')} value={count((m) => m.status === 'suggested')} help={t('ota.vuln.kpi_suggested_help')} />
+                <KpiTile label={t('ota.vuln.kpi_confirmed')} value={count((m) => m.status === 'confirmed')} />
+                <KpiTile label={t('ota.vuln.kpi_no_action')} value={count((m) => m.status === 'confirmed' && !m.action_id)} help={t('ota.vuln.kpi_no_action_help')} />
             </KpiGrid>
             <Tabs value={tab} onValueChange={setTab}>
                 <TabsList>

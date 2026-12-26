@@ -19,11 +19,11 @@
     "create_failed": "The asset could not be created",
     "save_failed": "Could not save",
     "file_failed": "The file could not be uploaded",
-    "sync": "What OpenEdge knows",
+    "sync": "From OpenEdge: gateways and devices",
     "synced": "Synced: {{created}} new, {{updated}} updated",
     "sync_failed": "The sync failed",
-    "import_csv": "CSV or Excel file",
-    "import_zeek": "Zeek logs",
+    "import_csv": "From a CSV or Excel file",
+    "import_zeek": "From Zeek network logs",
     "report": "Report",
     "report_failed": "The report could not be generated",
     "search": "Search name, address, vendor, model, serial",
@@ -34,7 +34,7 @@
     "only_vulnerable": "Vulnerable",
     "only_pending": "To check",
     "empty": "The inventory is empty",
-    "empty_help": "Start from what OpenEdge already knows (the gateways and their devices), then add a CSV/XLSX file or the network's Zeek logs.",
+    "empty_help": "Start from the gateways and devices OpenEdge already knows, then add a file or the network's Zeek logs.",
     "vendor_model": "Product",
     "address": "Address",
     "vulns": "Vulnerabilities",
@@ -149,7 +149,7 @@
       "go_other": "Import {{count}} rows",
       "done": "Import completed",
       "failed": "The import failed",
-      "result": "{{created}} new, {{updated}} updated, {{unchanged}} unchanged",
+      "result": "New {{created}}, updated {{updated}}, unchanged {{unchanged}}",
       "conflicts_one": "{{count}} asset with values to check",
       "conflicts_other": "{{count}} assets with values to check",
       "row_errors_one": "{{count}} row not imported whole",
@@ -238,7 +238,7 @@
       "pick": "Choose one or more JSON files",
       "import_go": "Import",
       "import_failed": "The import failed",
-      "imported": "with {{vulns}} vulnerabilities and {{matches}} matches, {{fresh}} of them new",
+      "imported": "vulnerabilities {{vulns}}, matches {{matches}}, of which new {{fresh}}",
       "kev_imported": "KEV catalog: {{count}} CVEs",
       "updated": "It updated the advisory already imported: the decisions made stay.",
       "feeds_link": "Set up the automatic sources",
@@ -345,7 +345,7 @@
       "more": "+{{count}} more",
       "no_conduit": "From {{from}} to {{to}} without a conduit: {{services}}",
       "tray": "No zone",
-      "tray_help": "Assign each to a zone, or drag it onto the drawing.",
+      "tray_help": "Assign each to a zone.",
       "tray_help_ro": "Assets in service not yet put in a zone.",
       "tray_empty": "Every asset has a zone.",
       "legend": "Legend",
@@ -356,7 +356,8 @@
       "levels_help_label": "How to read the drawing",
       "levels_help": "The levels are those of the Purdue model, read from the roles of the assets in each zone. Drag an asset into another zone, or out of all of them to remove it; move a zone by its name and resize it from its corner.",
       "put": "Assign",
-      "put_in": "{{name}} to zone"
+      "put_in": "{{name}} to zone",
+      "tray_drag": "You can also drag it onto the drawing."
     },
     "set": {
       "title": "OT inventory",
@@ -432,6 +433,8 @@
     "file_delete_q": "Delete {{name}}?",
     "file_delete_failed": "The file could not be deleted",
     "file_get_failed": "The file could not be downloaded",
-    "identity_note": "Under each value, where it comes from."
+    "identity_note": "Under each value, where it comes from.",
+    "start_sync": "Import from OpenEdge",
+    "start_file": "Import a file"
   }
 }
