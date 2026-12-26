@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import apiClient from '@/api/client';
@@ -155,40 +155,33 @@ function MfaCard() {
 
     return (
         <SettingsCard title={t('profilePage.mfa_title')} description={t(enabled ? 'profilePage.mfa_protected' : 'profilePage.mfa_intro')}
-            actions={
-                <>
-                    <StatusBadge tone={enabled ? 'good' : 'neutral'}>{enabled ? t('profilePage.mfa_on') : t('profilePage.mfa_off')}</StatusBadge>
-                    {!enabled && !setup && <Button variant="outline" size="sm" className="max-sm:hidden" onClick={() => void startSetup()}>{t('profilePage.mfa_setup')}</Button>}
-                </>
-            }>
-            {(note || enabled || setup) ? (
-                <div className="space-y-4">
-                    {note && <p role="status" className="text-sm font-medium">{t(note)}</p>}
-                    {!enabled && !setup && <Button variant="outline" className="w-full sm:hidden" onClick={() => void startSetup()}>{t('profilePage.mfa_setup')}</Button>}
-                    {!enabled && setup && (
-                        <MfaSetupForm setup={setup} onCancel={() => setSetup(null)}
-                            onEnabled={(c) => { setCodes(c); known(true); setSetup(null); setNote('profilePage.mfa_enabled_ok'); }} />
-                    )}
-                    {enabled && codes && (
-                        <div className="max-w-md space-y-4">
-                            <RecoveryCodes codes={codes} />
-                            <Button onClick={() => setCodes(null)}>{t('mfa.saved_them')}</Button>
-                        </div>
-                    )}
-                    {enabled && (
-                        <div className="divide-y border-t">
-                            {!codes && (
-                                <Row text={t('mfa.regenerate_hint')}>
-                                    <Button variant="outline" size="sm" onClick={() => void regenerate()}>{t('mfa.regenerate')}</Button>
-                                </Row>
-                            )}
-                            <Row text={t('profilePage.mfa_disable_hint')}>
-                                <Button variant="outline" size="sm" onClick={() => setTurningOff(true)}>{t('profilePage.mfa_disable')}</Button>
+            actions={<StatusBadge tone={enabled ? 'good' : 'neutral'}>{enabled ? t('profilePage.mfa_on') : t('profilePage.mfa_off')}</StatusBadge>}>
+            <div className="space-y-4">
+                {note && <p role="status" className="text-sm font-medium">{t(note)}</p>}
+                {!enabled && !setup && <Button variant="outline" onClick={() => void startSetup()}>{t('profilePage.mfa_setup')}</Button>}
+                {!enabled && setup && (
+                    <MfaSetupForm setup={setup} onCancel={() => setSetup(null)}
+                        onEnabled={(c) => { setCodes(c); known(true); setSetup(null); setNote('profilePage.mfa_enabled_ok'); }} />
+                )}
+                {enabled && codes && (
+                    <div className="max-w-md space-y-4">
+                        <RecoveryCodes codes={codes} />
+                        <Button onClick={() => setCodes(null)}>{t('mfa.saved_them')}</Button>
+                    </div>
+                )}
+                {enabled && (
+                    <div className="divide-y border-t">
+                        {!codes && (
+                            <Row text={t('mfa.regenerate_hint')}>
+                                <Button variant="outline" size="sm" onClick={() => void regenerate()}>{t('mfa.regenerate')}</Button>
                             </Row>
-                        </div>
-                    )}
-                </div>
-            ) : <Button variant="outline" className="w-full sm:hidden" onClick={() => void startSetup()}>{t('profilePage.mfa_setup')}</Button>}
+                        )}
+                        <Row text={t('profilePage.mfa_disable_hint')}>
+                            <Button variant="outline" size="sm" onClick={() => setTurningOff(true)}>{t('profilePage.mfa_disable')}</Button>
+                        </Row>
+                    </div>
+                )}
+            </div>
             {turningOff && (
                 <DisableMfaDialog onClose={() => setTurningOff(false)}
                     onDisabled={() => { known(false); setCodes(null); setTurningOff(false); setNote('profilePage.mfa_disabled_ok'); }} />
@@ -197,7 +190,7 @@ function MfaCard() {
     );
 }
 
-const Row = ({ text, children }: { text: string; children: React.ReactNode }) => (
+const Row = ({ text, children }: { text: string; children: ReactNode }) => (
     <div className="flex flex-col gap-3 py-3 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
         <p className="max-w-[60ch] text-sm">{text}</p>
         <div className="shrink-0">{children}</div>

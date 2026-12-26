@@ -113,7 +113,8 @@ function NumberInput({ def, value, onChange, aria, className }: {
     def: CustomFieldDef; value: unknown; onChange: (v: unknown) => void;
     aria: Record<string, unknown>; className?: string;
 }) {
-    const shown = (v: unknown) => (isEmpty(v) ? '' : String(v).replace('.', ','));
+    const { i18n } = useTranslation();
+    const shown = (v: unknown) => (isEmpty(v) ? '' : i18n.language.startsWith('en') ? String(v) : String(v).replace('.', ','));
     const [text, setText] = useState(() => shown(value));
     const [seen, setSeen] = useState(value);
     if (value !== seen) {

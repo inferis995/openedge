@@ -41,9 +41,9 @@ interface PageHeaderProps {
 export function PageHeader({ title, description, breadcrumbs, actions, secondaryActions, children, className }: PageHeaderProps) {
     const { t } = useTranslation();
     return (
-        // With nothing but the menu of the rarer actions, the menu stays beside
+        // A lone icon (a refresh, the menu of the rarer actions) stays beside
         // the title on a phone too, instead of taking a line for itself.
-        <div className={cn('flex flex-wrap items-start justify-between gap-x-6 gap-y-3 has-[[data-slot=page-actions]>[data-slot=more-actions]:only-child]:flex-nowrap', className)} data-slot="page-header">
+        <div className={cn('flex flex-wrap items-start justify-between gap-x-6 gap-y-3 has-[[data-slot=page-actions]>:is([data-slot=more-actions],[data-slot=icon-button]):only-child]:flex-nowrap', className)} data-slot="page-header">
             <div className="min-w-0 grow basis-full space-y-1 sm:basis-96">
                 {breadcrumbs && breadcrumbs.length > 0 && (
                     <nav aria-label={t('shell.breadcrumb')} className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">

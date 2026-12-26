@@ -99,12 +99,12 @@ const Header = ({ onMenuClick }: HeaderProps) => {
                 </button>
 
                 {/* Breadcrumbs. On a phone only the last one — where you are — fits. */}
-                <nav aria-label={t('shell.breadcrumb')} className="min-w-0 xl:shrink-0">
+                <nav aria-label={t('shell.breadcrumb')} className="min-w-0">
                     <ol className="flex items-center gap-1.5 text-sm text-muted-foreground min-w-0">
                         {breadcrumbs.map((crumb, index) => {
                             const last = index === breadcrumbs.length - 1;
                             return (
-                                <li key={`${index}-${crumb.path}`} className={cn("items-center gap-1.5 min-w-0", last ? "flex" : "hidden lg:flex")}>
+                                <li key={`${index}-${crumb.path}`} className={cn("items-center gap-1.5 min-w-0", last ? "flex" : "hidden shrink-[4] lg:flex")}>
                                     {index > 0 && <ChevronRight size={16} aria-hidden className="hidden shrink-0 lg:block" />}
                                     {last ? (
                                         <span aria-current="page" className="truncate font-semibold text-foreground">{t(crumb.key)}</span>
@@ -118,9 +118,9 @@ const Header = ({ onMenuClick }: HeaderProps) => {
                 </nav>
 
                 {/* Site / area context, when a page narrowed to one. It gives
-                    way to the breadcrumb: long names are cut here, not there. */}
+                    way to the breadcrumb: long names are cut here first. */}
                 {(site || area || (isOrgScoped() && org)) && (
-                    <div className="hidden min-w-0 xl:flex h-8 items-center border-l pl-4 text-sm text-muted-foreground"
+                    <div className="hidden min-w-0 shrink-[8] xl:flex h-8 items-center border-l pl-4 text-sm text-muted-foreground"
                         title={[isOrgScoped() ? org?.name : '', site?.name, area?.name].filter(Boolean).join(' / ')}>
                         {isOrgScoped() && org && (
                             <span className="flex min-w-0 items-center gap-1.5"><Building2 size={16} className="shrink-0" aria-hidden /><span className="truncate">{org.name}</span></span>

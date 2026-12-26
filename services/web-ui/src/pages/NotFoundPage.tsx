@@ -17,7 +17,7 @@ export default function NotFoundPage() {
                     <p className="break-all font-mono text-sm">{pathname}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <Button onClick={() => navigate('/')}>{t('nav.dashboard')}</Button>
+                    <Button onClick={() => navigate('/')}>{t('notFound.home')}</Button>
                     <Button variant="outline" onClick={() => navigate(-1)}>{t('common.back')}</Button>
                 </div>
             </div>
