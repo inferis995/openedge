@@ -5,7 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 const part = (text: string) => screen.getByText(text).closest('td')?.getAttribute('data-card');
 const cells = () => Array.from(document.querySelectorAll('tbody td')).map((c) => c.getAttribute('data-card'));
 
-function Orders({ machine, lead }: { machine: string; lead?: boolean }) {
+function Orders({ machine, lead, menu = true }: { machine: string; lead?: boolean; menu?: boolean }) {
     return (
         <Table>
             <TableHeader>
@@ -19,7 +19,7 @@ function Orders({ machine, lead }: { machine: string; lead?: boolean }) {
                 <TableRow>
                     {lead && <TableCell><input type="checkbox" /></TableCell>}
                     <TableCell>OP-1</TableCell><TableCell>{machine}</TableCell><TableCell>Running</TableCell>
-                    <TableCell><button type="button" aria-label="More"><svg /></button></TableCell>
+                    <TableCell>{menu && <button type="button" aria-label="More"><svg /></button>}</TableCell>
                 </TableRow>
             </TableBody>
         </Table>
@@ -38,6 +38,11 @@ describe('a row as a card on a phone', () => {
         expect(part('–')).toBe('empty');
         await act(async () => { rerender(<Orders machine="Press" />); });
         expect(part('Press')).toBeNull();
+    });
+
+    it('leaves out the actions of a row that has none', () => {
+        render(<Orders machine="Press" menu={false} />);
+        expect(cells()).toEqual(['title', null, 'state', 'empty']);
     });
 
     it('takes a sentence across the table for what it is', () => {

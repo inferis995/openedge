@@ -37,7 +37,10 @@ function stampRow(row: Element, heads: string[]) {
         const text = cell.textContent || ""
         let part = ""
         if (spans) part = ""
-        else if (!label) part = !title && cell.querySelector("button,input") ? "select" : oneIcon(cell) ? "menu" : ""
+        else if (!label) {
+            if (!text.trim() && !cell.querySelector("button,a,input,select,svg,img,canvas,[style]")) part = "empty"
+            else part = !title && cell.querySelector("button,input") ? "select" : oneIcon(cell) ? "menu" : ""
+        }
         else if (NOTHING.test(text) && (text.trim() !== "" || cell.childElementCount === 0)) part = "empty"
         else if (!state && STATUS_HEAD.test(label)) { part = "state"; state = cell }
         else if (!title) { part = "title"; title = cell }
