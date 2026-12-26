@@ -83,7 +83,7 @@ export function ApiKeysSection({ orgId }: { orgId: number }) {
                             {revealed ? <EyeOff size={16} /> : <Eye size={16} />}
                         </Button>
                         <Button variant="ghost" size="icon" aria-label={t('settingsUx.copy')}
-                            onClick={() => { navigator.clipboard.writeText(created); toast.success(t('orgInfra.copied')); }}>
+                            onClick={() => { navigator.clipboard.writeText(created); toast.success(t('settingsUx.api_keys.copied')); }}>
                             <Copy size={16} />
                         </Button>
                     </div>

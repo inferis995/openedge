@@ -187,6 +187,7 @@
       "open_explorer": "Open the explorer"
     },
     "api_keys": {
+      "copied": "Key copied",
       "opens": "Used for",
       "name_placeholder": "For example: meeting room calendar",
       "lifetime": "Lasts",

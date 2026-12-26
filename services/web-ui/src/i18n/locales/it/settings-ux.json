@@ -187,6 +187,7 @@
       "open_explorer": "Apri l'esploratore"
     },
     "api_keys": {
+      "copied": "Chiave copiata",
       "opens": "A cosa serve",
       "name_placeholder": "Per esempio: calendario sale riunioni",
       "lifetime": "Durata",
