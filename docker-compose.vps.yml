@@ -23,7 +23,7 @@ services:
 
   # ── Traefik v3 — reverse proxy + automatic TLS ──────────────────────────────
   traefik:
-    image: traefik:v3.7
+    image: traefik:v3.8
     mem_limit: ${TRAEFIK_MEM_LIMIT:-256m}
     cpus: ${TRAEFIK_CPUS:-1.0}
     pids_limit: 256
@@ -223,7 +223,7 @@ services:
   #
   #   make vps-up-monitoring     (adds --profile monitoring, checks the extras)
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     mem_limit: ${PROMETHEUS_MEM_LIMIT:-1g}
     cpus: ${PROMETHEUS_CPUS:-1.0}
     pids_limit: 256
@@ -266,7 +266,7 @@ services:
       - openedge-net
 
   alertmanager:
-    image: prom/alertmanager:v0.28.1
+    image: prom/alertmanager:v0.35.1
     mem_limit: ${ALERTMANAGER_MEM_LIMIT:-256m}
     cpus: 0.5
     pids_limit: 128
@@ -312,7 +312,7 @@ services:
       - openedge-net
 
   postgres-exporter:
-    image: prometheuscommunity/postgres-exporter:v0.16.0
+    image: prometheuscommunity/postgres-exporter:v0.21.1
     mem_limit: 128m
     cpus: 0.25
     pids_limit: 64
@@ -324,7 +324,7 @@ services:
       - openedge-net
 
   redis-exporter:
-    image: oliver006/redis_exporter:v1.67.0
+    image: oliver006/redis_exporter:v1.100.0
     mem_limit: 128m
     cpus: 0.25
     pids_limit: 64
@@ -336,7 +336,7 @@ services:
       - openedge-net
 
   node-exporter:
-    image: prom/node-exporter:v1.9.1
+    image: prom/node-exporter:v1.13.1
     mem_limit: 128m
     cpus: 0.25
     pids_limit: 64

@@ -443,7 +443,7 @@ services:
 
   prometheus:
     profiles: ["monitoring"]
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     security_opt:
       - no-new-privileges:true
     container_name: openedge-prometheus
@@ -498,7 +498,7 @@ services:
 
   alertmanager:
     profiles: ["monitoring"]
-    image: prom/alertmanager:v0.28.1
+    image: prom/alertmanager:v0.35.1
     security_opt:
       - no-new-privileges:true
     container_name: openedge-alertmanager
@@ -550,7 +550,7 @@ services:
 
   postgres-exporter:
     profiles: ["monitoring"]
-    image: prometheuscommunity/postgres-exporter:v0.16.0
+    image: prometheuscommunity/postgres-exporter:v0.21.1
     security_opt:
       - no-new-privileges:true
     container_name: openedge-postgres-exporter
@@ -564,7 +564,7 @@ services:
 
   redis-exporter:
     profiles: ["monitoring"]
-    image: oliver006/redis_exporter:v1.67.0
+    image: oliver006/redis_exporter:v1.100.0
     security_opt:
       - no-new-privileges:true
     container_name: openedge-redis-exporter
@@ -579,7 +579,7 @@ services:
 
   node-exporter:
     profiles: ["monitoring"]
-    image: prom/node-exporter:v1.9.1
+    image: prom/node-exporter:v1.13.1
     security_opt:
       - no-new-privileges:true
     container_name: openedge-node-exporter
