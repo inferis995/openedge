@@ -139,7 +139,7 @@ func TestMeterResets(t *testing.T) {
 	f.h.Put(4, at(14, 0), v+2)
 	f.refresh()
 	day := Window{at(8, 0), at(14, 0)}
-	for _, budget := range []string{"readings", "rollups"} {
+	for _, budget := range []string{"readings", "minutes", "hours"} {
 		m := f.metersWithin(t, budget, day)
 		if math.Abs(m.Increase-want) > 1e-6 || m.Resets() != 2 || m.Rollovers() != 0 {
 			t.Errorf("%s: %s, want %v", budget, m.String(), want)
@@ -150,22 +150,24 @@ func TestMeterResets(t *testing.T) {
 	}
 }
 
-// metersWithin reads the counter from its readings, or from the hourly
-// rollup.
+// metersWithin reads the counter from its readings, or from a rollup.
 func (f *fixture) metersWithin(t *testing.T, source string, w Window) *Meter {
 	t.Helper()
 	tag := *f.tag(4)
 	tag.Line = Linear
 	budget := int64(calculationRows)
-	if source == "rollups" {
-		budget = 10
+	if source != "readings" {
+		budget, f.minutes = 10, minuteRows
+	}
+	if source == "hours" {
+		f.minutes = 10
 	}
 	from, to := w.From.UnixMilli(), w.To.UnixMilli()
 	m, err := f.meter(context.Background(), &tag, []int64{from, to}, 0, budget)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if source == "rollups" && f.timescale && len(m.again) != 2 {
+	if source == "hours" && f.timescale && len(m.again) != 2 {
 		t.Fatalf("%d hours gone through again", len(m.again))
 	}
 	out := m.window(from, to)
