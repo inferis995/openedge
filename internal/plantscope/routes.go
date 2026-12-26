@@ -62,6 +62,7 @@ func id(table string) map[string]string { return map[string]string{"id": table} 
 var (
 	ccp     = map[string]string{"ccp_id": "haccp_ccps"}
 	machine = map[string]string{"asset_id": "assets"}
+	meter   = map[string]string{"meter_id": "energy_meters"}
 )
 
 // Routes is the rule of every authenticated route. A test in core-api checks
@@ -172,7 +173,8 @@ var Routes = []Route{
 	{Method: "GET", Path: "/api/energy/variables", Access: Part, Params: id("energy_variables")},
 	{Path: "/api/energy/balance", Access: Part, Needs: "site_id"},
 	{Path: "/api/energy/dashboard", Access: Part, Needs: "site_id"},
-	{Path: "/api/forecast", Access: Part, Refs: map[string]string{"profile_id": "oee_profiles"}},
+	{Path: "/api/forecast", Access: Part, Refs: map[string]string{"profile_id": "oee_profiles", "meter_id": "energy_meters"}},
+	{Path: "/api/forecast/questions", Access: Part, Params: id("forecast_questions"), Query: meter, Body: meter, Refs: meter},
 	{Path: "/api/forecast/assets", Access: Part, Params: id("assets"), Rows: "assets"},
 
 	// Documents of the organization: orders, maintenance, quality, people,

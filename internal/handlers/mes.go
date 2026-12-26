@@ -20,6 +20,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/erp"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/spc"
+	"github.com/ralph/industrial-edge-middleware/internal/mesroles"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/pagecursor"
 )
@@ -94,9 +95,11 @@ func mesError(c *gin.Context, err error) {
 	case errors.Is(err, mes.ErrNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 	case mes.IsValidation(err):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, coded(err.Error(), mes.ErrorCode(err)))
 	case errors.As(err, &conflict):
-		c.JSON(http.StatusConflict, gin.H{"error": conflict.Msg})
+		c.JSON(http.StatusConflict, coded(conflict.Msg, conflict.Code))
+	case errors.Is(err, mes.ErrQualityRole):
+		c.JSON(http.StatusForbidden, coded(err.Error(), "quality_role"))
 	case errors.Is(err, crypto.ErrNoEncryptionKey):
 		// A secret (an ERP token, SAP's password) is never stored in the
 		// clear: without the key there is nothing to keep it with.
@@ -106,8 +109,23 @@ func mesError(c *gin.Context, err error) {
 	}
 }
 
+// quality: the caller answers for quality (its managers, the administrators).
+func (h *MESHandler) quality(c *gin.Context, org int) bool {
+	return mesroles.Has(c.Request.Context(), h.Store.DB, org, userIDOf(c), mesroles.QualityManager, isOrgAdmin(c))
+}
+
+// coded is an error body, with its code when it has one.
+func coded(msg, code string) gin.H {
+	body := gin.H{"error": msg}
+	if code != "" {
+		body["code"] = code
+	}
+	return body
+}
+
 func idParam(c *gin.Context, name string) (int64, bool) {
-	id, err := strconv.ParseInt(c.Param(name), 10, 64)
+	// The size of an int: most ids become one, and none may change on the way.
+	id, err := strconv.ParseInt(c.Param(name), 10, strconv.IntSize)
 	if err != nil || id <= 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid " + name})
 		return 0, false
@@ -357,7 +375,9 @@ func (h *MESHandler) OrderAction(c *gin.Context) {
 	c.JSON(http.StatusOK, o)
 }
 
-// OrderQuantity POST /api/production-orders/:id/quantities {"good": 10, "scrap": 2, "reason": ""}.
+// OrderQuantity POST /api/production-orders/:id/quantities
+// {"good": 10, "scrap": 2, "reason": "", "client_id": ""}: sent again with
+// the same client_id, an entry is recorded once.
 func (h *MESHandler) OrderQuantity(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -367,16 +387,12 @@ func (h *MESHandler) OrderQuantity(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req struct {
-		Good   float64 `json:"good"`
-		Scrap  float64 `json:"scrap"`
-		Reason string  `json:"reason"`
-	}
+	var req mes.QuantityInput
 	if err := c.ShouldBindJSON(&req); err != nil || len(req.Reason) > 500 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "body: {\"good\": n, \"scrap\": n, \"reason\": \"…\"}"})
 		return
 	}
-	o, err := h.Store.AddQuantity(c.Request.Context(), org, id, req.Good, req.Scrap, req.Reason, mesUser(c))
+	o, err := h.Store.RecordQuantity(c.Request.Context(), org, id, &req, mesUser(c))
 	if err != nil {
 		mesError(c, err)
 		return
@@ -906,13 +922,13 @@ func (h *MESHandler) DueSamples(c *gin.Context) {
 
 // ── Traceability ─────────────────────────────────────────────────────────
 
-// ListLots GET /api/traceability/lots?q=&kind=&limit=&cf.<key>=&sort=cf.<key>.
+// ListLots GET /api/traceability/lots?q=&code=&kind=&limit=&cf.<key>=&sort=cf.<key>.
 func (h *MESHandler) ListLots(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
 		return
 	}
-	f := &mes.LotFilter{Query: c.Query("q"), Kind: c.Query("kind"),
+	f := &mes.LotFilter{Query: c.Query("q"), Kind: c.Query("kind"), Code: c.Query("code"),
 		Limit: intQuery(c, "limit"), Custom: cfQuery(c, ""), Role: cfRole(c), Cursor: c.Query("cursor")}
 	list, err := h.Store.FindLots(c.Request.Context(), org, f)
 	if err != nil {
@@ -964,24 +980,61 @@ func (h *MESHandler) SaveLot(c *gin.Context) {
 			return
 		}
 	}
-	var l mes.Lot
-	if err := c.ShouldBindJSON(&l); err != nil {
+	body, err := c.GetRawData()
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+		return
+	}
+	l, err := mes.ParseLotChange(body)
+	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
 		return
 	}
 	l.Actor = cfActor(c)
-	saved, err := h.Store.SaveLot(c.Request.Context(), org, id, &l)
+	var saved, was *mes.Lot
+	status := http.StatusOK
+	if id == 0 {
+		status = http.StatusCreated
+		saved, err = h.Store.SaveLot(c.Request.Context(), org, 0, l)
+	} else {
+		saved, was, err = h.Store.ChangeLot(c.Request.Context(), org, id, l, h.quality(c, org))
+	}
 	if err != nil {
 		mesError(c, err)
 		return
 	}
 	saved.Custom = h.cfVisible(c, org, customfields.Lot, saved.Custom)
-	mesAudit(c, h, "mes.lot.save", map[string]interface{}{"lot_id": saved.ID, "code": saved.Code})
-	status := http.StatusOK
-	if id == 0 {
-		status = http.StatusCreated
-	}
+	mesAudit(c, h, "mes.lot.save", lotChanged(saved, was))
 	c.JSON(status, saved)
+}
+
+// lotChanged is what the audit trail keeps of a lot saved: its state, its
+// quantity, its expiry date and its code when they changed (was: nil for a
+// new one).
+func lotChanged(l, was *mes.Lot) map[string]interface{} {
+	details := map[string]interface{}{"lot_id": l.ID, "code": l.Code}
+	if was == nil {
+		return details
+	}
+	if was.Status != l.Status {
+		details["from"], details["to"] = was.Status, l.Status
+	}
+	if was.Code != l.Code {
+		details["was"] = was.Code
+	}
+	if was.Quantity != l.Quantity {
+		details["quantity"] = []float64{was.Quantity, l.Quantity}
+	}
+	date := func(d *string) string {
+		if d == nil {
+			return ""
+		}
+		return *d
+	}
+	if a, b := date(was.ExpiryDate), date(l.ExpiryDate); a != b {
+		details["expiry_date"] = []string{a, b}
+	}
+	return details
 }
 
 // DeleteLot DELETE /api/traceability/lots/:id.
@@ -994,11 +1047,13 @@ func (h *MESHandler) DeleteLot(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.Store.DeleteLot(c.Request.Context(), org, id); err != nil {
+	l, links, err := h.Store.DeleteLot(c.Request.Context(), org, id)
+	if err != nil {
 		mesError(c, err)
 		return
 	}
-	mesAudit(c, h, "mes.lot.delete", map[string]interface{}{"lot_id": id})
+	mesAudit(c, h, "mes.lot.delete", map[string]interface{}{"lot_id": id, "code": l.Code, "item": l.Item, "quantity": l.Quantity, "uom": l.UOM,
+		"status": l.Status, "links": links})
 	c.Status(http.StatusNoContent)
 }
 
@@ -1013,12 +1068,17 @@ func (h *MESHandler) AddLink(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
 		return
 	}
+	in.Quality = in.Override != "" && h.quality(c, org)
 	l, err := h.Store.AddLink(c.Request.Context(), org, &in, mesUser(c))
 	if err != nil {
 		mesError(c, err)
 		return
 	}
-	mesAudit(c, h, "mes.lot."+in.Kind, map[string]interface{}{"lot_id": l.LotID, "order_id": l.OrderID, "quantity": l.Quantity})
+	details := map[string]interface{}{"lot_id": l.LotID, "order_id": l.OrderID, "quantity": l.Quantity}
+	if l.Override != "" {
+		details["override"] = l.Override
+	}
+	mesAudit(c, h, "mes.lot."+in.Kind, details)
 	c.JSON(http.StatusCreated, l)
 }
 
@@ -1032,10 +1092,14 @@ func (h *MESHandler) DeleteLink(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.Store.DeleteLink(c.Request.Context(), org, id); err != nil {
+	v, err := h.Store.DeleteLink(c.Request.Context(), org, id)
+	if err != nil {
 		mesError(c, err)
 		return
 	}
+	// The link is gone: the audit trail is where it can still be read.
+	mesAudit(c, h, "mes.lot.link_delete", map[string]interface{}{"link_id": v.ID, "kind": v.Kind, "lot_id": v.LotID, "lot": v.LotCode,
+		"order_id": v.OrderID, "order": v.OrderCode, "quantity": v.Quantity, "uom": v.UOM, "recorded_by": v.By, "recorded_at": v.At})
 	c.Status(http.StatusNoContent)
 }
 

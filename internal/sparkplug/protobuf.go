@@ -154,7 +154,13 @@ func encodeMetric(metric *Metric) ([]byte, error) {
 
 	// Encode is_transient (field 6, bool) - skip, not used
 	// Encode is_null (field 7, bool)
-	if metric.IsNull {
+	// A value that its type cannot hold leaves nothing to send: said as such,
+	// a receiver does not take the last one for good.
+	var value []byte
+	if !metric.IsNull && metric.Value != nil {
+		value = encodeMetricValue(nil, metric.DataType, metric.Value)
+	}
+	if len(value) == 0 {
 		data = protowire.AppendTag(data, metricIsNullField, protowire.VarintType)
 		data = protowire.AppendVarint(data, 1)
 	}
@@ -168,11 +174,7 @@ func encodeMetric(metric *Metric) ([]byte, error) {
 	data = protowire.AppendBytes(data, propertiesData)
 
 	// Encode value based on data type (fields 10-16)
-	if !metric.IsNull && metric.Value != nil {
-		data = encodeMetricValue(data, metric.DataType, metric.Value)
-	}
-
-	return data, nil
+	return append(data, value...), nil
 }
 
 // encodeProperties is a metric's PropertySet: the quality first, then the
@@ -580,7 +582,24 @@ func decodeMetric(data []byte) (*Metric, error) {
 		}
 	}
 
+	metric.Value = ofType(metric.Value, metric.DataType)
 	return metric, nil
+}
+
+// ofType gives an integer the sign its type says, whatever the order of the
+// fields: on the wire a UInt32 above 2147483647 looks like a negative Int32.
+func ofType(v interface{}, dt MetricDataType) interface{} {
+	switch n := v.(type) {
+	case int32:
+		if dt == DataTypeUInt8 || dt == DataTypeUInt16 || dt == DataTypeUInt32 {
+			return uint32(n)
+		}
+	case int64:
+		if dt == DataTypeUInt64 {
+			return uint64(n)
+		}
+	}
+	return v
 }
 
 // decodeQualityFromProperties extracts quality from PropertySet
@@ -772,35 +791,23 @@ func toBoolValue(v interface{}) (bool, bool) {
 	}
 }
 
+// The integer types: a value that does not fit is no value, not another one
+// with the bits that were left.
+
 func toInt32Value(v interface{}) (int32, bool) {
-	switch val := v.(type) {
-	case int:
-		return int32(val), true
-	case int8:
-		return int32(val), true
-	case int16:
-		return int32(val), true
-	case int32:
-		return val, true
-	case int64:
-		return int32(val), true
-	case uint:
-		return int32(val), true
-	case uint8:
-		return int32(val), true
-	case uint16:
-		return int32(val), true
-	case uint32:
-		return int32(val), true
-	case uint64:
-		return int32(val), true
-	case float32:
-		return int32(val), true
-	case float64:
-		return int32(val), true
-	default:
+	n, ok := toInt64Value(v)
+	if !ok || n < math.MinInt32 || n > math.MaxInt32 {
 		return 0, false
 	}
+	return int32(n), true
+}
+
+func toUInt32Value(v interface{}) (uint32, bool) {
+	n, ok := toUInt64Value(v)
+	if !ok || n > math.MaxUint32 {
+		return 0, false
+	}
+	return uint32(n), true
 }
 
 func toInt64Value(v interface{}) (int64, bool) {
@@ -815,68 +822,25 @@ func toInt64Value(v interface{}) (int64, bool) {
 		return int64(val), true
 	case int64:
 		return val, true
-	case uint:
-		return int64(val), true
-	case uint8:
-		return int64(val), true
-	case uint16:
-		return int64(val), true
-	case uint32:
-		return int64(val), true
-	case uint64:
-		return int64(val), true
 	case float32:
-		return int64(val), true
+		return toInt64Value(float64(val))
 	case float64:
-		return int64(val), true
-	default:
+		// The first float64 past the largest int64; NaN is neither.
+		if val >= math.MinInt64 && val < 1<<63 {
+			return int64(val), true
+		}
 		return 0, false
-	}
-}
-
-func toUInt32Value(v interface{}) (uint32, bool) {
-	switch val := v.(type) {
-	case int:
-		return uint32(val), true
-	case int8:
-		return uint32(val), true
-	case int16:
-		return uint32(val), true
-	case int32:
-		return uint32(val), true
-	case int64:
-		return uint32(val), true
-	case uint:
-		return uint32(val), true
-	case uint8:
-		return uint32(val), true
-	case uint16:
-		return uint32(val), true
-	case uint32:
-		return val, true
-	case uint64:
-		return uint32(val), true
-	case float32:
-		return uint32(val), true
-	case float64:
-		return uint32(val), true
 	default:
-		return 0, false
+		n, ok := toUInt64Value(v)
+		if !ok || n > math.MaxInt64 {
+			return 0, false
+		}
+		return int64(n), true
 	}
 }
 
 func toUInt64Value(v interface{}) (uint64, bool) {
 	switch val := v.(type) {
-	case int:
-		return uint64(val), true
-	case int8:
-		return uint64(val), true
-	case int16:
-		return uint64(val), true
-	case int32:
-		return uint64(val), true
-	case int64:
-		return uint64(val), true
 	case uint:
 		return uint64(val), true
 	case uint8:
@@ -888,9 +852,18 @@ func toUInt64Value(v interface{}) (uint64, bool) {
 	case uint64:
 		return val, true
 	case float32:
-		return uint64(val), true
+		return toUInt64Value(float64(val))
 	case float64:
-		return uint64(val), true
+		if val > -1 && val < 1<<64 {
+			return uint64(val), true
+		}
+		return 0, false
+	case int, int8, int16, int32, int64:
+		n, _ := toInt64Value(v)
+		if n < 0 {
+			return 0, false
+		}
+		return uint64(n), true
 	default:
 		return 0, false
 	}

@@ -27,7 +27,7 @@ export function formatApiError(error: unknown): ApiError {
             const message = (known && i18n.exists(known) && i18n.t(known, { ...data, interpolation: { escapeValue: false } }))
                 || data?.message || data?.error || getDefaultErrorMessage(status);
 
-            return { message, status };
+            return { message, status, code: data?.code };
         }
 
         if (axiosError.request) {

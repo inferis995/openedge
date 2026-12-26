@@ -271,6 +271,7 @@ GET  /api/reports/history.csv            # Esportazione dei dati storici
 GET  /api/reports/alarms.csv             # Esportazione degli allarmi
 GET  /api/reports/templates              # Report programmati: modelli, pianificazioni, archivio (docs/modules/REPORTS.md)
 GET  /api/energy/balance                 # Energia: albero dei contatori, fasce, costi, quota non misurata; /meters, /tariffs, /baselines, /co2, /peaks/forecast (docs/modules/ENERGY.md)
+GET  /api/forecast/upcoming               # Cosa è in arrivo: soglie, manutenzioni, ricambi, ordini, energia; /questions, /questions/preview, /questions/suggestions (docs/modules/FORECASTING.md)
 GET  /api/push/config                    # Web Push: chiave del server; /api/push/subscriptions, /preferences, /test (docs/modules/MOBILE.md)
 GET  /api/favorites                      # Tag e macchine preferiti di chi chiama (home mobile)
 GET  /api/alarms/:id                     # Un allarme con tag, gateway, area, sito; POST /api/alarms/:id/ack accetta {"comment"}

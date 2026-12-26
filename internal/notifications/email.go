@@ -71,17 +71,17 @@ func (c *emailChannel) Send(ctx context.Context, e *Event) error {
 		strings.ToUpper(e.Severity), strings.ToUpper(e.Status), e.TagAlias)
 	body := renderText(*e)
 
-	msg := fmt.Sprintf(
-		"From: %s\r\nTo: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s",
-		c.from, strings.Join(c.to, ", "), subject, body,
-	)
+	msg, err := buildMIME(c.from, c.to, subject, body, nil, time.Now())
+	if err != nil {
+		return err
+	}
 
 	addr := fmt.Sprintf("%s:%d", c.host, c.port)
 	auth := smtp.PlainAuth("", c.username, c.password, c.host)
 
 	// Both paths go through sendSMTP: net/smtp.SendMail has no timeout and no
 	// context, so we dial ourselves and put a deadline on the socket.
-	return c.sendSMTP(ctx, addr, auth, []byte(msg))
+	return c.sendSMTP(ctx, addr, auth, msg)
 }
 
 // dial opens the transport to the relay, honouring ctx and a hard dial

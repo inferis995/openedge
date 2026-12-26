@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
@@ -82,6 +84,9 @@ func (s *Store) Command(ctx context.Context, org int, id int64, cmd, reason stri
 		return nil, conflict("batch_transition", "%s", err.Error())
 	}
 	if cmd == CmdStart {
+		if err = s.orderOpen(ctx, tx, b); err != nil {
+			return nil, err
+		}
 		if err = s.unitsFree(ctx, tx, org, b); err != nil {
 			return nil, err
 		}
@@ -264,9 +269,77 @@ func (s *Store) writeAndRecord(ctx context.Context, org int, id int64, w unitWri
 	_ = tx.Commit()
 }
 
-// orderFollows keeps the batch's production order with it: started with
-// the batch, completed when it ends (paused when aborted). Best effort: the
-// outcome is recorded either way.
+// orderBatches is what the batches of an order did, and what is left of them.
+type orderBatches struct {
+	made         float64  // the size of the complete ones
+	uoms         []string // the units it is in
+	complete     int
+	idle, active int // not started; started and not ended
+}
+
+func (s *Store) batchesOf(ctx context.Context, org int, order int64) (orderBatches, error) {
+	var x orderBatches
+	err := s.DB.QueryRowContext(ctx, `SELECT COALESCE(SUM(size) FILTER (WHERE status = 'complete'), 0),
+			COALESCE(array_agg(DISTINCT uom) FILTER (WHERE status = 'complete'), '{}'), COUNT(*) FILTER (WHERE status = 'complete'),
+			COUNT(*) FILTER (WHERE status = 'idle'), COUNT(*) FILTER (WHERE status NOT IN ('idle','complete','stopped','aborted'))
+		FROM batches WHERE org_id = $1 AND order_id = $2`, org, order).
+		Scan(&x.made, pq.Array(&x.uoms), &x.complete, &x.idle, &x.active)
+	return x, err
+}
+
+// orderAction is what an order does when one of its batches ends (status).
+// It is completed once its batches made its quantity and none is left; an
+// order without a quantity, once none is left. A quantity in another unit
+// than the batches' cannot be compared: a person completes that order. A
+// batch stopped or aborted with nothing else running pauses it.
+func orderAction(status string, o *mes.Order, b orderBatches) string {
+	if !mes.Active(o.Status) {
+		return ""
+	}
+	if b.idle+b.active == 0 && b.complete > 0 {
+		done := b.made >= o.Quantity-1e-9
+		for _, u := range b.uoms {
+			done = done && (o.Quantity == 0 || o.UOM == "" || strings.EqualFold(u, o.UOM))
+		}
+		if done {
+			return mes.ActionComplete
+		}
+	}
+	if status != StateComplete && b.active == 0 && o.Status == mes.StatusRunning {
+		return mes.ActionPause
+	}
+	return ""
+}
+
+// orderOpen refuses to start a batch of an order that ended.
+func (s *Store) orderOpen(ctx context.Context, tx *sql.Tx, b *Batch) error {
+	if b.OrderID == nil {
+		return nil
+	}
+	var code, status string
+	err := tx.QueryRowContext(ctx, `SELECT code, status FROM production_orders WHERE id = $1`, *b.OrderID).Scan(&code, &status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return orderEnded(code, status)
+}
+
+func orderEnded(code, status string) error {
+	switch status {
+	case mes.StatusCompleted:
+		return conflict("order_closed", "order %s is completed: reopen it to make more of it", code)
+	case mes.StatusClosed:
+		return conflict("order_closed", "order %s is closed", code)
+	}
+	return nil
+}
+
+// orderFollows keeps the batch's production order with it: started (or
+// resumed) with the batch, moved by orderAction when it ends. Best effort:
+// the outcome is recorded either way.
 func (s *Store) orderFollows(ctx context.Context, org int, id int64, action string, by Actor) {
 	if s.MES == nil {
 		return
@@ -279,17 +352,19 @@ func (s *Store) orderFollows(ctx context.Context, org int, id int64, action stri
 	if err != nil {
 		return
 	}
-	if action == "" {
-		switch {
-		case b.Status == StateAborted && o.Status == mes.StatusRunning:
-			action = mes.ActionPause
-		case b.Status != StateAborted && mes.Active(o.Status):
-			action = mes.ActionComplete
-		default:
+	switch {
+	case action == "":
+		all, berr := s.batchesOf(ctx, org, o.ID)
+		if berr != nil {
+			log.Printf("[BATCH] order %d: its batches: %v", o.ID, berr)
 			return
 		}
-	}
-	if action == mes.ActionStart && o.Status != mes.StatusPlanned && o.Status != mes.StatusReleased {
+		if action = orderAction(b.Status, o, all); action == "" {
+			return
+		}
+	case action == mes.ActionStart && o.Status == mes.StatusPaused:
+		action = mes.ActionResume
+	case action == mes.ActionStart && o.Status != mes.StatusPlanned && o.Status != mes.StatusReleased:
 		return
 	}
 	data := map[string]interface{}{"order_id": o.ID, "order": o.Code, "action": action, "from": o.Status}

@@ -65,6 +65,17 @@ check "nor read, one by one or in the list" "404 200 False True" \
 import json; s = {(p['scope'], p['scope_id']) for p in json.load(open('$WORK/last.json'))['profiles']}
 print(('area', $PSB) in s, ('area', $PSA) in s)")"
 
+# Questions about the weeks ahead.
+ps_question() { api POST /forecast/questions "{\"name\":\"$1\",\"kind\":\"reach\",\"tag_id\":$2,\"target\":90}" > /dev/null; made; }
+PQA=$(ps_question "Quando arriva A" "$PTA")
+PQB=$(ps_question "Quando arriva B" "$PTB")
+check "of the saved questions it reads those about its own tags" "200 ['Quando arriva A']" "$(papi GET /forecast/questions) $(names name)"
+check "it asks about its own tag, not about the one next door" "200 404 403" \
+	"$(papi GET "/forecast/questions/preview?kind=reach&tag_id=$PTA&target=90") $(papi GET "/forecast/questions/preview?kind=reach&tag_id=$PTB&target=90") $(papi POST /forecast/questions "{\"kind\":\"reach\",\"tag_id\":$PTB,\"target\":90}")"
+check "nor changes or deletes the question of the area next door" "404 404 200" \
+	"$(papi PUT "/forecast/questions/$PQB" "{\"kind\":\"reach\",\"tag_id\":$PTA,\"target\":90}") $(papi DELETE "/forecast/questions/$PQB") $(papi DELETE "/forecast/questions/$PQA")"
+api DELETE "/forecast/questions/$PQB" > /dev/null
+
 # Through something else that names it.
 api POST /automation/scenes "{\"name\":\"Notte B\",\"steps\":[{\"tag_id\":$PRUNB,\"value\":0}]}" > /dev/null
 PSCENE=$(made)

@@ -117,13 +117,14 @@ groups:
 
       # An open transaction holds back vacuum and keeps its locks. An hour is a
       # lot for a statement; ten minutes is a lot for a transaction doing nothing.
+      # Not for a backup: one session holds the locks of the dump until its end.
       - alert: LongTransaction
         expr: |
           max by (datname, usename, application_name, state) (
-            pg_stat_activity_max_tx_duration{state=~"idle in transaction.*"}) > 600
+            pg_stat_activity_max_tx_duration{state=~"idle in transaction.*", application_name!="openedge-backup-dump"}) > 600
           or
           max by (datname, usename, application_name, state) (
-            pg_stat_activity_max_tx_duration{state="active", usename!="", application_name!~"pg_dump.*|.*Policy.*"}) > 3600
+            pg_stat_activity_max_tx_duration{state="active", usename!="", application_name!~"pg_dump.*|openedge-backup.*|.*Policy.*"}) > 3600
         for: 2m
         labels:
           severity: warning

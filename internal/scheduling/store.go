@@ -12,6 +12,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/mes"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -191,6 +192,9 @@ type ResourceInput struct {
 	EfficiencyPct float64 `json:"efficiency_pct"`
 	WorkCenter    string  `json:"work_center"`
 	Active        *bool   `json:"active"`
+	// Counters are the machine's (nil: as they are): what an operation the
+	// plan moves there counts with.
+	Counters *mes.MachineCounters `json:"counters"`
 }
 
 // SaveResource stores a machine's scheduling settings.
@@ -234,6 +238,14 @@ func (s *Store) SaveResource(ctx context.Context, org, asset int, in ResourceInp
 			return invalid("shift_ids must be shifts of the organization")
 		}
 	}
+	if in.Counters != nil {
+		if err := (&mes.Store{DB: s.DB}).SetMachineCounters(ctx, org, asset, *in.Counters); err != nil {
+			if mes.IsValidation(err) {
+				return invalid("%v", err)
+			}
+			return err
+		}
+	}
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO sched_resources (asset_id, org_id, calendar, shift_ids, efficiency_pct, work_center, active, updated_at)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,NOW()) ON CONFLICT (asset_id) DO UPDATE SET calendar=$3, shift_ids=$4, efficiency_pct=$5,
 		work_center=$6, active=$7, updated_at=NOW()`, asset, org, in.Calendar, pq.Array(uniq(in.ShiftIDs)), in.EfficiencyPct,
@@ -252,6 +264,8 @@ type MachineRow struct {
 	WorkCenter    string  `json:"work_center"`
 	Active        bool    `json:"active"`
 	Configured    bool    `json:"configured"`
+	// Counters of the machine, for the operations a plan moves there.
+	Counters mes.MachineCounters `json:"counters"`
 }
 
 // Machines lists the organization's machines with their settings.
@@ -264,6 +278,10 @@ func (s *Store) Machines(ctx context.Context, org int) ([]MachineRow, error) {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
+	counters, err := (&mes.Store{DB: s.DB}).MachineCounters(ctx, org)
+	if err != nil {
+		return nil, err
+	}
 	out := []MachineRow{}
 	for rows.Next() {
 		var m MachineRow
@@ -271,7 +289,7 @@ func (s *Store) Machines(ctx context.Context, org int) ([]MachineRow, error) {
 		if err := rows.Scan(&m.ID, &m.Name, &m.Line, &m.Configured, &m.Calendar, &sh, &m.EfficiencyPct, &m.WorkCenter, &m.Active); err != nil {
 			return nil, err
 		}
-		m.ShiftIDs = ints(sh)
+		m.ShiftIDs, m.Counters = ints(sh), counters[m.ID]
 		out = append(out, m)
 	}
 	return out, rows.Err()
@@ -591,7 +609,8 @@ func (s *Store) SetMaterials(ctx context.Context, org int, order int64, list []M
 
 // materialWarnings checks, in the order the plan starts the orders, the
 // materials they need against the lots on hand (available or released,
-// less what was consumed): a warning for each order that would run short.
+// not expired, less what was consumed): a warning for each order that
+// would run short. What an order took already is no longer needed.
 //
 //nolint:gocyclo // read, allocate in start order, warn
 func (s *Store) materialWarnings(ctx context.Context, m *Model, asg []Assignment) []Conflict {
@@ -622,11 +641,13 @@ func (s *Store) materialWarnings(ctx context.Context, m *Model, asg []Assignment
 	for it := range items {
 		list = append(list, it)
 	}
+	taken := s.materialsTaken(ctx, m.Org, list)
 	onHand := map[string]float64{}
 	rows, err = s.DB.QueryContext(ctx, `
 		SELECT l.item, SUM(GREATEST(l.quantity - COALESCE((SELECT SUM(k.quantity) FROM lot_links k
 			WHERE k.lot_id = l.id AND k.kind = 'consumed'), 0), 0))
-		FROM lots l WHERE l.org_id = $1 AND l.item = ANY($2) AND l.status IN ('available','released') GROUP BY l.item`, m.Org, pq.Array(list))
+		FROM lots l WHERE l.org_id = $1 AND l.item = ANY($2) AND l.status IN ('available','released')
+		  AND (l.expiry_date IS NULL OR l.expiry_date >= $3::date) GROUP BY l.item`, m.Org, pq.Array(list), m.Problem.Now.Format("2006-01-02"))
 	if err == nil {
 		for rows.Next() {
 			var it string
@@ -663,6 +684,9 @@ func (s *Store) materialWarnings(ctx context.Context, m *Model, asg []Assignment
 	var out []Conflict
 	for _, o := range ids {
 		for _, x := range need[o] {
+			if x.Quantity -= taken[takenKey{o, x.Item}]; x.Quantity <= 1e-9 {
+				continue
+			}
 			left := onHand[x.Item]
 			if left+1e-9 < x.Quantity {
 				code := ""
@@ -673,6 +697,30 @@ func (s *Store) materialWarnings(ctx context.Context, m *Model, asg []Assignment
 					Message: fmt.Sprintf("order %s needs %g %s of %s, %g on hand when it starts", code, x.Quantity, x.UOM, x.Item, maxF(left, 0))})
 			}
 			onHand[x.Item] = left - x.Quantity
+		}
+	}
+	return out
+}
+
+type takenKey struct {
+	order int64
+	item  string
+}
+
+// materialsTaken is what each order consumed of the items.
+func (s *Store) materialsTaken(ctx context.Context, org int, items []string) map[takenKey]float64 {
+	out := map[takenKey]float64{}
+	rows, err := s.DB.QueryContext(ctx, `SELECT k.order_id, l.item, SUM(k.quantity) FROM lot_links k JOIN lots l ON l.id = k.lot_id
+		WHERE k.org_id = $1 AND k.kind = 'consumed' AND l.item = ANY($2) GROUP BY k.order_id, l.item`, org, pq.Array(items))
+	if err != nil {
+		return out
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var k takenKey
+		var q float64
+		if rows.Scan(&k.order, &k.item, &q) == nil {
+			out[k] = q
 		}
 	}
 	return out

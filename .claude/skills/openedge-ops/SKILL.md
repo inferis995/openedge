@@ -1226,6 +1226,13 @@ con `TIMESTRAL_MODEL=/models/Timestral-28M` e `HF_HUB_OFFLINE=1`.
 - Macchine: Previsioni → Macchine → *Crea dai gateway* (o
   `openedge forecast machines from-gateways`) come partenza, poi un tag di
   marcia BOOL per macchina dove c'è: le previsioni imparano solo da quando gira.
+- Settimane avanti: Previsioni → *In arrivo* mostra da solo ordini in corso,
+  manutenzioni a ore, ricambi verso la scorta minima ed energia a fine mese
+  (dai moduli attivi: CMMS, Ordini di produzione, Energia), e risponde a
+  «quando arriva a…?» e «quanto farà entro…?». Niente da installare: servono
+  almeno 3 giorni di storico, e la fiducia cresce con i giorni. In messa in
+  servizio, salvare con notifica le domande che contano per il cliente
+  (`openedge forecast ask --tag N --reach X --save --notify`).
 - Configurazione completa, da interfaccia (Previsioni → Impostazioni, guida
   passo per passo) o da CLI: `openedge forecast setup` dice cosa manca e il
   comando per farlo (`shifts`, `maintenance`, `oee-profiles`, `forecast

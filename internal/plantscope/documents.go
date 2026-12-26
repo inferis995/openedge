@@ -48,6 +48,8 @@ var Documents = map[string]string{
 	"synoptics":        `SELECT id, to_jsonb(x) FROM synoptics x WHERE id = ANY($1)`,
 	"energy_meters":    `SELECT id, to_jsonb(x) FROM energy_meters x WHERE id = ANY($1)`,
 	"energy_variables": `SELECT id, to_jsonb(x) FROM energy_variables x WHERE id = ANY($1)`,
+	"forecast_questions": `SELECT q.id, jsonb_build_object('tag_id', q.tag_id, 'meter', to_jsonb(m))
+		FROM forecast_questions q LEFT JOIN energy_meters m ON m.id = q.meter_id WHERE q.id = ANY($1)`,
 	"fdd_equipment": `SELECT x.id, jsonb_build_object('site_id', x.site_id, 'area_id', a.area_id, 'tags', x.roles)
 		FROM fdd_equipment x LEFT JOIN assets a ON a.id = x.asset_id WHERE x.id = ANY($1)`,
 	"occupancy_spaces": `SELECT id, to_jsonb(x) FROM occupancy_spaces x WHERE id = ANY($1)`,

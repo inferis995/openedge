@@ -214,6 +214,13 @@ export interface Health {
     new_work: number;
 }
 
+export interface MachineCounters {
+    good_tag_id: number | null;
+    total_tag_id: number | null;
+    scrap_tag_id: number | null;
+    counter_max: number;
+}
+
 export interface MachineRow {
     id: number;
     name: string;
@@ -224,6 +231,7 @@ export interface MachineRow {
     work_center: string;
     active: boolean;
     configured: boolean;
+    counters: MachineCounters;
 }
 
 export interface MatrixEntry {

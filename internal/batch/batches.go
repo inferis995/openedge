@@ -811,8 +811,8 @@ func (s *Store) orderFor(ctx context.Context, org int, given *int64, code string
 			}
 			return 0, err
 		}
-		if o.Status == mes.StatusClosed {
-			return 0, conflict("order_closed", "order %s is closed", o.Code)
+		if err = orderEnded(o.Code, o.Status); err != nil {
+			return 0, err
 		}
 		return o.ID, nil
 	}

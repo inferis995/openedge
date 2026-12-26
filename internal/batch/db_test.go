@@ -451,6 +451,17 @@ func TestBatchLifecycle(t *testing.T) { //nolint:gocyclo // one batch from creat
 		conf.Code != "lot_not_available" {
 		t.Errorf("a lot in quarantine: %v", err)
 	}
+	past := "2020-01-01"
+	_, err = p.st.MES.SaveLot(ctx, 1, 0, &mes.Lot{Code: "M-OLD", Item: "ART-M", Quantity: 100, ExpiryDate: &past})
+	must(t, err)
+	if _, err = p.st.RecordMaterial(ctx, 1, b.ID, &MaterialInput{Material: "milk", LotCode: "M-OLD", Quantity: 10}, operator); !errors.As(err, &conf) ||
+		conf.Code != "lot_expired" {
+		t.Errorf("expired: %v", err)
+	}
+	if _, err = p.st.RecordMaterial(ctx, 1, b.ID, &MaterialInput{Material: "milk", LotCode: "M-OK", Quantity: 1e6}, operator); !errors.As(err, &conf) ||
+		conf.Code != "lot_quantity" {
+		t.Errorf("more than the lot has: %v", err)
+	}
 	b, err = p.st.RecordMaterial(ctx, 1, b.ID, &MaterialInput{Material: "milk", LotCode: "M-OK", Quantity: 150}, operator)
 	must(t, err)
 	b, err = p.st.RecordMaterial(ctx, 1, b.ID, &MaterialInput{Material: "milk", LotCode: "M-OK", Quantity: 65}, operator)
@@ -743,5 +754,116 @@ func TestTwoEngines(t *testing.T) {
 	wg.Wait()
 	if w := p.written(); w != "1=80 2=1" {
 		t.Errorf("four ticks of two engines wrote %q, want one download", w)
+	}
+}
+
+// finish brings a running batch to its end through the engine, as if its
+// phases had run.
+func finish(t *testing.T, p *plant, id int64) {
+	t.Helper()
+	_, err := p.db.ExecContext(context.Background(), `UPDATE batch_phases SET state = 'complete' WHERE batch_id = $1`, id)
+	must(t, err)
+	must(t, p.st.Step(context.Background(), 1, id))
+	if b, err := p.st.GetBatch(context.Background(), 1, id); err != nil || b.Status != StateComplete {
+		t.Fatalf("batch %d is %s (%v)", id, b.Status, err)
+	}
+}
+
+// An order made in several batches: completed by the one that makes its
+// quantity, not by the first; paused when a batch is stopped and nothing
+// else of it runs, resumed by the next.
+func TestAnOrderOfSeveralBatches(t *testing.T) {
+	p := newPlant(t)
+	ctx := context.Background()
+	_, r := approvedRecipe(t, p)
+	qty, uom := 400.0, "kg"
+	o, err := p.st.MES.CreateOrder(ctx, 1, &mes.OrderInput{Code: strp("CAMPAGNA"), Quantity: &qty, UOM: &uom}, "t", "", 0, "")
+	must(t, err)
+	batch := func(code string) int64 {
+		t.Helper()
+		b, failed := p.st.CreateBatch(ctx, 1, &BatchInput{RecipeID: r.ID, Code: code, Size: 200, OrderID: &o.ID}, operator)
+		must(t, failed)
+		return b.ID
+	}
+	command := func(id int64, cmd string) {
+		t.Helper()
+		_, failed := p.st.Command(ctx, 1, id, cmd, "prova", operator, nil)
+		must(t, failed)
+		if cmd != CmdStart {
+			must(t, p.st.Step(ctx, 1, id))
+		}
+	}
+	is := func(when, want string) {
+		t.Helper()
+		got, failed := p.st.MES.GetOrder(ctx, 1, o.ID)
+		must(t, failed)
+		if got.Status != want {
+			t.Errorf("%s: the order is %s, want %s", when, got.Status, want)
+		}
+	}
+	first := batch("C-1")
+	command(first, CmdStart)
+	finish(t, p, first)
+	is("200 of 400 kg made", mes.StatusRunning)
+
+	stopped := batch("C-2")
+	command(stopped, CmdStart)
+	command(stopped, CmdStop)
+	is("the second batch stopped", mes.StatusPaused)
+
+	last := batch("C-3")
+	command(last, CmdStart)
+	is("the next batch started", mes.StatusRunning)
+	finish(t, p, last)
+	is("400 of 400 kg made", mes.StatusCompleted)
+
+	// Nothing more under an order that ended.
+	var conf *ConflictError
+	if _, err = p.st.CreateBatch(ctx, 1, &BatchInput{RecipeID: r.ID, Code: "C-4", OrderID: &o.ID}, operator); !errors.As(err, &conf) ||
+		conf.Code != "order_closed" {
+		t.Errorf("a batch of a completed order: %v", err)
+	}
+	_, err = p.st.MES.ApplyAction(ctx, 1, o.ID, mes.ActionReopen, "t", "")
+	must(t, err)
+	late := batch("C-5")
+	_, err = p.db.ExecContext(ctx, `UPDATE production_orders SET status = 'completed'`)
+	must(t, err)
+	if _, err = p.st.Command(ctx, 1, late, CmdStart, "", operator, nil); !errors.As(err, &conf) || conf.Code != "order_closed" {
+		t.Errorf("a batch started under a completed order: %v", err)
+	}
+}
+
+func TestOrderActionAfterABatch(t *testing.T) {
+	order := func(status string, qty float64, uom string) *mes.Order {
+		return &mes.Order{Status: status, Quantity: qty, UOM: uom}
+	}
+	kg := orderBatches{made: 200, uoms: []string{"kg"}, complete: 1}
+	with := func(b orderBatches, f func(*orderBatches)) orderBatches { f(&b); return b }
+	for _, c := range []struct {
+		name    string
+		batch   string
+		o       *mes.Order
+		batches orderBatches
+		want    string
+	}{
+		{"its quantity made", StateComplete, order(mes.StatusRunning, 200, "kg"), kg, mes.ActionComplete},
+		{"part of it", StateComplete, order(mes.StatusRunning, 201, "KG"), kg, ""},
+		{"all of it, another batch waits", StateComplete, order(mes.StatusRunning, 200, "kg"), with(kg, func(b *orderBatches) { b.idle = 1 }), ""},
+		{"no quantity: its batches ended", StateComplete, order(mes.StatusRunning, 0, ""), kg, mes.ActionComplete},
+		{"no quantity: another runs", StateComplete, order(mes.StatusRunning, 0, ""), with(kg, func(b *orderBatches) { b.active = 1 }), ""},
+		{"counted in pieces: somebody decides", StateComplete, order(mes.StatusRunning, 200, "pz"), kg, ""},
+		{"no unit on the order", StateComplete, order(mes.StatusRunning, 200, ""), kg, mes.ActionComplete},
+		{"paused by hand, made all the same", StateComplete, order(mes.StatusPaused, 200, "kg"), kg, mes.ActionComplete},
+		{"stopped", StateStopped, order(mes.StatusRunning, 200, "kg"), orderBatches{}, mes.ActionPause},
+		{"aborted, no quantity", StateAborted, order(mes.StatusRunning, 0, ""), orderBatches{}, mes.ActionPause},
+		{"aborted while another runs", StateAborted, order(mes.StatusRunning, 200, "kg"), orderBatches{active: 1}, ""},
+		{"aborted, paused already", StateAborted, order(mes.StatusPaused, 200, "kg"), orderBatches{}, ""},
+		{"aborted before it started", StateAborted, order(mes.StatusReleased, 200, "kg"), orderBatches{}, ""},
+		{"the last one dropped, the others made it", StateAborted, order(mes.StatusRunning, 200, "kg"), kg, mes.ActionComplete},
+		{"completed already", StateComplete, order(mes.StatusCompleted, 200, "kg"), kg, ""},
+	} {
+		if got := orderAction(c.batch, c.o, c.batches); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
 }

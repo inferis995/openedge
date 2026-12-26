@@ -153,9 +153,10 @@ scenario_damaged() {
 	echo "SELECT 1;" | gzip > "$bad"
 	expect error "some other file" scripts/restore.sh "$bad" --yes
 
-	# The last step, the two renames, answers with an error.
+	# The last step, the two renames, answers with an error. (The session that holds the
+	# lock talks to the same database, without ON_ERROR_STOP.)
 	mkdir -p "$WORK/bin"
-	printf '#!/bin/bash\nif [[ "$*" == "exec -i "*" -d postgres" ]]; then cat > /dev/null; exec %s "$@" -c "SELECT 1/0"; fi\nexec %s "$@"\n' \
+	printf '#!/bin/bash\nif [[ "$*" == "exec -i "*" ON_ERROR_STOP=1 "*" -d postgres" ]]; then cat > /dev/null; exec %s "$@" -c "SELECT 1/0"; fi\nexec %s "$@"\n' \
 		"$(command -v docker)" "$(command -v docker)" > "$WORK/bin/docker"
 	chmod +x "$WORK/bin/docker"
 	PATH="$WORK/bin:$PATH" expect error "a swap that fails" scripts/restore.sh "$f" --yes

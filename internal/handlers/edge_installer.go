@@ -119,7 +119,7 @@ func (h *EdgeInstallerHandler) Download(c *gin.Context) {
 	username, _ := middleware.GetUsername(c)
 	key := apikeys.Key{OrgID: orgID, Name: "edge-" + time.Now().UTC().Format("20060102-150405"),
 		Scopes: []string{apikeys.Edge}, AgentID: agentID, CreatedBy: username}
-	apiKey, err := apikeys.Create(c.Request.Context(), h.db, &key)
+	text, err := apikeys.Create(c.Request.Context(), h.db, &key)
 	if err != nil {
 		// The agent row would otherwise linger as a box that does not exist,
 		// and the count of boxes is what decides whether the assignment rule
@@ -143,7 +143,7 @@ func (h *EdgeInstallerHandler) Download(c *gin.Context) {
 		OrgID:      orgID,
 		OrgName:    orgName,
 		OrgSlug:    slugify(orgName),
-		APIKey:     apiKey,
+		APIKey:     text,
 		APIBaseURL: publicBaseURL(c),
 		MQTTUser:   mqttUser,
 		MQTTPass:   mqttPass,
