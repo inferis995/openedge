@@ -155,7 +155,7 @@
       "setup": "Dall'impianto vuoto ai primi valori dal PLC, passo per passo",
       "forecasts": "Dove vanno i tag: previsioni e affidabilità",
       "uns": "L'impianto come un albero MQTT: macchine, misure, valori dal vivo, topic",
-      "mobile_home": "Allarmi da riconoscere, valori preferiti, macchine e gateway in una schermata (la home dell'app)",
+      "mobile_home": "Allarmi da confermare, valori preferiti, macchine e gateway in una schermata (la home dell'app)",
       "favorites": "I tuoi tag e macchine preferiti, mostrati nella home del telefono",
       "remote_sites": "Comunicazione dei siti remoti: ultimo contatto, qualità, ritardi, coda store-and-forward",
       "water": "Distretti idrici: bilancio, portata minima notturna e perdite",

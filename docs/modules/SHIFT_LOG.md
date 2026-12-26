@@ -102,7 +102,7 @@ registra comunque, sul server attivo (in alta affidabilità), ogni 10 secondi.
 
 | Impostazione | Da dove | Cosa |
 |---|---|---|
-| `auto_alarm_ack` | `alarm_events.ack_time` | allarme riconosciuto (da qualsiasi schermata o API), con chi e il commento |
+| `auto_alarm_ack` | `alarm_events.ack_time` | allarme confermato (da qualsiasi schermata o API), con chi e il commento |
 | `auto_critical` | `alarm_events` | allarme con gravità `critical` |
 | `auto_interlocks` | `alarm_events` di tipo `interlock`, audit `interlock.bypass`, `interlock.bypass_end`, `interlock.reset` | scatti, bypass e reset degli interblocchi ([SEQUENCES.md](SEQUENCES.md)) |
 | `auto_writes` | audit `tag.write` con un utente, `recipe.load` | scritture manuali di una persona (non quelle di regole, sequenze, programmi) e ricette caricate |

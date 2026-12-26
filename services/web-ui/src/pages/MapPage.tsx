@@ -95,8 +95,9 @@ interface TagLive {
 }
 
 type PinState = 'online' | 'offline' | 'alarm' | 'never';
-const pinState = (status?: string): PinState =>
-    status === 'online' || status === 'offline' || status === 'alarm' ? status : 'never';
+/** A gateway switched off on purpose is not one that stopped answering. */
+const pinState = ({ enabled, connection_status: status }: Pick<Gateway, 'enabled' | 'connection_status'>): PinState =>
+    enabled !== false && (status === 'online' || status === 'offline' || status === 'alarm') ? status : 'never';
 const STATE_TONE: Record<PinState, StatusTone> = { online: 'good', offline: 'critical', alarm: 'critical', never: 'neutral' };
 const STATES: PinState[] = ['online', 'offline', 'alarm', 'never'];
 
@@ -522,7 +523,8 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
     const stateLabel: Record<PinState, string> = {
         online: t('map.legend_online'), offline: t('map.legend_offline'), alarm: t('map.legend_alarm'), never: t('map.legend_never'),
     };
-    const countOf = (st: PinState) => visibleGateways.filter((g) => pinState(g.connection_status) === st).length;
+    const stateText = (gw: Gateway) => (gw.enabled === false ? t('mobile.home.gw_disabled') : stateLabel[pinState(gw)]);
+    const countOf = (st: PinState) => visibleGateways.filter((g) => pinState(g) === st).length;
     const predictedCount = visibleGateways.filter((g) => g.predicted).length;
     // The tag's gateway where it is drawn: a provisional one has no coordinates of its own.
     const openTagGw = openTag ? shownGateways.find((g) => g.id === openTag.gateway_id) ?? null : null;
@@ -564,8 +566,8 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                 >
                     <option value="">{t('map.pick_gateway')}</option>
                     {visibleGateways.map((gw) => {
-                        const st = pinState(gw.connection_status);
-                        return <option key={gw.id} value={gw.id}>{gatewayName(gw)}{st === 'online' ? '' : ` (${stateLabel[st].toLowerCase()})`}</option>;
+                        const st = pinState(gw);
+                        return <option key={gw.id} value={gw.id}>{gatewayName(gw)}{st === 'online' ? '' : ` (${stateText(gw).toLowerCase()})`}</option>;
                     })}
                 </NativeSelect>
 
@@ -693,7 +695,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                             const pillNames = shortTagNames(gwTags.map(({ tag }) => ({ id: tag.id, name: tagName(tag) })));
                             const extra = gwTags.length - visibleTags.length;
                             const name = gatewayName(gw);
-                            const state = pinState(gw.connection_status);
+                            const state = pinState(gw);
                             return (
                                 <Marker
                                     key={`gw-${gw.id}-${placingForId === gw.id ? 'live' : 'static'}`}
@@ -741,7 +743,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                                         )}
                                         <button
                                             type="button"
-                                            aria-label={`${name}, ${stateLabel[state].toLowerCase()}`}
+                                            aria-label={`${name}, ${stateText(gw).toLowerCase()}`}
                                             className="relative block cursor-pointer rounded-md before:absolute before:-inset-2 focus-visible:outline-2 focus-visible:outline-ring"
                                         >
                                             <Pin state={state} predicted={gw.predicted} active={placingForId === gw.id || editGwId === gw.id || selectedGwId === gw.id} className="h-9" />
@@ -768,7 +770,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                             >
                                 <GatewayPopup
                                     gateway={selectedGw}
-                                    status={stateLabel[pinState(selectedGw.connection_status)]}
+                                    status={stateText(selectedGw)}
                                     tagsById={tagsById}
                                     tagLive={liveSnapshot}
                                     onClose={() => setSelectedGwId(null)}
@@ -974,7 +976,7 @@ function GatewayPopup({ gateway, status, tagsById, tagLive, onClose, onOpenTag, 
             <div className="py-3 pl-4 pr-11">
                 <p className="truncate text-base font-semibold leading-6">{gatewayName(gateway)}</p>
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                    <StatusBadge tone={STATE_TONE[pinState(gateway.connection_status)]}>{status}</StatusBadge>
+                    <StatusBadge tone={STATE_TONE[pinState(gateway)]}>{status}</StatusBadge>
                     {battery !== null && <span>{t('map.battery')} {battery}%</span>}
                 </div>
             </div>

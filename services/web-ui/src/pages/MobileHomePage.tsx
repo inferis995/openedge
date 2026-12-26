@@ -51,7 +51,7 @@ function MyWorkOrdersLink() {
  */
 export default function MobileHomePage() {
     const { t } = useTranslation();
-    const { favorites, isLoading } = useFavorites();
+    const { favorites, isLoading, error } = useFavorites();
     const health = useQueryHealth(['alarms-active']);
     const tags = favorites.flatMap((f) => (f.kind === 'tag' && f.tag ? [{ id: f.id, tag: f.tag }] : []));
     const machines = favorites.flatMap((f) => (f.kind === 'machine' && f.machine ? [{ fav: f, machine: f.machine }] : []));
@@ -71,7 +71,9 @@ export default function MobileHomePage() {
                     <h2 id="fav-values" className="text-base font-semibold">{t('mobile.home.favorite_values')}</h2>
                     <SectionLink to="/favorites">{t('mobile.home.manage')}</SectionLink>
                 </div>
-                {!isLoading && tags.length === 0 && machines.length === 0 ? (
+                {error && favorites.length === 0 ? (
+                    <p className="rounded-lg border bg-card px-3 py-3 text-sm text-muted-foreground">{t('mobile.favorites.load_failed')}</p>
+                ) : !isLoading && tags.length === 0 && machines.length === 0 ? (
                     <Card><CardContent className="py-6">
                         <EmptyState icon={Star} title={t('mobile.home.no_favorites')} description={t('mobile.home.no_favorites_desc')}
                             action={<Button asChild variant="outline" className="min-h-11"><Link to="/favorites">{t('vx.mhome.add_favorites')}</Link></Button>} />

@@ -10,8 +10,8 @@
       "favorites": "Preferiti",
       "plant": "Impianto",
       "menu": "Menu",
-      "unacked_one": "{{count}} allarme da riconoscere",
-      "unacked_other": "{{count}} allarmi da riconoscere"
+      "unacked_one": "{{count}} allarme da confermare",
+      "unacked_other": "{{count}} allarmi da confermare"
     },
     "login": {
       "show_password": "Mostra la password",
@@ -39,9 +39,9 @@
       "title": "L'impianto in breve",
       "alarms": "Allarmi",
       "all_alarms": "Tutti",
-      "no_unacked": "Nessun allarme da riconoscere.",
-      "unacked_one": "{{count}} allarme da riconoscere ({{critical}} critici)",
-      "unacked_other": "{{count}} allarmi da riconoscere ({{critical}} critici)",
+      "no_unacked": "Nessun allarme da confermare.",
+      "unacked_one": "{{count}} allarme da confermare ({{critical}} critici)",
+      "unacked_other": "{{count}} allarmi da confermare ({{critical}} critici)",
       "acked": "confermato",
       "favorite_values": "Valori preferiti",
       "manage": "Gestisci",
