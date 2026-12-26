@@ -12,6 +12,7 @@ import { SiteSelect } from '@/components/buildings/SiteSelect';
 import { useOrgSites } from '@/components/buildings/useOrgSites';
 import { MissingNote } from '@/components/sequences/common';
 import { RowActions } from '@/components/table/RowActions';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DetailItem, DetailList } from '@/components/ui/detail-list';
@@ -29,7 +30,7 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
+import { formatApiError, showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { livePoll } from '@/lib/livePoll';
 import { POINT_STATES, SYSTEM_KINDS, safeLink } from '@/lib/specialSystems';
@@ -79,6 +80,9 @@ const emptySystem = (site: number): SpecialSystem => ({
     commands: [], enabled: true, mapping: { point_path: '', state_path: '', text_path: '', time_path: '', state_map: [] },
 });
 
+// The server refuses a rule or a command that is not complete.
+const ruleMissing = (rules: StateRule[]) => rules.some((r) => !r.match.trim());
+
 // A command's value is JSON; a bare word is a text. What is being typed is
 // kept as typed ("-" and "1." are on the way to a number) and read on saving.
 type DraftCommand = Command & { typed: string };
@@ -106,6 +110,10 @@ function SystemEditor({ initial, onClose }: { initial: SpecialSystem; onClose: (
         },
         onError: (e) => showApiError(e),
     });
+    const missing = [
+        !s.name.trim() && t('ss.name'), !s.site_id && t('ss.site'), ruleMissing(s.mapping.state_map) && t('ss.match'),
+        cmds.some((c) => !c.key.trim()) && t('ss.cmd_code'), cmds.some((c) => !c.tag_id) && t('ss.cmd_tag'),
+    ];
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
             <DialogContent className="max-w-2xl">
@@ -152,9 +160,9 @@ function SystemEditor({ initial, onClose }: { initial: SpecialSystem; onClose: (
                     </Group>
                 </div>
                 <DialogFooter>
-                    <MissingNote fields={[!s.name.trim() && t('ss.name'), !s.site_id && t('ss.site')]} />
+                    <MissingNote fields={missing} />
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-                    <Button disabled={!s.name.trim() || !s.site_id || save.isPending} onClick={() => save.mutate()}>{t('common.save')}</Button>
+                    <Button disabled={missing.some(Boolean) || save.isPending} onClick={() => save.mutate()}>{t('common.save')}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -204,9 +212,9 @@ function PointEditor({ initial, cameras, onClose }: { initial: Point; cameras: C
                     </Group>
                 </div>
                 <DialogFooter>
-                    <MissingNote fields={[!(p.name.trim() || p.code.trim()) && t('ss.name')]} />
+                    <MissingNote fields={[!(p.name.trim() || p.code.trim()) && t('ss.name'), ruleMissing(p.state_map) && t('ss.match')]} />
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-                    <Button disabled={!(p.name.trim() || p.code.trim()) || save.isPending} onClick={() => save.mutate()}>{t('common.save')}</Button>
+                    <Button disabled={!(p.name.trim() || p.code.trim()) || ruleMissing(p.state_map) || save.isPending} onClick={() => save.mutate()}>{t('common.save')}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -220,11 +228,15 @@ function TryDialog({ system, onClose }: { system: SpecialSystem; onClose: () => 
     const { t } = useTranslation();
     const qc = useQueryClient();
     const [doc, setDoc] = useState('');
-    const [bad, setBad] = useState(false);
+    const [bad, setBad] = useState('');
+    const readable = !!system.mapping.point_path && !!system.mapping.state_path;
     const push = useMutation({
         mutationFn: () => specialSystemsApi.pushEvents(system.id as number, JSON.parse(doc)) as Promise<PushResult>,
         onSuccess: () => { qc.invalidateQueries({ queryKey: ['special-system', system.id] }); qc.invalidateQueries({ queryKey: ['special-systems'] }); },
-        onError: (e) => showApiError(e),
+        onError: (e) => {
+            const m = /^event (\d+): (\S+) or (\S+) not found$/.exec(formatApiError(e).message);
+            if (m) setBad(t('ss.event_fields', { n: m[1], point: m[2], state: m[3] })); else showApiError(e);
+        },
     });
     const r = push.data;
     const unknown = r?.unknown ?? [];
@@ -232,9 +244,10 @@ function TryDialog({ system, onClose }: { system: SpecialSystem; onClose: () => 
         <Dialog open onOpenChange={(o) => !o && onClose()}>
             <DialogContent className="max-w-lg">
                 <DialogHeader><DialogTitle>{t('ss.try_title')}</DialogTitle><DialogDescription>{t('ss.try_hint', { name: system.name })}</DialogDescription></DialogHeader>
-                <Field label={t('ss.try_mapping')} htmlFor="ss-doc" error={bad ? t('ss.bad_json') : undefined}>
-                    <Textarea id="ss-doc" rows={6} className="font-mono" placeholder='{"zone": "Z1", "state": "ALARM"}' value={doc} aria-invalid={bad} onChange={(e) => { setDoc(e.target.value); setBad(false); }} />
+                <Field label={t('ss.try_mapping')} htmlFor="ss-doc" error={bad}>
+                    <Textarea id="ss-doc" rows={6} className="font-mono" placeholder='{"zone": "Z1", "state": "ALARM"}' value={doc} aria-invalid={!!bad} onChange={(e) => { setDoc(e.target.value); setBad(''); }} />
                 </Field>
+                {!readable && <Alert variant="warning"><AlertDescription>{t('ss.try_no_mapping')}</AlertDescription></Alert>}
                 {r && (
                     <div role="status" className="space-y-1 border-l-4 px-3 py-1 text-sm">
                         <p>{t('ss.push_done', { events: r.events, unchanged: r.unchanged, created: r.created })}</p>
@@ -243,8 +256,8 @@ function TryDialog({ system, onClose }: { system: SpecialSystem; onClose: () => 
                 )}
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>{t('common.close')}</Button>
-                    <Button disabled={!doc.trim() || push.isPending} onClick={() => {
-                        try { JSON.parse(doc); push.mutate(); } catch { setBad(true); }
+                    <Button disabled={!readable || !doc.trim() || push.isPending} onClick={() => {
+                        try { JSON.parse(doc); push.mutate(); } catch { setBad(t('ss.bad_json')); }
                     }}>{t('ss.push')}</Button>
                 </DialogFooter>
             </DialogContent>

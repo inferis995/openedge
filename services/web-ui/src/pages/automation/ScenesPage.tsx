@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, Clapperboard, History, Pencil, Play, Plus, Trash2 } from '@/components/icons';
+import { ArrowDown, ArrowUp, Clapperboard, Plus, Trash2 } from '@/components/icons';
 
 import { automationApi, type ProgramValue, type Scene, type SceneStep, type ValueType } from '@/api/automation';
 import { PickOrg } from '@/components/buildings/common';
 import { RunsTable, TagPicker, ValueInput } from '@/components/automation/common';
+import { useRefusal } from '@/components/automation/useNote';
 import { useOrgTags } from '@/components/automation/useOrgTags';
 import { AddRow, FormSection, MissingNote, SwitchLine } from '@/components/sequences/common';
 import { RowActions, type RowAction } from '@/components/table/RowActions';
@@ -50,10 +51,11 @@ function SceneEditor({ scene, open, onOpenChange }: { scene?: Scene | null; open
     const stepOk = (s: SceneStep) => s.tag_id > 0 && s.value !== undefined && s.value !== null && !(typeof s.value === 'number' && Number.isNaN(s.value));
     const valid = name.trim() !== '' && steps.length > 0 && steps.every(stepOk);
     const firstValue = (id: number): ProgramValue => { const k = typeOf(id); return k === 'bool' ? true : k === 'text' ? '' : 0; };
+    const refused = useRefusal();
     const save = useMutation({
         mutationFn: () => automationApi.saveScene({ id: scene?.id, name, description, restore_on_deactivate: restore, steps }),
         onSuccess: () => { qc.invalidateQueries({ queryKey: ['automation-scenes'] }); showApiSuccess(t('auto.saved')); onOpenChange(false); },
-        onError: (e) => showApiError(e),
+        onError: refused,
     });
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>

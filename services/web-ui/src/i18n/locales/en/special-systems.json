@@ -161,6 +161,9 @@
         "link_snapshot": "Snapshot",
         "link_stream": "Stream",
         "snapshot_hint": "An http or https address: the image shows beside the point in alarm.",
-        "stream_hint": "HLS or RTSP."
+        "stream_hint": "HLS or RTSP.",
+        "cmd_code": "command code",
+        "event_fields": "Event {{n}}: the fields {{point}} and {{state}}, or one of them, are not there.",
+        "try_no_mapping": "To read an event the system needs the field with the point's code and the field with the state: write them in Edit, under Incoming events."
     }
 }

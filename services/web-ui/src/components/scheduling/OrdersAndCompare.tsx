@@ -120,9 +120,9 @@ export function OrdersTab({ view, canEdit, onChanged, onShow }: { view: PlanView
                                     <TableRow key={o.id}>
                                         <TableCell><div className="min-w-0">
                                             <button type="button" className="whitespace-nowrap font-medium text-primary hover:underline" onClick={() => onShow(o.id)}>{o.code}</button>
-                                            <div className="text-xs text-muted-foreground sm:whitespace-nowrap">{o.item}, {fmtNum(o.quantity)} {o.uom}</div>
+                                            <div className="text-xs text-muted-foreground sm:whitespace-nowrap">{o.item && `${o.item}, `}{fmtNum(o.quantity)} {o.uom}</div>
                                         </div></TableCell>
-                                        <TableCell className="w-34 min-w-34 pr-2">
+                                        <TableCell className="w-28 min-w-28 pr-2">
                                             <NativeSelect className="w-full" value={o.priority} disabled={!canEdit} aria-label={t('sched.priority')}
                                                 onChange={(e) => terms.mutate({ id: o.id, body: { priority: Number(e.target.value) } })}>
                                                 {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((p) => <option key={p} value={p}>{p === 1 ? `1 (${t('sched.orders.highest')})` : p}</option>)}
@@ -150,9 +150,9 @@ export function OrdersTab({ view, canEdit, onChanged, onShow }: { view: PlanView
                                         </div></TableCell>
                                         <TableCell>
                                             {d?.due ? (d.late ? <StatusBadge tone="critical">{fmtNum(d.lateness_h, 1)} h</StatusBadge> : <span>{t('sched.on_time')}</span>) : <None />}
-                                            {!d?.complete && d && <StatusBadge tone="warning" className="mt-1">{t('sched.orders.incomplete')}</StatusBadge>}
+                                            {!d?.complete && d && <div><StatusBadge tone="warning" className="mt-1 sm:max-w-26 sm:whitespace-normal">{t('sched.orders.incomplete')}</StatusBadge></div>}
                                         </TableCell>
-                                        <TableCell className="whitespace-nowrap text-right">
+                                        <TableCell className="whitespace-nowrap text-right sm:pl-1">
                                             <Button size="sm" variant="ghost" className="text-primary" onClick={() => setMaterials({ id: o.id, code: o.code })}>{t('sched.materials.button')}</Button>
                                             {shortOf.has(o.id) && <div><StatusBadge tone="warning">{t('sched.materials.short')}</StatusBadge></div>}
                                         </TableCell>
@@ -178,7 +178,7 @@ export function CompareTab({ plans, current }: { plans: PlanRow[]; current?: num
     const pick = (v: number | '', set: (v: number | '') => void, label: string) => (
         <Field label={label} className="w-full sm:w-72"><NativeSelect value={v} onChange={(e) => set(e.target.value ? Number(e.target.value) : '')}>
             <option value="">{t('sched.compare.pick')}</option>
-            {plans.filter((p) => p.status !== 'archived' || p.id === v).map((p) => <option key={p.id} value={p.id}>{p.name} ({t(`sched.status.${p.status}`)})</option>)}
+            {plans.filter((p) => p.status !== 'archived' || p.id === v).map((p) => <option key={p.id} value={p.id}>{p.name} ({t(`sched.status.${p.status}`).toLowerCase()})</option>)}
         </NativeSelect></Field>
     );
     const change = (d: number, better: 'low' | 'high', unit: string) => {

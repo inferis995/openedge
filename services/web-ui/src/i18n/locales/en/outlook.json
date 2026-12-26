@@ -72,7 +72,6 @@
     "remove": "Delete",
     "remove_q": "Delete “{{name}}”?",
     "edit": "Edit",
-    "actions": "Actions for {{name}}",
     "notifying": "Notification on",
     "not_recorded": "This tag keeps no history, and nothing can be predicted without it. Turn it on in the tag's settings.",
     "nothing_to_ask": "There is nothing to predict on this tag: it takes numbers or on/off values.",

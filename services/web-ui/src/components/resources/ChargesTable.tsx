@@ -27,9 +27,9 @@ export function ChargesTable({ report }: { report: ChargesReport }) {
         </>
     );
     const narrow = (u: Usage) => <div className="text-xs text-muted-foreground md:hidden">{num(u.hours, lang)} h, {num(u.kwh, lang)} kWh</div>;
-    const heading = (text: string) => <TableRow className="bg-muted/40 hover:bg-muted/40"><TableCell colSpan={6} className="py-1.5 pl-10 text-xs font-medium text-muted-foreground">{text}</TableCell></TableRow>;
+    const heading = (text: string) => <TableRow className="bg-muted/40 hover:bg-muted/40"><TableCell colSpan={6} className="py-1.5 first:pl-10 text-xs font-medium text-muted-foreground">{text}</TableCell></TableRow>;
     const detail = (key: string, name: ReactNode, u: Usage) => (
-        <TableRow key={key} className="bg-muted/40 hover:bg-muted/40"><TableCell className="pl-10">{name}{narrow(u)}</TableCell>{figures(u)}</TableRow>
+        <TableRow key={key} className="bg-muted/40 hover:bg-muted/40"><TableCell className="first:pl-10">{name}{narrow(u)}</TableCell>{figures(u)}</TableRow>
     );
     return (
         <div className="overflow-x-auto rounded-lg border bg-card">

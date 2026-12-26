@@ -19,8 +19,8 @@ import (
 
 var (
 	cmpOut, cmpFormat, cmpAction, cmpUser, cmpFrom, cmpTo, cmpFile, cmpRecordType, cmpRecordID, cmpMeanings, cmpTags, cmpStatus, cmpNote, cmpKind, cmpResult string
-	cmpLimit, cmpCCP                                                                                                                     int
-	cmpRequired, cmpTwoPerson, cmpRelease                                                                                                bool
+	cmpLimit, cmpCCP                                                                                                                                         int
+	cmpRequired, cmpTwoPerson, cmpRelease                                                                                                                    bool
 )
 
 var complianceCmd = &cobra.Command{

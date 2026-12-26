@@ -158,7 +158,7 @@ export default function PushSettings() {
                             <Field htmlFor="push-device-name" label={t('mobile.push.device_name')} className="flex-1">
                                 <Input id="push-device-name" value={deviceName} maxLength={80} onChange={(e) => setDeviceName(e.target.value)} className="h-11 text-base md:text-sm" />
                             </Field>
-                            <Button className="min-h-11" onClick={turnOn} disabled={busy}>
+                            <Button variant="outline" className="min-h-11" onClick={turnOn} disabled={busy}>
                                 {busy && <Loader2 className="animate-spin" />} {t('mobile.push.enable')}
                             </Button>
                         </div>

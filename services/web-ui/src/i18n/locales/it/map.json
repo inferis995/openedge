@@ -2,8 +2,8 @@
   "map": {
     "subtitle": "Dove sono i gateway, se rispondono e che cosa misurano.",
     "search_placeholder": "Cerca un luogo",
-    "legend_online": "Online",
-    "legend_offline": "Offline",
+    "legend_online": "In linea",
+    "legend_offline": "Non risponde",
     "legend_never": "Mai connesso",
     "battery": "Batteria",
     "live_values": "Valori live",

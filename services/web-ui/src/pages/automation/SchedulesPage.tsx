@@ -3,13 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { AlertTriangle, CalendarClock, Pencil, Plus, Trash2 } from '@/components/icons';
+import { AlertTriangle, CalendarClock, Plus } from '@/components/icons';
 
 import { automationApi, type ProgramException, type ProgramValue, type Schedule } from '@/api/automation';
 import { PickOrg } from '@/components/buildings/common';
 import { DayPlan, WeekInWords, type PlanRow } from '@/components/automation/DayPlan';
 import { RunsTable, ValueInput } from '@/components/automation/common';
 import { ScheduleEditor } from '@/components/automation/ScheduleEditor';
+import { useRefusal } from '@/components/automation/useNote';
 import { useOrgTags } from '@/components/automation/useOrgTags';
 import { useValueText } from '@/components/automation/useValueText';
 import { MissingNote } from '@/components/sequences/common';
@@ -158,6 +159,7 @@ function OverrideDialog({ s, open, onOpenChange }: { s: Schedule; open: boolean;
     const [minutes, setMinutes] = useState(60);
     const [until, setUntil] = useState('');
     const [reason, setReason] = useState('');
+    const refused = useRefusal();
     const go = useMutation({
         mutationFn: () => automationApi.override(s.id, {
             value: value as ProgramValue, reason,
@@ -171,7 +173,7 @@ function OverrideDialog({ s, open, onOpenChange }: { s: Schedule; open: boolean;
             else showApiError(new Error(t('auto.override_partial')));
             onOpenChange(false);
         },
-        onError: (e) => showApiError(e),
+        onError: refused,
     });
     const valueOk = value !== null && value !== undefined && !(typeof value === 'number' && Number.isNaN(value));
     const endOk = (mode !== 'until' || until !== '') && (mode !== 'minutes' || minutes > 0);

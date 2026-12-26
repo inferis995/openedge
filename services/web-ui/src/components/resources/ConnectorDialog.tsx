@@ -13,7 +13,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { showApiSuccess } from '@/lib/api-error-handler';
 import { connectorForm, connectorInput, EVENT_FIELDS, MAIN_FIELDS, SPAN_FIELDS, type ConnectorForm } from '@/lib/resources';
-import { FormField, FormFooter, Refusal } from './common';
+import { FormField, FormFooter, FormPart, Refusal } from './common';
 import { useReread } from './useResources';
 
 type Text = Exclude<{ [K in keyof ConnectorForm]: ConnectorForm[K] extends string ? K : never }[keyof ConnectorForm], 'kind' | 'delimiter'>;
@@ -47,7 +47,7 @@ export function ConnectorDialog({ connector, onClose }: { connector?: Connector;
                     <DialogTitle>{connector ? t('res.conn.edit', { name: connector.name }) : t('res.conn.new')}</DialogTitle>
                     <DialogDescription>{t('res.conn.help')}</DialogDescription>
                 </DialogHeader>
-                <form id="connector" className="grid gap-6" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+                <form id="connector" className="grid gap-5" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
                     <div className="grid gap-3 sm:grid-cols-2">
                         {text('name', t('res.conn.name'))}
                         <FormField id="cn-kind" label={t('res.conn.kind')}>
@@ -92,7 +92,7 @@ export function ConnectorDialog({ connector, onClose }: { connector?: Connector;
                         </label>
                     </div>
 
-                    <fieldset className="grid gap-3">
+                    <FormPart>
                         <legend className={legend}>{t('res.conn.mapping')}</legend>
                         <RadioGroup value={f.events ? 'event' : 'booking'} onValueChange={(v) => set({ events: v === 'event' })} aria-label={t('res.conn.rows')}>
                             <p className="text-sm text-muted-foreground">{t('res.conn.rows')}</p>
@@ -108,9 +108,9 @@ export function ConnectorDialog({ connector, onClose }: { connector?: Connector;
                             ))}
                         </div>
                         <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={() => setAll(!all)}>{t(all ? 'res.conn.less' : 'res.conn.more')}</Button>
-                    </fieldset>
+                    </FormPart>
 
-                    <fieldset className="grid gap-3 sm:grid-cols-2">
+                    <FormPart className="sm:grid-cols-2">
                         <legend className={legend}>{t('res.conn.format')}</legend>
                         <p className="text-sm text-muted-foreground sm:col-span-2">{t('res.conn.format_help')}</p>
                         {text('time_layout', t('res.conn.time_layout'), t('res.conn.layout_hint'))}
@@ -118,7 +118,7 @@ export function ConnectorDialog({ connector, onClose }: { connector?: Connector;
                         {f.events && text('start_values', t('res.conn.start_values'))}
                         {f.events && text('end_values', t('res.conn.end_values'))}
                         {text('cancel_values', t('res.conn.cancel_values'))}
-                    </fieldset>
+                    </FormPart>
                     <Refusal error={save.error} />
                 </form>
                 <FormFooter form="connector" problem={f.name.trim() ? null : t('res.conn.problem')} pending={save.isPending} onClose={onClose} />

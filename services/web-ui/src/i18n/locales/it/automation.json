@@ -273,6 +273,7 @@
         "error_meter": "i contatori {{driver}} si leggono, non si comandano",
         "error_downlink": "a un dispositivo {{driver}} si invia un downlink, non una scrittura",
         "error_point_read": "questo punto {{driver}} si legge, non si comanda",
-        "error_driver_read": "il driver {{driver}} legge, non scrive valori"
+        "error_driver_read": "il driver {{driver}} legge, non scrive valori",
+        "error_tag": "{{tag}}: {{why}}"
     }
 }

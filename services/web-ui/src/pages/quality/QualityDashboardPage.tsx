@@ -31,37 +31,39 @@ function RankedCauses({ bars, metric, by, label, currency }: { bars: ParetoBar[]
     const longest = Math.max(...bars.map((b) => b[metric]), 1e-9);
     const strong = (m: Metric, matters: boolean) => cn('whitespace-nowrap text-right', m === metric && matters && 'font-medium');
     return (
-        <Table>
-            <TableHeader>
-                <TableRow>
-                    <TableHead>{by}</TableHead>
-                    <TableHead className="w-1/3 max-sm:hidden" aria-hidden />
-                    <TableHead className="text-right">{t('qnc.dash.metric_name.count')}</TableHead>
-                    <TableHead className="text-right">{t('qnc.qty')}</TableHead>
-                    <TableHead className="text-right">{t('qnc.cost')}</TableHead>
-                    <TableHead className="text-right">{t('vx.downtime.share')}</TableHead>
-                    <TableHead className="text-right">{t('vx.downtime.cumulative')}</TableHead>
-                </TableRow>
-            </TableHeader>
-            <TableBody>
-                {bars.map((b, i) => {
-                    const matters = i === 0 || bars[i - 1].cumulative < FEW;
-                    return (
-                        <TableRow key={b.key || '–'}>
-                            <TableCell className={matters ? 'font-medium' : undefined}>{label(b)}</TableCell>
-                            <TableCell aria-hidden data-label="" className="max-sm:!block">
-                                <div className={cn('h-4 min-w-0.5 rounded-[2px]', matters ? 'bg-chart-1' : 'bg-signal-neutral/60')} style={{ width: `${(b[metric] / longest) * 100}%` }} />
-                            </TableCell>
-                            <TableCell className={strong('count', matters)}>{fmtNum(b.count)}</TableCell>
-                            <TableCell className={strong('qty', matters)}>{fmtNum(b.qty, 1)}</TableCell>
-                            <TableCell className={strong('cost', matters)}>{money(b.cost, currency, i18n.language)}</TableCell>
-                            <TableCell className="whitespace-nowrap text-right">{fmtNum(b.share, 1)} %</TableCell>
-                            <TableCell className="whitespace-nowrap text-right text-muted-foreground max-sm:hidden!">{fmtNum(b.cumulative, 1)} %</TableCell>
-                        </TableRow>
-                    );
-                })}
-            </TableBody>
-        </Table>
+        <div className="overflow-hidden rounded-lg border bg-card">
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>{by}</TableHead>
+                        <TableHead className="w-1/3 max-sm:hidden" aria-hidden />
+                        <TableHead className="text-right">{t('qnc.dash.metric_name.count')}</TableHead>
+                        <TableHead className="text-right">{t('qnc.qty')}</TableHead>
+                        <TableHead className="text-right">{t('qnc.cost')}</TableHead>
+                        <TableHead className="text-right">{t('vx.downtime.share')}</TableHead>
+                        <TableHead className="text-right">{t('vx.downtime.cumulative')}</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {bars.map((b, i) => {
+                        const matters = i === 0 || bars[i - 1].cumulative < FEW;
+                        return (
+                            <TableRow key={b.key || '–'}>
+                                <TableCell className={matters ? 'font-medium' : undefined}>{label(b)}</TableCell>
+                                <TableCell aria-hidden data-label="" className="max-sm:!block">
+                                    <div className={cn('h-4 min-w-0.5 rounded-[2px]', matters ? 'bg-chart-1' : 'bg-signal-neutral/60')} style={{ width: `${(b[metric] / longest) * 100}%` }} />
+                                </TableCell>
+                                <TableCell className={strong('count', matters)}>{fmtNum(b.count)}</TableCell>
+                                <TableCell className={strong('qty', matters)}>{fmtNum(b.qty, 1)}</TableCell>
+                                <TableCell className={strong('cost', matters)}>{money(b.cost, currency, i18n.language)}</TableCell>
+                                <TableCell className="whitespace-nowrap text-right">{fmtNum(b.share, 1)} %</TableCell>
+                                <TableCell className="whitespace-nowrap text-right text-muted-foreground max-sm:hidden!">{fmtNum(b.cumulative, 1)} %</TableCell>
+                            </TableRow>
+                        );
+                    })}
+                </TableBody>
+            </Table>
+        </div>
     );
 }
 

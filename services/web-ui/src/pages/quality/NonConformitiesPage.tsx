@@ -107,46 +107,48 @@ export default function NonConformitiesPage() {
                     </div>
                 ) : (
                     <>
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>{t('qnc.col.number')}</TableHead>
-                                    <TableHead>{t('qnc.title_field')}</TableHead>
-                                    <TableHead>{t('qnc.col.status')}</TableHead>
-                                    <TableHead>{t('qnc.severity_field')}</TableHead>
-                                    {vis('machine') && <TableHead>{t('qnc.col.machine')}</TableHead>}
-                                    {vis('lot') && <TableHead>{t('qnc.col.lot')}</TableHead>}
-                                    {vis('qty') && <TableHead className="text-right">{t('qnc.col.qty')}</TableHead>}
-                                    {vis('owner') && <TableHead>{t('qnc.col.owner')}</TableHead>}
-                                    {vis('due') && <TableHead>{t('qnc.col.due')}</TableHead>}
-                                    {vis('source') && <TableHead>{t('qnc.col.source')}</TableHead>}
-                                    {vis('cost') && <TableHead className="text-right">{t('qnc.col.cost')}</TableHead>}
-                                    {customShown.map((d) => <CustomSortHead key={d.key} d={d} list={custom} />)}
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {page.visible.map((n) => (
-                                    <TableRow key={n.id} className="cursor-pointer" onClick={() => show(n.id)}>
-                                        <TableCell className="whitespace-nowrap text-muted-foreground max-sm:hidden!">{n.number}</TableCell>
-                                        <TableCell className="min-w-48">
-                                            <Link to={`?nc=${n.id}`} onClick={(e) => e.stopPropagation()} className="font-medium underline-offset-2 hover:underline max-sm:text-base max-sm:font-semibold">{n.title}</Link>
-                                            {n.occurrences > 1 && <span className="ml-1.5 text-muted-foreground">{t('qnc.times', { n: n.occurrences })}</span>}
-                                            <span className="block text-muted-foreground sm:hidden">{n.number}</span>
-                                        </TableCell>
-                                        <TableCell className="whitespace-nowrap"><NcStatusBadge status={n.status} /></TableCell>
-                                        <TableCell><SeverityBadge severity={n.severity} active={n.status !== 'closed' && n.status !== 'cancelled'} /></TableCell>
-                                        {vis('machine') && <TableCell className={n.asset ? undefined : 'max-sm:hidden!'}>{n.asset || '–'}</TableCell>}
-                                        {vis('lot') && <TableCell className={n.lot_code ? 'whitespace-nowrap' : 'max-sm:hidden!'}>{n.lot_code || '–'}</TableCell>}
-                                        {vis('qty') && <TableCell className="whitespace-nowrap text-right"><span>{fmtNum(n.qty_affected, 2)} <span className="text-muted-foreground">{n.uom}</span></span></TableCell>}
-                                        {vis('owner') && <TableCell>{n.owner || <span className="text-muted-foreground">{t('qnc.nobody')}</span>}</TableCell>}
-                                        {vis('due') && <TableCell className={n.due_at ? 'whitespace-nowrap' : 'max-sm:hidden!'}><DueDate at={n.due_at} overdue={n.overdue} inColumn /></TableCell>}
-                                        {vis('source') && <TableCell>{t(`qnc.source.${n.source}`)}</TableCell>}
-                                        {vis('cost') && <TableCell className="whitespace-nowrap text-right">{money(n.cost.total, k?.currency, lang)}</TableCell>}
-                                        {customShown.map((d) => <TableCell key={d.key} className={isEmpty(n.custom?.[d.key]) ? 'max-sm:hidden!' : undefined}><CustomFieldValue def={d} value={n.custom?.[d.key]} lang={custom.lang} /></TableCell>)}
+                        <div className="overflow-hidden rounded-lg border bg-card">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>{t('qnc.col.number')}</TableHead>
+                                        <TableHead>{t('qnc.title_field')}</TableHead>
+                                        <TableHead>{t('qnc.col.status')}</TableHead>
+                                        <TableHead>{t('qnc.severity_field')}</TableHead>
+                                        {vis('machine') && <TableHead>{t('qnc.col.machine')}</TableHead>}
+                                        {vis('lot') && <TableHead>{t('qnc.col.lot')}</TableHead>}
+                                        {vis('qty') && <TableHead className="text-right">{t('qnc.col.qty')}</TableHead>}
+                                        {vis('owner') && <TableHead>{t('qnc.col.owner')}</TableHead>}
+                                        {vis('due') && <TableHead>{t('qnc.col.due')}</TableHead>}
+                                        {vis('source') && <TableHead>{t('qnc.col.source')}</TableHead>}
+                                        {vis('cost') && <TableHead className="text-right">{t('qnc.col.cost')}</TableHead>}
+                                        {customShown.map((d) => <CustomSortHead key={d.key} d={d} list={custom} />)}
                                     </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
+                                </TableHeader>
+                                <TableBody>
+                                    {page.visible.map((n) => (
+                                        <TableRow key={n.id} className="cursor-pointer" onClick={() => show(n.id)}>
+                                            <TableCell className="whitespace-nowrap text-muted-foreground max-sm:hidden!">{n.number}</TableCell>
+                                            <TableCell className="min-w-48">
+                                                <Link to={`?nc=${n.id}`} onClick={(e) => e.stopPropagation()} className="font-medium underline-offset-2 hover:underline max-sm:text-base max-sm:font-semibold">{n.title}</Link>
+                                                {n.occurrences > 1 && <span className="ml-1.5 text-muted-foreground">{t('qnc.times', { n: n.occurrences })}</span>}
+                                                <span className="block text-muted-foreground sm:hidden">{n.number}</span>
+                                            </TableCell>
+                                            <TableCell className="whitespace-nowrap"><NcStatusBadge status={n.status} /></TableCell>
+                                            <TableCell><SeverityBadge severity={n.severity} active={n.status !== 'closed' && n.status !== 'cancelled'} /></TableCell>
+                                            {vis('machine') && <TableCell className={n.asset ? undefined : 'max-sm:hidden!'}>{n.asset || '–'}</TableCell>}
+                                            {vis('lot') && <TableCell className={n.lot_code ? 'whitespace-nowrap' : 'max-sm:hidden!'}>{n.lot_code || '–'}</TableCell>}
+                                            {vis('qty') && <TableCell className="whitespace-nowrap text-right"><span>{fmtNum(n.qty_affected, 2)} <span className="text-muted-foreground">{n.uom}</span></span></TableCell>}
+                                            {vis('owner') && <TableCell>{n.owner || <span className="text-muted-foreground">{t('qnc.nobody')}</span>}</TableCell>}
+                                            {vis('due') && <TableCell className={n.due_at ? 'whitespace-nowrap' : 'max-sm:hidden!'}><DueDate at={n.due_at} overdue={n.overdue} inColumn /></TableCell>}
+                                            {vis('source') && <TableCell>{t(`qnc.source.${n.source}`)}</TableCell>}
+                                            {vis('cost') && <TableCell className="whitespace-nowrap text-right">{money(n.cost.total, k?.currency, lang)}</TableCell>}
+                                            {customShown.map((d) => <TableCell key={d.key} className={isEmpty(n.custom?.[d.key]) ? 'max-sm:hidden!' : undefined}><CustomFieldValue def={d} value={n.custom?.[d.key]} lang={custom.lang} /></TableCell>)}
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
                         <DataTablePagination {...page} more={list} />
                     </>
                 )}

@@ -161,6 +161,9 @@
         "link_snapshot": "Immagine",
         "link_stream": "Flusso",
         "snapshot_hint": "Indirizzo http o https: l'immagine appare accanto al punto in allarme.",
-        "stream_hint": "HLS o RTSP."
+        "stream_hint": "HLS o RTSP.",
+        "cmd_code": "codice del comando",
+        "event_fields": "Evento {{n}}: non ci sono i campi {{point}} e {{state}}, o uno dei due.",
+        "try_no_mapping": "Per leggere un evento servono il campo con il codice del punto e il campo con lo stato: scrivili in Modifica, alla voce Eventi in arrivo."
     }
 }

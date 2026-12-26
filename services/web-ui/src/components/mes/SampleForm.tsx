@@ -36,7 +36,7 @@ export function SampleForm({ c, onDone }: { c: Characteristic; onDone?: () => vo
             setCells(Array(variables ? n : 0).fill(''));
             setDefects('');
             cf.reset();
-            if (r.violations.length) showApiError(new Error(r.messages?.join('; ')), t('mes.spc.out_of_control'));
+            if (r.violations.length) showApiError(new Error(r.violations.map((v) => t(`vx.spc.rules.${v}`)).join('; ')), t('mes.spc.out_of_control'));
             else showApiSuccess(t('mes.spc.sample_ok'));
             onDone?.();
         },

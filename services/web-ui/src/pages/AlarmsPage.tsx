@@ -183,8 +183,8 @@ export default function AlarmsPage() {
                 return [
                     e.status, e.severity, tagName, e.alarm_type,
                     e.message, e.value_at_trigger?.toFixed(2),
-                    formatTime(e.trigger_time, '-'), formatTime(e.clear_time, '-'),
-                    e.bg_ack_user, formatTime(e.ack_time, '-'),
+                    formatTime(e.trigger_time, ''), formatTime(e.clear_time, ''),
+                    e.bg_ack_user, formatTime(e.ack_time, ''),
                 ];
             });
             saveBlob(new Blob(['\uFEFF', toCsv([headers, ...rows])], { type: 'text/csv;charset=utf-8' }),

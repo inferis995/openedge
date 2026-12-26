@@ -3,7 +3,7 @@
     "subtitle": "Where the gateways are, whether they answer and what they measure.",
     "search_placeholder": "Search a place",
     "legend_online": "Online",
-    "legend_offline": "Offline",
+    "legend_offline": "Not responding",
     "legend_never": "Never connected",
     "battery": "Battery",
     "live_values": "Live values",

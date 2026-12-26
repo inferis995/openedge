@@ -155,7 +155,18 @@
       "quality_nc_summary": "Riepilogo non conformità",
       "resource_kpis": "Risorse: KPI",
       "resource_charges": "Risorse: servizi per cliente",
-      "resource_savings": "Risorse: risparmio"
+      "resource_savings": "Risorse: risparmio",
+      "assessment_requirements": "Requisiti",
+      "batch_record": "Scheda del batch",
+      "labor_summary": "Ore operatore",
+      "nis2_incident_kpis": "Indicatori degli incidenti NIS2",
+      "nis2_registers_documents": "Registri NIS2: documenti",
+      "nis2_registers_duties": "Registri NIS2: adempimenti",
+      "nis2_registers_services": "Registri NIS2: servizi",
+      "nis2_registers_suppliers": "Registri NIS2: fornitori",
+      "nis2_registers_training": "Registri NIS2: formazione",
+      "shift_log": "Giornale di turno",
+      "soe": "Sequenza eventi (SOE)"
     },
     "agg": {
       "avg": "Media",

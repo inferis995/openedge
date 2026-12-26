@@ -25,6 +25,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
+	"github.com/ralph/industrial-edge-middleware/internal/reports"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
@@ -213,7 +214,7 @@ func (b *buildings) faultFanout(ctx context.Context, org int, tr fdd.Transition)
 	tag := f.PrimaryTag()
 	switch {
 	case tr.Action == "opened" && tag > 0:
-		msg := fmt.Sprintf("%s (%.2f %s/h)", f.Message, f.CostPerHour, f.Currency)
+		msg := fmt.Sprintf("%s (%s %s/h)", f.Message, reports.FormatNumber(f.CostPerHour, 2, "it"), f.Currency)
 		id, err := alarms.OpenEvent(ctx, b.db, tag, "fdd", f.Severity, msg, f.CostPerHour, f.StartedAt)
 		if err != nil {
 			log.Printf("[FDD] fault %d alarm: %v", f.ID, err)

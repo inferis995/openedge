@@ -16,10 +16,11 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
+import { showApiSuccess } from '@/lib/api-error-handler';
 import { copyDay, dayProblem, emptyProgram, localDay, programValues, sortEvents, valueFits, weekBlocks, WEEKDAYS } from '@/lib/automation';
 import { TagsField, ValueInput } from './common';
 import { DayPlan } from './DayPlan';
+import { useRefusal } from './useNote';
 import { useValueText } from './useValueText';
 
 type Draft = ScheduleInput & { id?: number };
@@ -83,6 +84,7 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
     const valid = d.name.trim() !== '' && (d.tag_ids.length > 0 || !!d.scene_id) && !badDays.includes(true) && !badExceptions && defaultOk && datesOk;
     const hasEvents = d.weekly.some((evs) => evs.length > 0) || d.exceptions.some((x) => x.events.length > 0);
 
+    const refused = useRefusal();
     const save = useMutation({
         mutationFn: () => automationApi.saveSchedule({
             ...d,
@@ -98,7 +100,7 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
             showApiSuccess(t('auto.saved'));
             onOpenChange(false);
         },
-        onError: (e) => showApiError(e),
+        onError: refused,
     });
 
     return (

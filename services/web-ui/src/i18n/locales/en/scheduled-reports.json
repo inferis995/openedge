@@ -155,7 +155,18 @@
       "quality_nc_summary": "Nonconformity summary",
       "resource_kpis": "Resources: KPIs",
       "resource_charges": "Resources: services per customer",
-      "resource_savings": "Resources: savings"
+      "resource_savings": "Resources: savings",
+      "assessment_requirements": "Requirements",
+      "batch_record": "Batch record",
+      "labor_summary": "Operator hours",
+      "nis2_incident_kpis": "NIS2 incident figures",
+      "nis2_registers_documents": "NIS2 registers: documents",
+      "nis2_registers_duties": "NIS2 registers: duties",
+      "nis2_registers_services": "NIS2 registers: services",
+      "nis2_registers_suppliers": "NIS2 registers: suppliers",
+      "nis2_registers_training": "NIS2 registers: training",
+      "shift_log": "Shift logbook",
+      "soe": "Sequence of events (SOE)"
     },
     "agg": {
       "avg": "Average",

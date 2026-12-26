@@ -173,7 +173,7 @@ function OrderCard({ asset }: { asset: number }) {
             <>
                 <section className="space-y-3 rounded-lg border bg-card p-4" aria-labelledby="panel-order">
                     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                        <h2 id="panel-order" className="text-lg font-semibold">{o.code}, {o.item}</h2>
+                        <h2 id="panel-order" className="text-lg font-semibold">{o.code}{o.item && `, ${o.item}`}</h2>
                         <StatusBadge status={o.status} />
                     </div>
                     <Progress value={o.progress} label={t('mes.orders.progress')} />

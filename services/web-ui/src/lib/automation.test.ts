@@ -101,6 +101,8 @@ describe('automation helpers', () => {
         expect(refused('(MBUS): meters are read, not commanded')).toEqual({ key: 'error_meter', params: { driver: 'MBUS' } });
         expect(refused('(BACNET_IP): analog-input points are not commanded (only outputs and values; never inputs or life safety)')).toEqual({ key: 'error_point_read', params: { driver: 'BACNET_IP' } });
         expect(refused('(OPCUA)')).toEqual({ key: 'error_driver_read', params: { driver: 'OPCUA' } });
+        expect(runNote("step 1: tag Boiler: supply cannot be written: this gateway's driver does not write values (OPCUA)"))
+            .toEqual({ key: 'error_tag', params: { tag: 'Boiler: supply', why: "this gateway's driver does not write values (OPCUA)" } });
         // One not foreseen keeps its own words, whole.
         expect(refused('(KNX_IP): bad group address')).toBe("this gateway's driver does not write values (KNX_IP): bad group address");
     });

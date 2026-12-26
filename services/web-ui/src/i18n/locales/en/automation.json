@@ -273,6 +273,7 @@
         "error_meter": "{{driver}} meters are read, not commanded",
         "error_downlink": "a {{driver}} device takes a downlink, not a write",
         "error_point_read": "this {{driver}} point is read, not commanded",
-        "error_driver_read": "the {{driver}} driver reads, it writes no values"
+        "error_driver_read": "the {{driver}} driver reads, it writes no values",
+        "error_tag": "{{tag}}: {{why}}"
     }
 }

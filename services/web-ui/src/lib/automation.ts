@@ -206,6 +206,8 @@ const DETAILS: [RegExp, string, string[]][] = [
     [/^written late: (\d+) event/, 'detail_late', ['n']],
     [/^exception:(.*)$/, 'source_exception', ['name']],
     [/^timeout: driver did not respond$/, 'error_timeout', []],
+    // Refused on saving: the reason after it is one of those below.
+    [/^(?:step \d+: )?tag (.+?) cannot be written: (.+)$/, 'error_tag', ['tag', 'why']],
     [/^this gateway's driver does not write values \((\w+)\)$/, 'error_driver_read', ['driver']],
     [/^this gateway's driver does not write values \((\w+)\): .* off for this gateway \(writes_enabled\)$/, 'error_writes_off', ['driver']],
     [/^this gateway's driver does not write values \((\w+)\): a calculated tag is computed/, 'error_calculated', ['driver']],

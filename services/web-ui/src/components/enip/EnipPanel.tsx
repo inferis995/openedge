@@ -64,7 +64,7 @@ export function EnipPanel({ gatewayId, gatewayName, open, onClose }: PanelProps)
           {(tag, row) => (
             <SourceRow {...row} name={tag.name} code detail={<span className="font-mono">{enipTypeLabel(tag)}</span>}
               count={withTags(t('mbus.panel.values', { count: tag.leaves.length }), tag.leaves.filter((l) => l.imported).length, t)}
-              actions={isAdmin && tag.leaves.length > 0 && (
+              actions={isAdmin && tag.leaves.some((l) => !l.imported) && (
                 <Button size="sm" variant="outline" onClick={() => importTags.mutate({ tags: [tag.name] })} disabled={importTags.isPending}>
                   {tag.leaves.length > 1 ? t('enip.panel.import_members') : t('gatewaysPage.scan.make_tag')}
                 </Button>

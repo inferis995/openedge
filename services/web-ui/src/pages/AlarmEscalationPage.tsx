@@ -466,7 +466,7 @@ function OnCallTab({ admin }: { admin: boolean }) {
                                                                     {t('alarmwf.oncall.override_row', { name: userName(users, o.user_id).startsWith('#') ? o.username : userName(users, o.user_id), from: fmt(o.starts_at), to: fmt(o.ends_at) })}
                                                                     {o.reason && <span className="text-muted-foreground"> ({o.reason})</span>}
                                                                 </span>
-                                                                {admin && <IconButton icon={X} size="sm" label={t('alarmwf.oncall.delete_override')} onClick={() => void removeOverride(s, o.id, o.username)} />}
+                                                                {admin && <IconButton icon={X} size="sm" label={t('common.delete')} onClick={() => void removeOverride(s, o.id, o.username)} />}
                                                             </li>
                                                         ))}
                                                     </ul>

@@ -5,6 +5,7 @@ import { AlertTriangle, X } from '@/components/icons';
 
 import type { Booking, ResourceAction, ResourceStatus } from '@/api/resources';
 import { TagPicker } from '@/components/automation/common';
+import { useNote } from '@/components/automation/useNote';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
@@ -22,6 +23,11 @@ export function FormField({ id, label, hint, className, children }: { id: string
     return <Field htmlFor={id} label={label} hint={hint} className={cn('min-w-0', className)}>{children}</Field>;
 }
 
+/** A part of a long form, with a line above it. */
+export function FormPart({ className, children }: { className?: string; children: ReactNode }) {
+    return <div className="min-w-0 border-t pt-4"><fieldset className={cn('grid gap-3', className)}>{children}</fieldset></div>;
+}
+
 /** A number that may have decimals, typed as text and read by typedNumber. A phone's digits have no minus: signed keeps its letters. */
 export function NumberInput({ signed, ...props }: ComponentProps<typeof Input> & { signed?: boolean }) {
     return <Input type="text" inputMode={signed ? 'text' : 'decimal'} autoComplete="off" {...props} />;
@@ -33,26 +39,26 @@ export function TagField({ label, value, onChange, hint, className }: {
 }) {
     const { t } = useTranslation();
     return (
-        <div role="group" aria-label={label} className={cn('grid min-w-0 content-start gap-1.5', className)}>
-            <span className="text-sm font-medium leading-none">{label}</span>
+        <div role="group" aria-label={label} className={cn('min-w-0', className)}><Field label={label} hint={hint}>
             <div className="flex min-w-0 gap-1">
                 <div className="min-w-0 flex-1"><TagPicker value={value ?? undefined} onChange={onChange} placeholder={t('res.form.no_tag')} /></div>
                 {value !== null && (
                     <IconButton icon={X} label={t('res.form.clear_tag', { label })} onClick={() => onChange(null)} />
                 )}
             </div>
-            {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-        </div>
+        </Field></div>
     );
 }
 
 /** What the server refused, said in the dialog: what was typed stays, to be corrected. */
 export function Refusal({ error }: { error: unknown }) {
     const { t } = useTranslation();
+    const note = useNote();
     if (!error) return null;
+    const { message } = formatApiError(error);
     return (
         <Alert variant="destructive"><AlertTriangle aria-hidden />
-            <AlertDescription className="break-words"><p className="font-medium">{t('res.refused')}</p><p>{formatApiError(error).message}</p></AlertDescription>
+            <AlertDescription className="break-words"><p className="font-medium">{t('res.refused')}</p><p>{note(message) || message}</p></AlertDescription>
         </Alert>
     );
 }

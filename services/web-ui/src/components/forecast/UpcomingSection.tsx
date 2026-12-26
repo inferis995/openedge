@@ -149,11 +149,11 @@ function QuestionCard({ q, now, onEdit }: { q: Question; now: number; onEdit: ()
             <header className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                     <h3 className="text-sm font-medium">{q.name || words}</h3>
-                    <p className="truncate text-xs text-muted-foreground">{[q.name && words, q.place].filter(Boolean).join(', ')}</p>
+                    <p className="truncate text-xs text-muted-foreground">{[q.name && words, q.place].filter(Boolean).join(' ')}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                     {q.notify && <span title={t('outlook.notifying')} className="p-1 text-muted-foreground"><BellRing className="size-4" /><span className="sr-only">{t('outlook.notifying')}</span></span>}
-                    {mine && <RowActions label={t('outlook.actions', { name: q.name || words })} actions={[
+                    {mine && <RowActions label={q.name || words} actions={[
                         { id: 'edit', label: t('outlook.edit'), icon: Pencil, onSelect: onEdit },
                         { id: 'remove', label: t('outlook.remove'), icon: Trash2, destructive: true, separatorBefore: true, onSelect: () => setRemoving(true) },
                     ]} />}

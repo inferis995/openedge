@@ -72,7 +72,6 @@
     "remove": "Elimina",
     "remove_q": "Eliminare «{{name}}»?",
     "edit": "Modifica",
-    "actions": "Azioni per {{name}}",
     "notifying": "Avviso attivo",
     "not_recorded": "Questo tag non registra lo storico, e senza storico non si può prevedere. Attivalo nella scheda del tag.",
     "nothing_to_ask": "Su questo tag non c'è niente da prevedere: servono valori numerici o acceso/spento.",

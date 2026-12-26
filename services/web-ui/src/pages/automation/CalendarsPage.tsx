@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from '@/components/icons';
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trash2 } from '@/components/icons';
 
 import { automationApi, type AutomationCalendar, type CalendarEntry, type EntryKind } from '@/api/automation';
 import { PickOrg } from '@/components/buildings/common';
