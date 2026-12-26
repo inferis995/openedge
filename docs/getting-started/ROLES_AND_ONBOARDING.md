@@ -27,6 +27,38 @@ Valutatore (role=assessor, org_id=N o NULL)
  └── Altrove è un Utente di organizzazione (docs/modules/ASSESSMENT.md)
 ```
 
+## Account limitati ad alcuni siti o aree
+
+Un utente o un amministratore di organizzazione può essere limitato ad alcuni
+**siti**, ad alcune **aree** o a entrambi (allora vale solo l'incrocio: le aree
+scelte che stanno nei siti scelti). Si imposta in *Impostazioni › Utenti*,
+oppure con:
+
+```bash
+openedge users create --org 2 --username linea1 --password '<almeno 12 caratteri>' --area 3
+openedge users limit linea1 --site 1 --site 2     # sostituisce i limiti di prima
+openedge users limit linea1 --all                 # toglie i limiti
+```
+
+Il limite lo applica il server a ogni richiesta, qualunque sia la strada: pagine,
+app, API, i3X, CLI e agenti MCP che lavorano con quell'account.
+
+| | Account limitato |
+|---|---|
+| **Vede e comanda** | gateway, tag, valori dal vivo e storici, trend, allarmi, sinottici, ricette, sequenze, OEE, previsioni, contatori, risorse prenotate, HACCP dei suoi siti e delle sue aree. Le notifiche sul telefono arrivano solo per i suoi allarmi |
+| **Vede in parte** | un sinottico o una ricetta che tocca anche altre aree si apre senza quella parte e non si può modificare né eseguire |
+| **Vede come tutti** | i documenti dell'organizzazione: ordini di produzione, pianificazione, fermi, manutenzione, qualità, ore, turni, registri NIS2 e inventario OT. Possono nominare macchine di altre aree |
+| **Non ha** | ciò che riguarda l'organizzazione intera: utenti, registro delle attività, rapporti, regole, tag calcolati, importazione ed esportazione dei tag, inventario, impostazioni, collegamento MQTT del browser. Risponde `403` con `"code": "plant_scope"` e la pagina lo dice |
+
+- **Cambiare i limiti ha effetto subito** sulle richieste, ed entro 30 secondi
+  sui valori dal vivo delle pagine già aperte.
+- **Un sito o un'area non si elimina finché qualcuno vede solo quello**: senza,
+  il suo account resterebbe senza limiti. La risposta (`409`) dice di chi si
+  tratta.
+- L'amministratore globale non può essere limitato.
+- La separazione tra **organizzazioni** resta un'altra cosa, e più forte: per
+  clienti diversi si usano organizzazioni diverse, non aree della stessa.
+
 ## Cosa può fare l'amministratore di organizzazione senza chiamarvi
 
 Tutto dal pannello **Infrastruttura** (icona del server nella barra laterale):

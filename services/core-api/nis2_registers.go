@@ -93,7 +93,7 @@ func registerNIS2Registers(router *gin.Engine, database *sql.DB, rs *reports.Ser
 
 	go nis2Every(database, node, "nis2-registers", envDuration("OPENEDGE_NIS2_REGISTERS_TICK", 10*time.Minute), func(ctx context.Context) {
 		res, err := st.RunReminders(ctx, modules.OrgsWithout(ctx, database, modules.NIS2Registers), func(ctx context.Context, r *nis2reg.Reminder) error {
-			return nis2Send(ctx, database, &nis2Message{OrgID: r.OrgID, UserIDs: r.UserIDs, Channels: r.Channels, Subject: r.Subject(), Body: r.Body(), Urgent: r.Urgent()})
+			return sendNotice(ctx, database, &notice{OrgID: r.OrgID, UserIDs: r.UserIDs, Channels: r.Channels, Subject: r.Subject(), Body: r.Body(), Urgent: r.Urgent()})
 		})
 		if err != nil {
 			log.Printf("[NIS2] registers' reminders: %v", err)

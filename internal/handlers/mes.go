@@ -133,6 +133,19 @@ func idParam(c *gin.Context, name string) (int64, bool) {
 	return id, true
 }
 
+// numericParam is a parameter of the path that is an id, for a handler that
+// passes it on as text, the way everybody writes it. PostgreSQL reads "0x15"
+// and "2_1" as 21 too: what one check did not take for a number would be one
+// to the query after it.
+func numericParam(c *gin.Context, name string) (string, bool) {
+	id, err := strconv.Atoi(c.Param(name))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid " + name})
+		return "", false
+	}
+	return strconv.Itoa(id), true
+}
+
 func intQuery(c *gin.Context, name string) int {
 	v, _ := strconv.Atoi(c.Query(name))
 	return v

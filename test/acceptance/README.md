@@ -160,3 +160,11 @@ everybody sees (and again after a change), the confirmation carrying a field
 back to the ERP, CSV export and import line by line, a PDF report with
 custom columns, the CLI and MCP, a field deleted and restored with its
 values, and another organization seeing none of it.
+
+It also checks an account limited to an area (`plant_scope.sh`,
+docs/getting-started/ROLES_AND_ONBOARDING.md): two areas of the same site
+with a gateway, tags and a machine each, and an administrator limited to the
+first. It sees and writes its own area only, and naming the other in a way
+that does not look like it is refused too: a number in base 16, a body with
+another `Content-Type`, a word and a number, a scene, a condition that reads a
+tag by name, a machine by its path, an alarm among the targets of an action.

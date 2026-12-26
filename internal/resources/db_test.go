@@ -528,7 +528,7 @@ func TestCustomers(t *testing.T) {
 		"D;SALA 1;;;"+f.t0(13, 0)+";;;", "E;SALA 1;Verdi;;"+f.t0(60, 0)+";;;")
 	_, err := f.st.SaveBooking(f.ctx, 2, Record{FExternalID: "A", FCustomer: "Rivale", FStart: f.t0(9, 0)}, "test")
 	f.must(err)
-	got, err := f.st.Customers(f.ctx, 1, f.day, f.day.Add(24*time.Hour))
+	got, err := f.st.Customers(f.ctx, 1, f.day, f.day.Add(24*time.Hour), nil)
 	f.must(err)
 	expect(t, "customers", words(got), "[Bianchi Rossi]")
 }

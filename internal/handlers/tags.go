@@ -1719,6 +1719,17 @@ func (h *TagsHandler) Release(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "MQTT client not available"})
 		return
 	}
+	// Giving a command back changes what the plant does, like a write: a tag
+	// whose setpoints are signed (Compliance pack) has its release signed too.
+	sig, ok := signatureGate(c, orgID, &esign.Target{Action: esign.ActionTagWrite, RecordType: "tag_write",
+		RecordID: strconv.Itoa(tag.ID), Content: map[string]interface{}{"tag_id": tag.ID, "code": tag.Code, "release": true}, TagID: tag.ID})
+	if !ok {
+		return
+	}
+	details := map[string]interface{}{"tag_id": tag.ID, "code": tag.Code, "gateway_id": tag.GatewayID}
+	if sig != nil {
+		details["signature_id"] = sig.ID
+	}
 	cmd := models.NewWriteCommand(tag.ID, tag.Code, nil, tag.DataType)
 	cmd.Release = true
 	payload, _ := json.Marshal(cmd)
@@ -1726,7 +1737,7 @@ func (h *TagsHandler) Release(c *gin.Context) {
 	audit.Log(c, h.db, audit.Entry{
 		Action:  "tag.release",
 		Success: err == nil,
-		Details: map[string]interface{}{"tag_id": tag.ID, "code": tag.Code, "gateway_id": tag.GatewayID},
+		Details: details,
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to publish the release"})

@@ -141,11 +141,11 @@ func nis2Every(db *sql.DB, node *cluster.Node, name string, period time.Duration
 
 // nis2Notify sends an incident's deadline warning.
 func nis2Notify(ctx context.Context, db *sql.DB, al *nis2.Alert) error {
-	return nis2Send(ctx, db, &nis2Message{OrgID: al.OrgID, UserIDs: al.UserIDs, Channels: al.Channels, Subject: al.Subject(), Body: al.Body(), Urgent: al.Threshold <= 1})
+	return sendNotice(ctx, db, &notice{OrgID: al.OrgID, UserIDs: al.UserIDs, Channels: al.Channels, Subject: al.Subject(), Body: al.Body(), Urgent: al.Threshold <= 1})
 }
 
-// nis2Message is a warning of the incidents or of the registers.
-type nis2Message struct {
+// notice is a warning to people of an organization.
+type notice struct {
 	OrgID         int
 	UserIDs       []int
 	Channels      []string
@@ -153,12 +153,12 @@ type nis2Message struct {
 	Urgent        bool
 }
 
-// nis2Send sends a warning: by email to the people it names (the
+// sendNotice sends a warning: by email to the people it names (the
 // platform's SMTP relay), and through the channels the organization chose
 // (Web Push to the contacts' phones; Telegram, Slack, Teams, PagerDuty as
 // configured in Impostazioni › Notifiche). A channel not configured is no
 // error; the others' errors are returned.
-func nis2Send(ctx context.Context, db *sql.DB, m *nis2Message) error {
+func sendNotice(ctx context.Context, db *sql.DB, m *notice) error {
 	want := map[string]bool{}
 	for _, c := range m.Channels {
 		want[c] = true
@@ -204,11 +204,11 @@ func nis2Send(ctx context.Context, db *sql.DB, m *nis2Message) error {
 		}
 	}
 	if len(errs) > 0 {
-		return &nis2NotifyError{msg: strings.Join(errs, "; ")}
+		return &noticeError{msg: strings.Join(errs, "; ")}
 	}
 	return nil
 }
 
-type nis2NotifyError struct{ msg string }
+type noticeError struct{ msg string }
 
-func (e *nis2NotifyError) Error() string { return e.msg }
+func (e *noticeError) Error() string { return e.msg }

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	_ "github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 )
 
 // Without organization mode, or without a database, a driver keeps the
@@ -54,6 +56,21 @@ func TestDriverMQTTLoginPerOrganization(t *testing.T) {
 	u, p, org := driverMQTTLogin(ctx, db, "organization", 1, "core-api", "admin", 0)
 	if u != "org-1" || p != "secret-1" || org != 1 {
 		t.Errorf("gateway 1: %s %s %d", u, p, org)
+	}
+	t.Setenv("ENCRYPTION_KEY", "0123456789abcdef0123456789abcdef")
+	sealed, err := crypto.Seal("secret-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE org_mqtt_credentials SET password = $1`, sealed); err != nil {
+		t.Fatal(err)
+	}
+	if u, p, _ = driverMQTTLogin(ctx, db, "organization", 1, "core-api", "admin", 0); u != "org-1" || p != "secret-1" {
+		t.Errorf("stored encrypted: %s %s", u, p)
+	}
+	t.Setenv("ENCRYPTION_KEY", "fedcba9876543210fedcba9876543210")
+	if u, p, _ = driverMQTTLogin(ctx, db, "organization", 1, "core-api", "admin", 0); u != "core-api" || p != "admin" {
+		t.Errorf("stored with another key: %s %s", u, p)
 	}
 	u, _, org = driverMQTTLogin(ctx, db, "organization", 2, "core-api", "admin", 0)
 	if u != "core-api" || org != 0 {

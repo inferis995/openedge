@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"net/http"
@@ -100,7 +101,7 @@ func (h *InvitesHandler) Create(c *gin.Context) {
 		INSERT INTO user_invites (org_id, email, role, token, created_by)
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id, expires_at, email`
-	err = h.db.QueryRowContext(c.Request.Context(), insertQ, orgID, req.Email, req.Role, token, callerID).
+	err = h.db.QueryRowContext(c.Request.Context(), insertQ, orgID, req.Email, req.Role, inviteDigest(token), callerID).
 		Scan(&id, &expiresAt, &email)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create invite"})
@@ -121,6 +122,13 @@ func (h *InvitesHandler) Create(c *gin.Context) {
 		Token:     token,
 		ExpiresAt: expiresAt.UTC().Format(time.RFC3339),
 	})
+}
+
+// inviteDigest is what user_invites.token holds of an invitation's link: the
+// link opens an account, and a copy of the database must not.
+func inviteDigest(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // AcceptInviteRequest is the body for POST /api/auth/accept-invite.
@@ -188,7 +196,7 @@ func (h *InvitesHandler) AcceptInvite(c *gin.Context) {
 		FROM user_invites
 		WHERE token = $1 AND accepted_at IS NULL AND expires_at > NOW()
 		FOR UPDATE`
-	err = tx.QueryRowContext(ctx, lookupQ, req.Token).Scan(&inv.id, &inv.orgID, &inv.role, &inv.email)
+	err = tx.QueryRowContext(ctx, lookupQ, inviteDigest(req.Token)).Scan(&inv.id, &inv.orgID, &inv.role, &inv.email)
 	if err == sql.ErrNoRows {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invite token is invalid or has expired"})
 		return

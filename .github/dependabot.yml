@@ -168,11 +168,9 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
     ignore:
-      # Redis 8 changed licence and redis-stack is folded into it: a decision, not
+      # Redis 8 changed licence: a decision, not
       # a bump. TimescaleDB keeps its -pg16 suffix, so PostgreSQL does not move.
       - dependency-name: "redis"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "redis/redis-stack"
         update-types: ["version-update:semver-major"]
 
   # ── Forecaster (Python) ───────────────────────────────────────────────────

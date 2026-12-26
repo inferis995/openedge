@@ -1,6 +1,8 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useAuthStore } from '@/stores/useAuthStore';
+import i18n from '@/i18n';
+import { isPlantScopeRefusal, usePlantScopeStore } from '@/stores/usePlantScopeStore';
 import { requestSignature, withSignature, RETRY_CODES, type SignatureRequirement } from '@/lib/signature';
 
 // Extend InternalAxiosRequestConfig to include metadata
@@ -8,6 +10,14 @@ interface CustomAxiosRequestConfig extends InternalAxiosRequestConfig {
     metadata?: {
         startTime: number;
     };
+}
+
+declare module 'axios' {
+    interface AxiosRequestConfig {
+        /** Asked by the frame of every page, not by the page: a refusal of
+         *  the account's limits says nothing about what the page shows. */
+        ofTheFrame?: boolean;
+    }
 }
 
 // Create API client with base URL
@@ -113,6 +123,14 @@ api.interceptors.response.use(
             // The account still has the default password; RequireAuth shows
             // the change-password screen instead of the page.
             useAuthStore.getState().requirePasswordChange();
+        } else if (isPlantScopeRefusal(error.response?.data)) {
+            // Not a fault. The person reads it in their language, wherever
+            // the page shows what the server said.
+            const refusal = error.response.data;
+            refusal.error = i18n.t(refusal.whole_organization ? 'plantScope.whole' : 'plantScope.outside');
+            if (error.config?.method === 'get' && !error.config.ofTheFrame) {
+                usePlantScopeStore.getState().leftOut(window.location.pathname);
+            }
         } else if (error.response?.status === 403) {
             console.error('403 Forbidden - Organization access denied. Check X-Organization-ID header.');
         } else if (error.response?.status === 401) {

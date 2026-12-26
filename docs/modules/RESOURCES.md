@@ -384,8 +384,9 @@ le 23:50 è del giorno dopo, una partenza alle 10:30 per le 11:00 del 17 è del 
 ## Inviare le prenotazioni con una chiave API
 
 Il sistema che tiene le prenotazioni può inviarle da sé, con una chiave API
-dell'organizzazione (Impostazioni › Sicurezza › Chiavi API). Se conosce i nomi
-dei campi di OpenEdge non serve un connettore:
+dell'organizzazione che ha il permesso *Risorse prenotate* (`resources`,
+[API.md](../reference/API.md#chiavi-api)). Se conosce i nomi dei campi di
+OpenEdge non serve un connettore:
 
 ```bash
 curl -X POST https://openedge.example.com/api/resources/ingest/bookings \
@@ -539,7 +540,7 @@ utente dell'organizzazione.
 | GET; POST, PUT, DELETE | `/connectors`, `/connectors/{id}` | membro; admin | |
 | POST | `/connectors/{id}/run`, `/connectors/{id}/import` | admin | legge l'URL, importa un file |
 | GET | `/charges`, `/savings`, `/kpis` `?from=&to=` | membro | predefinito gli ultimi 30 giorni |
-| POST | `/ingest/bookings`, `/ingest/connectors/{id}` | chiave API | |
+| POST | `/ingest/bookings`, `/ingest/connectors/{id}` | chiave API `resources` (`X-API-Key`) | |
 
 `from` e `to` sono RFC 3339 o `AAAA-MM-GG`, al massimo 400 giorni. Una data sola
 è la mezzanotte UTC: per il mese dell'impianto si scrive l'orario con il fuso.
@@ -551,6 +552,12 @@ prenotazione sono degli amministratori. Una prenotazione che comincia adesso
 accende la risorsa: chi prenota può accendere ciò che è prenotabile, e nient'altro. Una
 chiave API può solo inviare prenotazioni. Ogni modifica fatta da una persona
 resta nell'audit (`resources.*`).
+
+Un account [limitato ad alcuni siti o aree](../getting-started/ROLES_AND_ONBOARDING.md#account-limitati-ad-alcuni-siti-o-aree)
+vede, prenota e forza le risorse con il sito e i tag nei suoi, e quelle senza
+sito né tag. Delle altre non vede le prenotazioni né può farne. Addebiti,
+risparmio, indicatori, connettori e modifiche alle impostazioni riguardano
+l'organizzazione intera e per lui non ci sono.
 
 CLI: `openedge resources …`. MCP: `list_bookings`, `save_booking`,
 `list_resources`, `set_resource_mode`, `get_resource_charges`,

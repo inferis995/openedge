@@ -165,6 +165,10 @@ un token già ruotato revoca l'intera famiglia. Due scope:
 Un token senza `openedge:write` riceve `403 insufficient_scope` su qualsiasi
 richiesta che modifica dati: il controllo è nel middleware delle API, non
 nelle descrizioni dei tool, quindi regge comunque venga istruito il modello.
+Lo stesso vale per un account
+[limitato ad alcuni siti o aree](../getting-started/ROLES_AND_ONBOARDING.md#account-limitati-ad-alcuni-siti-o-aree):
+l'agente che lavora con quell'account vede e comanda solo la sua parte
+dell'impianto.
 
 `--allow-origin` è vuoto per default e **qualsiasi** Origin del browser viene
 rifiutato finché non se ne indica uno. È voluto: un server MCP su localhost

@@ -193,9 +193,9 @@ func TestPreflightCatchesEachDefectClass(t *testing.T) {
 		"ALLOWED_ORIGINS": "https://app.example.com",
 		"JWT_SECRET":      strings.Repeat("a", 64), "POSTGRES_PASSWORD": strings.Repeat("b", 32),
 		"MQTT_ADMIN_PASSWORD": strings.Repeat("c", 32), "ENCRYPTION_KEY": strings.Repeat("d", 32),
-		"GRAFANA_ADMIN_PASSWORD": strings.Repeat("e", 24),
+		"GRAFANA_ADMIN_PASSWORD":          strings.Repeat("e", 24),
 		"OPENEDGE_INITIAL_ADMIN_PASSWORD": strings.Repeat("f", 20),
-		"SWAGGER_ENABLED": "false", "BACKUP_SCHEDULE": `"0 3 * * *"`,
+		"SWAGGER_ENABLED":                 "false", "BACKUP_SCHEDULE": `"0 3 * * *"`,
 	}
 
 	cases := []struct {

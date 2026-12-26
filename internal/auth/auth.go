@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"os"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
 	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -57,6 +59,18 @@ func validateTOTPWithCounter(secret, code string) (bool, int64) {
 		}
 	}
 	return false, 0
+}
+
+// openTOTP is the TOTP secret behind users.totp_secret. One that cannot be read
+// (another ENCRYPTION_KEY than the one it was stored with) matches no code: the
+// recovery codes still work, and an administrator can reset the account's MFA.
+func openTOTP(userID int, stored string) string {
+	secret, err := crypto.Open(stored)
+	if err != nil {
+		slog.Error("the MFA secret of an account cannot be read: its codes are refused", "user_id", userID, "err", err)
+		return ""
+	}
+	return secret
 }
 
 func validateTOTP(secret, code string) bool {
@@ -381,7 +395,7 @@ func (s *Service) CompleteMFALogin(ctx context.Context, mfaToken, code, ipAddres
 		return nil, lockErr
 	}
 
-	totpOK, matchedCounter := validateTOTPWithCounter(totpSecret, code)
+	totpOK, matchedCounter := validateTOTPWithCounter(openTOTP(user.ID, totpSecret), code)
 	// Replay guard: a TOTP code stays arithmetically valid for the whole skew window,
 	// so without this a code observed once (shoulder-surfed, phished, logged by a
 	// proxy) could be submitted again. Counters must strictly increase.

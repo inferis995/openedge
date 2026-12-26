@@ -113,12 +113,17 @@ func (h *OrganizationsHandler) Create(c *gin.Context) {
 			log.Printf("[ORG] MQTT login of organization %d's web UI not on the broker yet: %v", org.ID, viewerErr)
 		}
 
+		sealed, sealErr := sealAll(mqttPass, uiPass)
+		if sealErr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store the organization's MQTT credentials"})
+			return
+		}
 		// Store credentials so edge manager can pull them via the config API
 		if _, err := tx.ExecContext(c.Request.Context(),
 			`INSERT INTO org_mqtt_credentials (org_id, username, password, ui_username, ui_password)
 			 VALUES ($1, $2, $3, $4, $5)
 			 ON CONFLICT (org_id) DO UPDATE SET username = $2, password = $3, ui_username = $4, ui_password = $5`,
-			org.ID, mqttUser, mqttPass, uiUser, uiPass,
+			org.ID, mqttUser, sealed[0], uiUser, sealed[1],
 		); err != nil {
 			log.Printf("[ORG] failed to store the MQTT credentials of organization %d: %v", org.ID, err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store the organization's MQTT credentials"})
@@ -384,6 +389,17 @@ func (h *OrganizationsHandler) getGatewayIDsForOrg(orgID int) ([]int, error) {
 	return ids, nil
 }
 
+// organizationFirst is deleted before the rest of an organization ($1).
+var organizationFirst = []string{
+	`DELETE FROM quality_nc_defects d USING quality_nc n WHERE n.id = d.nc_id AND n.org_id = $1`,
+	`DELETE FROM cmms_wo_parts p USING cmms_work_orders w WHERE w.id = p.wo_id AND w.org_id = $1`,
+	`DELETE FROM labor_entries WHERE org_id = $1`,
+	`DELETE FROM batches WHERE org_id = $1`,
+	`DELETE FROM retention_policies WHERE org_id = $1`,
+	`DELETE FROM tenant_statements WHERE org_id = $1`,
+	`DELETE FROM users WHERE org_id = $1`,
+}
+
 // Delete handles DELETE /api/organizations/{id}
 // @Summary Delete an organization
 // @Description Delete an organization by ID (cascades to sites, areas, gateways, tags)
@@ -468,8 +484,15 @@ func (h *OrganizationsHandler) Delete(c *gin.Context) {
 	}
 	defer tx.Rollback()
 
-	// 1. Alarms table was removed in migration 004, so skipping relevant deletion step if code wasn't updated.
-	// We proceed directly to deleting dependent entities in order.
+	// 1. What points at something else of the organization without letting go
+	// of it (no ON DELETE), and the accounts: they end with their organization.
+	for _, q := range organizationFirst {
+		if _, err = tx.ExecContext(c.Request.Context(), q, idInt); err != nil {
+			log.Printf("[ORG] deleting organization %d: %v (%s)", idInt, err, q)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete the organization's records"})
+			return
+		}
+	}
 
 	// 2. Delete Tags
 	_, err = tx.Exec(`

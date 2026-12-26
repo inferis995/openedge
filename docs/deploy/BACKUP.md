@@ -12,8 +12,8 @@ si ripristina dall'altra.
 
 **Cosa c'è nel backup**: tutto il database (configurazione, utenti, storico,
 allarmi, documenti). **Cosa non c'è**: il file `.env` del server. Tienine una
-copia altrove: senza `ENCRYPTION_KEY` le password dei PLC e dei servizi salvate
-nel database non si leggono più.
+copia altrove: senza `ENCRYPTION_KEY` le password salvate nel database non si
+leggono più ([che cosa succede](DISASTER_RECOVERY.md#se-la-encryption_key-è-persa)).
 
 ## Orario
 

@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 type OEEExportHandler struct {
@@ -204,7 +205,7 @@ func (h *OEEExportHandler) ExportLossTreeCSV(c *gin.Context) {
 }
 
 func (h *OEEExportHandler) ExportProfilesCSV(c *gin.Context) {
-	profiles := h.oee.loadEnabledProfilesFor(oeeOrg(c))
+	profiles := h.oee.loadEnabledProfilesFor(oeeOrg(c), plantscope.From(c))
 
 	h.writeCSV(c, "oee_profiles.csv", func(w *csvWriter) {
 		w.row("ID", "Nome", "Descrizione", "Area", "Abilitato",

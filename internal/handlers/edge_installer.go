@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"fmt"
@@ -16,6 +15,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ralph/industrial-edge-middleware/internal/apikeys"
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
+	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/migrations"
 )
 
@@ -85,23 +87,15 @@ func (h *EdgeInstallerHandler) Download(c *gin.Context) {
 		return
 	}
 
-	// Generate a dedicated API key for this edge deployment.
-	pfxBytes := make([]byte, 4)
-	secBytes := make([]byte, 16)
-	if _, err = rand.Read(pfxBytes); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "key generation failed"})
+	// Load MQTT credentials — may be empty if DynSec is not configured.
+	var mqttUser, mqttPass string
+	_ = h.db.QueryRowContext(c.Request.Context(),
+		`SELECT username, password FROM org_mqtt_credentials WHERE org_id = $1`, orgID,
+	).Scan(&mqttUser, &mqttPass)
+	if mqttPass, err = crypto.Open(mqttPass); err != nil {
+		c.JSON(http.StatusConflict, gin.H{"error": "the organization's MQTT password was stored with another ENCRYPTION_KEY and cannot be read (docs/deploy/DISASTER_RECOVERY.md)"})
 		return
 	}
-	if _, err = rand.Read(secBytes); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "key generation failed"})
-		return
-	}
-	prefix := "oe_" + hex.EncodeToString(pfxBytes)
-	// 128 random bits: a fast digest is enough, there is nothing to guess.
-	text := prefix + "_" + hex.EncodeToString(secBytes)
-	h256 := sha256.Sum256([]byte(text))
-	keyHash := hex.EncodeToString(h256[:])
-	keyName := "edge-" + time.Now().UTC().Format("20060102-150405")
 
 	// Every download is a box, and gets an identity. Without one, a second
 	// installation in the same organization would pull every gateway the first
@@ -120,11 +114,12 @@ func (h *EdgeInstallerHandler) Download(c *gin.Context) {
 		return
 	}
 
-	_, err = h.db.ExecContext(c.Request.Context(),
-		`INSERT INTO org_api_keys (org_id, name, key_prefix, key_hash, edge_agent_id)
-		 VALUES ($1, $2, $3, $4, $5)`,
-		orgID, keyName, prefix, keyHash, agentID,
-	)
+	// Its own key, which opens only what a box needs and lasts as long as the
+	// box: nobody is there to change it.
+	username, _ := middleware.GetUsername(c)
+	key := apikeys.Key{OrgID: orgID, Name: "edge-" + time.Now().UTC().Format("20060102-150405"),
+		Scopes: []string{apikeys.Edge}, AgentID: agentID, CreatedBy: username}
+	text, err := apikeys.Create(c.Request.Context(), h.db, &key)
 	if err != nil {
 		// The agent row would otherwise linger as a box that does not exist,
 		// and the count of boxes is what decides whether the assignment rule
@@ -134,12 +129,7 @@ func (h *EdgeInstallerHandler) Download(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create API key"})
 		return
 	}
-
-	// Load MQTT credentials — may be empty if DynSec is not configured.
-	var mqttUser, mqttPass string
-	_ = h.db.QueryRowContext(c.Request.Context(),
-		`SELECT username, password FROM org_mqtt_credentials WHERE org_id = $1`, orgID,
-	).Scan(&mqttUser, &mqttPass)
+	auditAPIKey(c, h.db, "api-keys.create", &key)
 
 	// A password for the box's own broker, different for every installation.
 	localPass := make([]byte, 18)
@@ -491,12 +481,6 @@ services:
       - "127.0.0.1:11883:1883"
     restart: unless-stopped
 
-  redis:
-    image: {{.Image "redis"}}
-    volumes:
-      - redis_data:/data
-    restart: unless-stopped
-
   postgres:
     image: {{.Image "postgres"}}
     environment:
@@ -570,7 +554,6 @@ services:
 
 volumes:
   mosquitto_data:
-  redis_data:
   postgres_data:
 `
 

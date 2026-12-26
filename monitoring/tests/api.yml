@@ -81,7 +81,7 @@ tests:
         values: '100x9 700x60'
       - series: 'redis_uptime_in_seconds{job="redis", instance="redis-exporter:9121"}'
         values: '0+60x9 0+60x60'
-      - series: 'broker_uptime{job="mosquitto", instance="mosquitto-exporter:9234"}'
+      - series: 'broker_uptime{job="mosquitto", instance="core-api:8081"}'
         values: '0+60x9 0+60x60'
     promql_expr_test:
       - expr: sum by (alertname, job) (ALERTS{alertstate="firing", alertname!="Watchdog"})
@@ -98,7 +98,7 @@ tests:
         values: '100x4 400x4 700x4 1000x20'
       - series: 'redis_uptime_in_seconds{job="redis", instance="redis-exporter:9121"}'
         values: '0+60x4 0+60x4 0+60x4 0+60x20'
-      - series: 'broker_uptime{job="mosquitto", instance="mosquitto-exporter:9234"}'
+      - series: 'broker_uptime{job="mosquitto", instance="core-api:8081"}'
         values: '0+60x4 0+60x4 0+60x4 0+60x20'
     promql_expr_test:
       - expr: sum by (alertname, job) (ALERTS{alertstate="firing", alertname!="Watchdog"})

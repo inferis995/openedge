@@ -18,14 +18,17 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	_ "github.com/ralph/industrial-edge-middleware/docs/reference/api"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms/workflow"
+	"github.com/ralph/industrial-edge-middleware/internal/apikeys"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
 	"github.com/ralph/industrial-edge-middleware/internal/bg"
+	"github.com/ralph/industrial-edge-middleware/internal/brokerstats"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/connectors"
@@ -42,6 +45,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 	"github.com/ralph/industrial-edge-middleware/internal/push"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
@@ -433,6 +437,9 @@ func main() {
 		}
 		return v, err
 	}
+	// An account limited to some sites or areas stays inside them, whatever
+	// the route: what it names is checked, what is elsewhere is left out.
+	middleware.PlantGuard = plantscope.Guard(database, middleware.GetUserID)
 	authService := auth.NewService(database)
 	// Report download links are signed with a key derived from the JWT
 	// secret (internal/reports/link.go).
@@ -977,6 +984,7 @@ func main() {
 			users.PUT("/:id", usersHandler.Update)
 			users.DELETE("/:id", usersHandler.Delete)
 			users.POST("/:id/unlock", usersHandler.Unlock)
+			users.DELETE("/:id/mfa", usersHandler.ResetMFA)
 		}
 
 		// CSV reports — operator-facing exports for history, alarms and the
@@ -1389,6 +1397,9 @@ func main() {
 		// Tenant billing, occupancy, special systems (docs/modules/TENANT_BILLING.md,
 		// OCCUPANCY.md, SPECIAL_SYSTEMS.md).
 		registerTenantsOccupancySpecial(router, database, haNode)
+		go runJob(database, haNode, "api-keys", envDuration("OPENEDGE_API_KEYS_TICK", time.Hour), func(ctx context.Context) {
+			warnOfExpiringKeys(ctx, database)
+		})
 		// Bulk engineering: templates, EDE, Project Haystack (docs/modules/ENGINEERING.md).
 		registerEngineering(router, database, mqttClient)
 		// Shift logbook and sequence of events (docs/modules/SHIFT_LOG.md, docs/modules/SOE.md).
@@ -1585,7 +1596,7 @@ func main() {
 		// Edge managers call this on startup to get their gateway config + MQTT creds.
 		edgeConfigHandler := handlers.NewEdgeConfigHandler(database)
 		edge := api.Group("/edge")
-		edge.Use(middleware.RequireAPIKey(database))
+		edge.Use(middleware.RequireAPIKey(database, apikeys.Edge))
 		{
 			edge.GET("/config", edgeConfigHandler.Get)
 		}
@@ -1659,7 +1670,7 @@ func main() {
 		// to every box that ever ran, which is why no installation has ever
 		// shown a heartbeat or picked up an OTA update.
 		edgeUpdate := api.Group("/edge")
-		edgeUpdate.Use(middleware.RequireAPIKey(database))
+		edgeUpdate.Use(middleware.RequireAPIKey(database, apikeys.Edge))
 		{
 			edgeUpdate.GET("/update-check", updatesH.EdgeUpdateCheck)
 			edgeUpdate.POST("/update-status", updatesH.EdgeUpdateStatus)
@@ -1718,6 +1729,9 @@ func main() {
 	// Last, now that whoever handles the messages is ready for them. In the
 	// background: the API does not wait for a broker.
 	bg.Go("mqtt connect", func() { connectBroker("MQTT", mqttClient) })
+	broker := brokerstats.Watch(&mqttCfg)
+	defer broker.Close()
+	prometheus.MustRegister(broker)
 	if cloudMqttClient != nil {
 		bg.Go("cloud mqtt connect", func() { connectBroker("cloud MQTT", cloudMqttClient) })
 	}

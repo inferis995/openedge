@@ -11,13 +11,13 @@ import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import {
-    Download, Key, UserPlus, WifiOff, Copy, Trash2, RefreshCw, Eye, EyeOff,
+    Download, UserPlus, WifiOff, Copy, Trash2, RefreshCw,
     Webhook as WebhookIcon,
 } from 'lucide-react';
 import { organizationsApi } from '@/api/organizations';
+import { ApiKeysSection } from '@/components/settings/ApiKeysSection';
 import { OidcSettingsPanel } from '@/components/settings/OidcSettingsPanel';
 import EdgeBoxesPanel from '@/components/EdgeBoxesPanel';
-import { apiKeysApi, ApiKey } from '@/api/apiKeys';
 import { invitesApi } from '@/api/invites';
 import { webhooksApi, Webhook, WEBHOOK_EVENTS, WebhookEvent } from '@/api/webhooks';
 import { showApiSuccess, showApiError } from '@/lib/api-error-handler';
@@ -52,37 +52,6 @@ export default function OrgSettingsSections({ org, section }: Props) {
         queryFn: () => organizationsApi.getEdgeStatus(org.id),
         enabled: section === 'edge',
         refetchInterval: section === 'edge' ? 30_000 : false,
-    });
-
-    // ── API Keys ──────────────────────────────────────────────────────────────
-    const { data: apiKeys = [], isFetching: keysFetching } = useQuery({
-        queryKey: ['api-keys', org.id],
-        queryFn: () => apiKeysApi.list(org.id),
-        enabled: section === 'apikeys',
-    });
-
-    const [newKeyName, setNewKeyName] = useState('');
-    const [shownKey, setShownKey] = useState<string | null>(null);
-    const [revealedKey, setRevealedKey] = useState(false);
-
-    const createKeyMutation = useMutation({
-        mutationFn: () => apiKeysApi.create(org.id, newKeyName || 'default'),
-        onSuccess: (data) => {
-            qc.invalidateQueries({ queryKey: ['api-keys', org.id] });
-            setShownKey(data.full_key);
-            setNewKeyName('');
-            setRevealedKey(false);
-        },
-        onError: (e) => showApiError(e, t('orgInfra.key_create_failed')),
-    });
-
-    const revokeKeyMutation = useMutation({
-        mutationFn: (keyId: number) => apiKeysApi.revoke(org.id, keyId),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: ['api-keys', org.id] });
-            showApiSuccess(t('orgInfra.key_revoked'));
-        },
-        onError: (e) => showApiError(e, t('orgInfra.key_revoke_failed')),
     });
 
     const copyToClipboard = useCallback((text: string) => {
@@ -159,8 +128,6 @@ export default function OrgSettingsSections({ org, section }: Props) {
         setWhEvents(prev => prev.includes(ev) ? prev.filter(e => e !== ev) : [...prev, ev]);
     };
 
-    const activeKeys = apiKeys.filter((k: ApiKey) => !k.revoked_at);
-
     return (
         <>
                     {/* ── EDGE TAB ─────────────────────────────────────────── */}
@@ -233,105 +200,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                         </div>
                     </div>)}
 
-                    {/* ── API KEYS TAB ─────────────────────────────────────── */}
-                    {section === 'apikeys' && (<div className="space-y-4">
-                        {/* New key revealed after creation */}
-                        {shownKey && (
-                            <div className="rounded-lg border border-status-warning/30 bg-status-warning/10 p-4 space-y-2">
-                                <p className="text-sm font-semibold text-status-warning">
-                                    {t('orgInfra.key_save_now')}
-                                </p>
-                                <div className="flex items-center gap-2">
-                                    <code className="flex-1 rounded bg-background px-2 py-1 text-xs font-mono border">
-                                        {revealedKey ? shownKey : shownKey.replace(/./g, '•')}
-                                    </code>
-                                    <Button variant="ghost" size="icon" onClick={() => setRevealedKey(v => !v)}>
-                                        {revealedKey ? <EyeOff size={14} /> : <Eye size={14} />}
-                                    </Button>
-                                    <Button variant="ghost" size="icon" onClick={() => copyToClipboard(shownKey)}>
-                                        <Copy size={14} />
-                                    </Button>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Create new key */}
-                        <div className="rounded-lg border bg-card p-4 space-y-3">
-                            <p className="text-sm font-medium">{t('orgInfra.key_create_title')}</p>
-                            <div className="flex max-w-xl gap-2">
-                                <Input
-                                    placeholder={t('orgInfra.key_name_placeholder')}
-                                    value={newKeyName}
-                                    onChange={(e) => setNewKeyName(e.target.value)}
-                                    className="flex-1"
-                                />
-                                <Button
-                                    onClick={() => createKeyMutation.mutate()}
-                                    disabled={createKeyMutation.isPending}
-                                    className="gap-2 shrink-0"
-                                >
-                                    <Key size={14} />
-                                    {createKeyMutation.isPending ? t('orgInfra.creating') : t('common.create')}
-                                </Button>
-                            </div>
-                        </div>
-
-                        {/* Active keys list */}
-                        {activeKeys.length > 0 && (
-                            <div className="rounded-md border">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>{t('common.name')}</TableHead>
-                                            <TableHead>{t('orgInfra.col_prefix')}</TableHead>
-                                            <TableHead>{t('common.created_at')}</TableHead>
-                                            <TableHead>{t('orgInfra.col_last_used')}</TableHead>
-                                            <TableHead className="w-[60px]" />
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {activeKeys.map((k: ApiKey) => (
-                                            <TableRow key={k.id}>
-                                                <TableCell className="font-medium text-sm">{k.name}</TableCell>
-                                                <TableCell>
-                                                    <code className="text-xs bg-muted px-1.5 py-0.5 rounded">
-                                                        {k.key_prefix}…
-                                                    </code>
-                                                </TableCell>
-                                                <TableCell className="text-xs text-muted-foreground">
-                                                    {new Date(k.created_at).toLocaleDateString(i18n.language)}
-                                                </TableCell>
-                                                <TableCell className="text-xs text-muted-foreground">
-                                                    {k.last_used_at
-                                                        ? formatRelativeTime(k.last_used_at)
-                                                        : t('orgInfra.never')}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        className="h-9 sm:h-7 w-9 sm:w-7 text-status-critical hover:text-status-critical hover:bg-status-critical/10"
-                                                        onClick={async () => {
-                                                            if (await confirmAction({ title: i18n.t('ask.revoke_key'), description: i18n.t('ask.revoke_key_desc'), confirmLabel: i18n.t('ask.revoke'), destructive: true })) {
-                                                                revokeKeyMutation.mutate(k.id);
-                                                            }
-                                                        }}
-                                                    >
-                                                        <Trash2 size={13} />
-                                                    </Button>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            </div>
-                        )}
-
-                        {!keysFetching && activeKeys.length === 0 && !shownKey && (
-                            <EmptyState icon={Key} className="rounded-lg border border-dashed"
-                                title={t('settingsUx.empty.keys_title')} description={t('settingsUx.empty.keys_desc')} />
-                        )}
-                    </div>)}
+                    {section === 'apikeys' && <ApiKeysSection orgId={org.id} />}
 
                     {/* ── INVITES TAB ──────────────────────────────────────── */}
                     {section === 'invites' && (<div className="space-y-4">
@@ -490,7 +359,8 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                                 {wh.last_triggered_at ? (
                                                     <span className={wh.last_status_code && wh.last_status_code >= 200 && wh.last_status_code < 300
                                                         ? 'text-status-good' : 'text-status-critical'}>
-                                                        {wh.last_status_code} · {formatRelativeTime(wh.last_triggered_at)}
+                                                        {wh.last_status_code ? `${wh.last_status_code} · ` : ''}{formatRelativeTime(wh.last_triggered_at)}
+                                                        {wh.last_error && <span className="block max-w-[260px] truncate" title={wh.last_error}>{wh.last_error}</span>}
                                                     </span>
                                                 ) : '—'}
                                             </TableCell>

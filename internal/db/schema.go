@@ -255,6 +255,17 @@ func MigrateOther(cfg Config) error { //nolint:gocritic // a copy is wanted: the
 	return errors.New(t.st.Reason)
 }
 
+// grantDriversHere gives the drivers' role of this database its rights.
+func grantDriversHere(ctx context.Context, conn *sql.Conn) {
+	var database string
+	if err := conn.QueryRowContext(ctx, `SELECT current_database()`).Scan(&database); err != nil {
+		return
+	}
+	if err := grantDrivers(ctx, conn, DriverRole(database)); err != nil {
+		log.Printf("[DB] the rights of the drivers: %v", err)
+	}
+}
+
 // migrateOnce is one run, start to end, and answers the state it leaves.
 func (t *schemaTracker) migrateOnce(db *sql.DB) string {
 	started := time.Now()
@@ -339,6 +350,8 @@ func (t *schemaTracker) migrateOnce(db *sql.DB) string {
 		if server := t.serverOf(db); server != "" {
 			grantServer(ctx, m, server)
 		}
+		grantDriversHere(ctx, conn)
+		sealSecrets(ctx, conn)
 	}
 	stopWatch()
 

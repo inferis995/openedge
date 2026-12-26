@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -58,6 +59,9 @@ type BookingFilter struct {
 	From, To time.Time
 	Resource string
 	Customer string
+	// Not are the codes of the resources left out: those elsewhere than where
+	// the account is limited to.
+	Not []string
 	// Limit is 0 for every one.
 	Limit int
 }
@@ -78,6 +82,10 @@ func (st *Store) ListBookings(ctx context.Context, org int, f *BookingFilter) ([
 		args = append(args, strings.TrimSpace(f.Customer))
 		q += fmt.Sprintf(" AND lower(customer) = lower($%d)", len(args))
 	}
+	if len(f.Not) > 0 {
+		args = append(args, pq.Array(f.Not))
+		q += fmt.Sprintf(" AND resource <> ALL($%d)", len(args))
+	}
 	q += ` ORDER BY from_at, id`
 	if f.Limit > 0 {
 		q += fmt.Sprintf(" LIMIT %d", f.Limit)
@@ -86,10 +94,10 @@ func (st *Store) ListBookings(ctx context.Context, org int, f *BookingFilter) ([
 }
 
 // Customers are the names the bookings of [from, to) are charged to, each
-// once, the last to book first.
-func (st *Store) Customers(ctx context.Context, org int, from, to time.Time) ([]string, error) {
+// once, the last to book first; not are the codes of the resources left out.
+func (st *Store) Customers(ctx context.Context, org int, from, to time.Time, not []string) ([]string, error) {
 	rows, err := st.DB.QueryContext(ctx, `SELECT customer FROM resource_bookings WHERE org_id = $1 AND to_at > $2 AND from_at < $3 AND customer <> ''
-		GROUP BY customer ORDER BY max(from_at) DESC, customer LIMIT 2000`, org, from, to)
+		AND resource <> ALL($4) GROUP BY customer ORDER BY max(from_at) DESC, customer LIMIT 2000`, org, from, to, pq.Array(append([]string{}, not...)))
 	if err != nil {
 		return nil, err
 	}
@@ -320,6 +328,29 @@ func (st *Store) SaveBooking(ctx context.Context, org int, rec Record, source st
 			ORDER BY from_at, id LIMIT 20`, org, b.Resource, b.From, b.To, b.ID)
 	}
 	return out, err
+}
+
+// About is the codes of the resources a booking saved with these fields takes
+// or took: the one it names, and the one of the booking it changes.
+func (st *Store) About(ctx context.Context, org int, rec Record) ([]string, error) {
+	var out []string
+	if c := code(rec[FResource]); c != "" {
+		out = append(out, c)
+	}
+	id := strings.TrimSpace(rec[FExternalID])
+	if id == "" || strings.ContainsRune(id, 0) {
+		return out, nil
+	}
+	b, err := oneBooking(ctx, st.DB, `WHERE org_id = $1 AND external_id = $2`, org, id)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return out, nil
+	case err != nil:
+		return nil, err
+	case b.Resource != "":
+		out = append(out, b.Resource)
+	}
+	return out, nil
 }
 
 // DeleteBooking deletes a booking.

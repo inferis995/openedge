@@ -765,6 +765,7 @@ func runAutoMigrations(db Execer) {
 	}
 
 	// Migration: user_invites — org admin invites users via one-time link (7d TTL).
+	// `token` holds the link's digest (handlers.inviteDigest, sealSecrets).
 	userInvites := []string{
 		`CREATE TABLE IF NOT EXISTS user_invites (
 			id          SERIAL PRIMARY KEY,
@@ -1610,6 +1611,7 @@ func runAutoMigrations(db Execer) {
 			log.Printf("Warning: edge agent migration: %v", err)
 		}
 	}
+	MigrateAPIKeys(context.Background(), db)
 
 	// A box's scope: what it polls besides the gateways assigned to it. See
 	// internal/edgesync/assignment.go.
@@ -1719,6 +1721,8 @@ func runAutoMigrations(db Execer) {
 			log.Printf("Warning: ota updates migration: %v", err)
 		}
 	}
+
+	migrateAccountReferences(db)
 
 	// Migration: historian retention days setting
 	historianSeed := `
@@ -1911,6 +1915,7 @@ func runAutoMigrations(db Execer) {
 	// the energy meters, the CMMS and the MES they are about.
 	MigrateForecastOutlook(context.Background(), db)
 	MigrateNotifications(context.Background(), db) // the queue of the notifications (docs/modules/ALARMS.md)
+	migrateDriverSettings(context.Background(), db)
 }
 
 // migrateUNS adds what the Unified Namespace (internal/uns, docs/adr/

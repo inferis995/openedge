@@ -83,8 +83,13 @@ curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash
 **2. Configurare il DNS**: `app.yourdomain.com → A → YOUR-VPS-IP`
 
 **3. Installare in Coolify**:
-- New Project → Add Resource → Docker Compose → incollare `docker-compose.coolify.yml`
-- Impostare le variabili d'ambiente nella UI di Coolify
+- New Project → New Resource → Public Repository, ramo `master`, Build Pack
+  "Docker Compose", file `/docker-compose.coolify.yml`. Non basta incollare il
+  file: servono le cartelle `mosquitto/` e `migrations/` del repository
+- Impostare nella UI di Coolify `PUBLIC_HOST`, `POSTGRES_PASSWORD`,
+  `MQTT_ADMIN_PASSWORD`, `REDIS_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_KEY`
+  (esattamente 32 caratteri: `openssl rand -hex 16`) e
+  `OPENEDGE_INITIAL_ADMIN_PASSWORD`
 - Impostare il dominio su `https://app.yourdomain.com` → Deploy
 
 **4. MQTT/TLS (porta 8883)**: incollare `deploy/coolify-traefik-mqtt.yml` in:
@@ -145,6 +150,33 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 Da lì in poi `make update` passa al rilascio più recente. Senza accesso a GitHub, un
 registro interno si indica con `OPENEDGE_IMAGE_REGISTRY=registro.interno/openedge-`.
 
+### Su un server senza internet
+
+Le reti degli impianti spesso non arrivano a internet. Si prepara un file solo, con le
+immagini di un rilascio e tutto il resto, su un PC che ci arriva e che ha Docker:
+
+```bash
+make offline-bundle RELEASE=4.0.0                    # tutti i driver, HTTPS e monitoraggio
+make offline-bundle RELEASE=4.0.0 DRIVERS="modbus s7" WITH="forecast" OUTPUT=/media/chiavetta
+```
+
+Se sul PC c'è `cosign` controlla anche le firme delle immagini. Sul server serve solo
+Docker con il plugin compose (2.24.4 o più recente); `make`, git e internet no:
+
+```bash
+tar -xf openedge-4.0.0-offline-amd64.tar
+sudo openedge-4.0.0-offline-amd64/install.sh          # in /opt/openedge, o la cartella indicata
+```
+
+Controlla che la copia sia integra, carica le immagini, genera le password, avvia e
+mostra l'accesso. **Con il pacchetto di una versione più recente lo stesso comando
+aggiorna**: fa prima un backup e torna indietro da solo se la nuova versione non
+funziona, come `make update` ([Aggiornare e tornare indietro](DISASTER_RECOVERY.md#aggiornare-e-tornare-indietro)).
+
+Il file `.tar.sha256` accanto al pacchetto serve a chi lo riceve per altra via:
+`sha256sum -c openedge-4.0.0-offline-amd64.tar.sha256`. I pesi del modello Timestral
+si portano a parte ([Previsioni](../modules/FORECASTING.md#server-senza-internet)).
+
 ### Le immagini di PostgreSQL, Redis, Mosquitto e Caddy
 
 Hanno una versione precisa nei file compose e cambiano con gli aggiornamenti di
@@ -160,7 +192,7 @@ Notifiche. Il profilo `monitoring` aggiunge misure, grafici, log e una
 quarantina di regole di avviso:
 
 ```bash
-make monitoring-up           # on-prem: Prometheus, Grafana, Alertmanager, Loki, Alloy e 4 exporter
+make monitoring-up           # on-prem: Prometheus, Grafana, Alertmanager, Loki, Alloy e 3 exporter
 make vps-up-monitoring       # VPS: lo stesso, con i requisiti aggiuntivi
 make monitoring-test-alert   # manda un avviso di prova ai canali configurati
 make monitoring-down         # ferma il monitoraggio, non l'impianto
@@ -197,12 +229,41 @@ allarmi e comandi riprendono da soli, senza riavvii.
 - **Senza Redis** `/ready` risponde 503 e i gateway risultano *sconosciuti*, non
   fuori linea; i valori in tempo reale tornano da soli quando Redis risponde di
   nuovo.
+- **Password di Redis** (`REDIS_PASSWORD`): la genera `make setup-env`, anche su
+  un'installazione che non l'aveva. Per cambiarla basta scriverne un'altra in
+  `.env` e ripetere `make up`: Redis tiene solo i valori correnti.
 - **Volume di Mosquitto perso o broker nuovo**: i login MQTT di organizzazioni,
   interfaccia web e sistemi esterni, con password e permessi, vengono ricreati
   dal database entro un minuto. Il database e la `ENCRYPTION_KEY` bastano.
 - **Modifiche alla configurazione fatte senza broker**: ogni driver confronta la
   propria configurazione con il database una volta al minuto e si aggiorna da
   solo.
+
+## Che cosa può fare un driver
+
+Un driver parla con apparecchi che OpenEdge non controlla. Se un apparecchio
+compromesso ne sfruttasse un difetto, dal driver si raggiungerebbe solo quello
+che il driver usa:
+
+| | che cosa riceve |
+|---|---|
+| Database | un ruolo suo, `<database>_openedge_driver`: legge gateway, tag e soglie, scrive allarmi, scansioni e registro delle attività. Non vede utenti, password, token né le altre tabelle; delle impostazioni vede solo quelle dei driver |
+| `ENCRYPTION_KEY` | solo i driver OPC UA e wireless M-Bus, che leggono un segreto salvato cifrato |
+| Broker | il login dell'organizzazione del gateway (`DRIVER_MQTT_CREDENTIALS`) |
+| Redis | niente: non riceve la password (il driver Redis usa quella dell'apparecchio che legge) |
+| Server | nessun privilegio Linux (`cap_drop: ALL`, `no-new-privileges`), utente non root, disco in sola lettura tranne la sua coda, al massimo 512 processi |
+
+Il ruolo lo crea `driver-manager` al primo avvio, con una password ricavata da
+quella del server: non c'è niente da configurare, e cambiando la password del
+database cambia anche questa. I permessi sulle tabelle nuove arrivano con gli
+aggiornamenti, e dopo un ripristino si ridanno da soli.
+
+Se il ruolo del server non può creare ruoli (un PostgreSQL gestito da altri), i
+driver usano il login del server e il log di `driver-manager` lo dice: dare
+`CREATEROLE` a quel ruolo, oppure `DRIVER_DB_CREDENTIALS=platform` se va bene
+così. Un driver vede la configurazione di connessione di tutti i gateway del
+database, non solo del suo: su un server condiviso tra più aziende è il limite
+da conoscere.
 
 ## Schema del database e migrazioni
 

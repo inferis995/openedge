@@ -15,6 +15,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // Batch is a batch: a control recipe (a copy of an approved master recipe
@@ -490,6 +491,9 @@ type BatchInput struct {
 	// Parameters: values of the formula other than the defaults.
 	Parameters   map[string]string `json:"parameters"`
 	PlannedStart *time.Time        `json:"planned_start"`
+	// Plant is what the account making it may see: a unit elsewhere is not
+	// chosen, and refused when it is asked for.
+	Plant *plantscope.Scope `json:"-"`
 }
 
 // CreateBatch makes a batch of an approved recipe version: its control
@@ -527,7 +531,7 @@ func (s *Store) CreateBatch(ctx context.Context, org int, in *BatchInput, by Act
 	if err = checkSize(size, v.UOM); err != nil {
 		return nil, err
 	}
-	units, unitTags, err := s.bindUnits(ctx, org, &v.Procedure, in.Units)
+	units, unitTags, err := s.bindUnits(ctx, org, &v.Procedure, in.Units, in.Plant)
 	if err != nil {
 		return nil, err
 	}
@@ -627,16 +631,46 @@ func (s *Store) changed(org int, b *Batch, ev string, ph *PhaseRun, previous str
 	}
 }
 
+// keepUnits leaves in a class the units an account may see: the machine's
+// area and every tag of the unit are the account's.
+func keepUnits(ctx context.Context, c *EquipmentClass, plant *plantscope.Scope) error {
+	kept := c.Units[:0]
+	for _, u := range c.Units {
+		tags := make([]int, 0, len(u.Tags))
+		for _, id := range u.Tags {
+			tags = append(tags, id)
+		}
+		out, err := plant.Outside(ctx, tags...)
+		if err != nil {
+			return err
+		}
+		mine, err := plant.MaySee(ctx, "assets", u.AssetID)
+		if err != nil {
+			return err
+		}
+		if mine && len(out) == 0 {
+			kept = append(kept, u)
+		}
+	}
+	c.Units = kept
+	return nil
+}
+
 // bindUnits chooses the unit of each unit procedure: the one asked, or the
 // class's only unit; it must be a unit of the class with a tag for every key
 // the unit procedure uses.
-func (s *Store) bindUnits(ctx context.Context, org int, p *Procedure, asked map[string]int) (map[string]int, map[string]map[string]int, error) {
+func (s *Store) bindUnits(ctx context.Context, org int, p *Procedure, asked map[string]int, plant *plantscope.Scope) (map[string]int, map[string]map[string]int, error) {
 	classes, err := s.ListClasses(ctx, org)
 	if err != nil {
 		return nil, nil, err
 	}
 	byID := map[int]*EquipmentClass{}
 	for i := range classes {
+		if plant.Limited() {
+			if err = keepUnits(ctx, &classes[i], plant); err != nil {
+				return nil, nil, err
+			}
+		}
 		byID[classes[i].ID] = &classes[i]
 	}
 	for k := range asked {

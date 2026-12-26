@@ -1,0 +1,5 @@
+{
+  "errorCodes": {
+    "accounts_limited_to_it": "These accounts are limited to this and to nothing else: {{accounts}}. Without it they would see everything. Change what they may see first, in Users."
+  }
+}

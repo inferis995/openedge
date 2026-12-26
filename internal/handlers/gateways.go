@@ -449,6 +449,7 @@ func (h *GatewaysHandler) List(c *gin.Context) {
 // @Param X-Organization-ID header int true "Organization ID"
 // @Param id path int true "Gateway ID"
 // @Success 200 {object} GatewayWithHealth
+// @Failure 400 {object} map[string]string "Invalid id"
 // @Failure 403 {object} map[string]string "Forbidden"
 // @Failure 404 {object} map[string]string "Gateway not found"
 // @Failure 500 {object} map[string]string "Server error"
@@ -461,7 +462,10 @@ func (h *GatewaysHandler) Get(c *gin.Context) {
 		return
 	}
 
-	id := c.Param("id")
+	id, ok := numericParam(c, "id")
+	if !ok {
+		return
+	}
 
 	var gateway models.Gateway
 	var agent sql.NullInt64
@@ -509,6 +513,7 @@ func (h *GatewaysHandler) Get(c *gin.Context) {
 // @Param X-Organization-ID header int true "Organization ID"
 // @Param id path int true "Gateway ID"
 // @Success 204 "Gateway deleted"
+// @Failure 400 {object} map[string]string "Invalid id"
 // @Failure 403 {object} map[string]string "Forbidden"
 // @Failure 404 {object} map[string]string "Gateway not found"
 // @Failure 500 {object} map[string]string "Server error"
@@ -521,7 +526,10 @@ func (h *GatewaysHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	id := c.Param("id")
+	id, ok := numericParam(c, "id")
+	if !ok {
+		return
+	}
 
 	// Check if gateway exists and check ownership
 	var gatewayOrgID int

@@ -64,7 +64,11 @@
       "err_password": "La password deve avere almeno 12 caratteri.",
       "password_help": "Almeno 12 caratteri. Comunicala alla persona per un canale sicuro.",
       "write_help": "vale per i comandi dalle API e dall'esploratore i3X.",
-      "perms_desc": "Un utente vede i dati dei siti che gli sono assegnati; questi permessi gli aprono le azioni. Un amministratore li ha tutti."
+      "perms_desc": "Un utente vede i dati dei siti che gli sono assegnati; questi permessi gli aprono le azioni. Un amministratore li ha tutti.",
+      "reset_mfa": "Azzera la verifica in due passaggi",
+      "reset_mfa_title": "Azzerare la verifica in due passaggi di {{name}}?",
+      "reset_mfa_desc": "Serve a chi ha perso il telefono e i codici di recupero. Accertati che sia davvero questa persona a chiederlo: dopo, per entrare basta la password finché non la configura di nuovo.",
+      "mfa_was_reset": "{{name}} può entrare con la password e configurarla di nuovo"
     },
     "perm_group": {
       "plant": "Impianto",
@@ -182,11 +186,37 @@
       "docs_cesmii": "Lo standard i3X di CESMII",
       "open_explorer": "Apri l'esploratore"
     },
+    "api_keys": {
+      "opens": "A cosa serve",
+      "name_placeholder": "Per esempio: calendario sale riunioni",
+      "lifetime": "Durata",
+      "days_365": "Un anno",
+      "days_90": "90 giorni",
+      "days_30": "30 giorni",
+      "days_0": "Senza scadenza",
+      "expires": "Scadenza",
+      "no_end": "Nessuna",
+      "expired_on": "Scaduta il {{date}}",
+      "show": "Mostra la chiave",
+      "hide": "Nascondi la chiave",
+      "scope": {
+        "occupancy": "Calendario",
+        "resources": "Risorse prenotate",
+        "special-systems": "Sistemi speciali",
+        "edge": "Scatola edge"
+      },
+      "scope_help": {
+        "occupancy": "Un calendario che invia le prenotazioni delle sale.",
+        "resources": "Un sistema che invia le prenotazioni delle risorse: banchine, laboratori, sale.",
+        "special-systems": "Una centrale antincendio, antintrusione o accessi che invia i suoi eventi.",
+        "edge": "Legge la configurazione dei gateway, password comprese. Il pacchetto di installazione di una scatola ne crea già una."
+      }
+    },
     "empty": {
       "apps_title": "Nessuna app collegata",
       "apps_desc": "Qui compaiono le app esterne a cui hai dato accesso con il tuo account (OAuth), per esempio un assistente o un sistema di reportistica. Puoi revocarle in ogni momento.",
       "keys_title": "Nessuna chiave API",
-      "keys_desc": "Una chiave permette a una scatola edge o a un sistema esterno di usare l'API dell'organizzazione. Creane una per ogni sistema, così potrai revocarla da sola.",
+      "keys_desc": "Una chiave permette a un sistema esterno di inviare dati a OpenEdge e apre solo ciò che scegli. Creane una per ogni sistema, così potrai revocarla da sola.",
       "webhooks_title": "Nessun webhook",
       "webhooks_desc": "Un webhook chiama un tuo indirizzo HTTP quando succede qualcosa (un allarme, una scatola edge che va offline). Aggiungine uno qui sopra.",
       "forwards_title": "Nessun inoltro",

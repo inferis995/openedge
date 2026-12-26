@@ -12,6 +12,8 @@
 #                      what was written since then is lost
 #   --no-fetch         the new code (or the new images, loaded with docker load) is
 #                      already on this server: for a plant without internet
+#   --code ARCHIVE     the files of the new version, whose images are here already: what
+#                      scripts/offline-install.sh does with a package
 #   --no-backup        no backup first (NOT recommended)
 #   --standby-paused   on the active server of a pair: keepalived is stopped on the
 #                      standby, which would otherwise take over during the restart
@@ -30,7 +32,7 @@ export OE_TAG=UPDATE
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
 . "$(cd "$(dirname "$0")" && pwd)/lib/common.sh"
 
-CHECK=0 YES=0 BACKUP=1 FETCH=1 PAUSED=0 TO="" MODE=update ROLLBACK_DB=0 TIMEOUT=900
+CHECK=0 YES=0 BACKUP=1 FETCH=1 PAUSED=0 TO="" CODE="" MODE=update ROLLBACK_DB=0 TIMEOUT=900
 STATE_DIR="${OE_ROOT}/backups/.update"
 STATE="${STATE_DIR}/state"
 STAMP=$(date +%Y%m%d%H%M%S)
@@ -44,6 +46,7 @@ parse_args() {
             --yes | -y)    YES=1; shift ;;
             --no-backup)   BACKUP=0; shift ;;
             --no-fetch)    FETCH=0; shift ;;
+            --code)        CODE=$(abspath "${2:?--code needs an archive}"); FETCH=0; shift 2 ;;
             --standby-paused) PAUSED=1; shift ;;
             --to)          TO=${2:?--to needs a version}; shift 2 ;;
             --rollback)    MODE=rollback; shift ;;
@@ -91,7 +94,9 @@ with_broker_config() { # COMMAND...
     if [ "$(id -u)" = 0 ] || [ ! -d "$dir" ] || [ -w "$dir" ]; then "$@"; return; fi
     image=$(docker inspect -f '{{.Image}}' "$(service_container postgres -a)")
     owner=$(stat -c '%u:%g' "$dir")
-    while IFS= read -r f; do files+=("/config/$(basename "$f")"); done < <(git_ ls-files mosquitto/config)
+    while IFS= read -r f; do files+=("/config/$(basename "$f")"); done < <(
+        if is_git; then git_ ls-files mosquitto/config
+        else tar -tzf "$CODE" | sed -n 's|^\./||; \|^mosquitto/config/[^/][^/]*$|p'; fi)
     docker run --rm --network none --user 0 -v "${dir}:/config" --entrypoint chown "$image" "$(id -u):$(id -g)" /config "${files[@]}"
     "$@" || rc=$?
     docker run --rm --network none --user 0 -v "${dir}:/config" --entrypoint chown "$image" "$owner" /config "${files[@]}"
@@ -209,7 +214,13 @@ save_state() {
             echo "IMAGE=${name} ${id}"
         done
     } > "${STATE}.new"
+    # Without git nothing else remembers the files that the archive replaces.
+    [ -z "$CODE" ] || tar -tzf "$CODE" | while IFS= read -r name; do
+        [ ! -f "${OE_ROOT}/${name}" ] || printf '%s\n' "$name"
+    done | tar -C "$OE_ROOT" -czf "${STATE}.new.code.tar.gz" -T -
 }
+# put_code ARCHIVE: its files, over those of this folder.
+put_code() { CODE=$1 with_broker_config tar -C "$OE_ROOT" --no-same-owner -xzf "$1"; }
 drop_kept_images() { # those kept by this run, or with -v those of the runs before
     docker images --format '{{.Repository}}:{{.Tag}}' "$KEEP" | { grep "$@" ":${STAMP}-" || true; } |
         while read -r name; do docker rmi "$name" >/dev/null 2>&1 || true; done
@@ -217,6 +228,8 @@ drop_kept_images() { # those kept by this run, or with -v those of the runs befo
 commit_state() {
     mv "${STATE}.new" "$STATE"
     mv "${STATE}.new.env" "${STATE}.env"
+    rm -f "${STATE}.code.tar.gz"
+    [ -z "$CODE" ] || mv "${STATE}.new.code.tar.gz" "${STATE}.code.tar.gz"
     # The images of the version before the previous one are not needed any more.
     drop_kept_images -v
 }
@@ -230,10 +243,11 @@ restore_images() { # STATE_FILE: the names point again to the images of before
 undo_preparation() {
     [ -z "$HEAD" ] || [ "$(git_ rev-parse HEAD)" = "$HEAD" ] || with_broker_config move_code "$HEAD" "$BRANCH" ||
         warn "the code is at the new version: go back with git checkout ${BRANCH:-$HEAD}"
+    [ ! -f "${STATE}.new.code.tar.gz" ] || put_code "${STATE}.new.code.tar.gz"
     cat "${STATE}.new.env" > "${OE_ROOT}/.env"
     restore_images "${STATE}.new"
     drop_kept_images
-    rm -f "${STATE}.new" "${STATE}.new.env"
+    rm -f "${STATE}.new" "${STATE}.new.env" "${STATE}.new.code.tar.gz"
 }
 
 # timescale_of_image IMAGE: the TimescaleDB it brings.
@@ -275,6 +289,8 @@ rollback() {
     if [ "$(state_get SOURCE)" = git ] || { is_git && [ -n "$commit" ]; }; then
         with_broker_config move_code "$commit" "$branch" ||
             die "git could not go back to ${commit}. Do it by hand (git checkout ${commit}) and run --rollback again."
+    elif [ -f "${STATE}.code.tar.gz" ]; then
+        put_code "${STATE}.code.tar.gz" || die "the files of before could not be put back: they are in ${STATE}.code.tar.gz"
     fi
     cat "${STATE}.env" > "${OE_ROOT}/.env"
     restore_images "$STATE"
@@ -292,6 +308,7 @@ rollback() {
     COMPOSE=(docker compose)
     compose_init
     compose_add_profiles
+    stop_outdated
     "${COMPOSE[@]}" up -d --remove-orphans || warn "not every service started."
     wait_ready || {
         warn "the previous version is not ready either. Look at: ${COMPOSE[*]} logs --tail 100 core-api"
@@ -317,6 +334,26 @@ rollback() {
 
 # ── Start and check ──────────────────────────────────────────────────────────
 compose_add_profiles() { local p; for p in "${OE_PROFILES[@]}"; do COMPOSE+=(--profile "$p"); done; }
+
+# stop_outdated: the services whose file in this folder is newer than they are. They read
+# it when they start, and `up`, which looks at what the compose files say of a container,
+# would leave them running with the old one; stopped, it starts them again.
+stop_outdated() {
+    local service files id started
+    while read -r service files; do
+        id=$(service_container "$service" --filter status=running)
+        [ -n "$id" ] || continue
+        started=$(date -d "$(docker inspect -f '{{.State.StartedAt}}' "$id")" +%s) || continue
+        # shellcheck disable=SC2086 # several files
+        [ -n "$(cd "$OE_ROOT" && find $files -newerct "@${started}" 2>/dev/null | head -n 1)" ] || continue
+        log "${service} starts again, to read its new configuration."
+        docker stop "$id" >/dev/null || true
+    done <<'EOT'
+postgres postgres/postgresql.conf
+mosquitto mosquitto/config/mosquitto.conf mosquitto/docker-entrypoint.sh
+caddy caddy/Caddyfile.onprem
+EOT
+}
 
 wait_ready() { # core-api answers /ready within TIMEOUT, or stops trying to start
     local deadline=$((SECONDS + TIMEOUT)) core="" told=0
@@ -393,6 +430,7 @@ update_timescale() { # core-api does it at start; this is for a core-api that co
 
 start_and_check() {
     local rc=0
+    stop_outdated
     "${COMPOSE[@]}" up -d --remove-orphans || rc=$?
     # A long migration makes core-api look unhealthy, and compose gives up on what
     # depends on it: wait for core-api first, then ask again.
@@ -419,7 +457,8 @@ get_code() {
     if [ "$SOURCE" = images ]; then
         edit_env OPENEDGE_IMAGE_TAG= "OPENEDGE_IMAGE_TAG=${TARGET}"
         # The compose files belong to the version too.
-        if is_git && [ "$FETCH" = 1 ]; then
+        if [ -n "$CODE" ]; then put_code "$CODE" || return 1
+        elif is_git && [ "$FETCH" = 1 ]; then
             with_broker_config move_code "refs/tags/v${TARGET}" "" || return 1
         elif [ "$FETCH" = 1 ]; then
             warn "this folder is not a git checkout: its compose files stay as they are. Copy those of
@@ -430,8 +469,8 @@ get_code() {
         else with_broker_config move_code "$TARGET" "" || return 1; fi
     fi
     # Settings a new version needs, with generated secrets.
-    if command -v make >/dev/null 2>&1; then make -s -C "$OE_ROOT" setup-env || return 1
-    elif command -v powershell.exe >/dev/null 2>&1; then powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/setup-env.ps1 || return 1; fi
+    if [ -f "${OE_ROOT}/scripts/setup-env.sh" ]; then bash "${OE_ROOT}/scripts/setup-env.sh" || return 1
+    elif command -v make >/dev/null 2>&1; then make -s -C "$OE_ROOT" setup-env || return 1; fi # an older version (--to)
     # It also replaces the example passwords, but here they are already those of the
     # database and of the broker: a new one in .env alone would lock everybody out.
     for key in POSTGRES_PASSWORD MQTT_ADMIN_PASSWORD GRAFANA_ADMIN_PASSWORD OPENEDGE_INITIAL_ADMIN_PASSWORD; do
@@ -500,6 +539,10 @@ main() {
     SOURCE=files
     if [[ $CORE_IMAGE == */* ]]; then SOURCE=images; elif [ -n "$HEAD" ]; then SOURCE=git; fi
 
+    [ -z "$CODE" ] || { [ "$SOURCE" = images ] && [ -z "$HEAD" ]; } ||
+        die "this installation was not made with a package, but from a git checkout or by building here.
+       Its images are loaded; to use them, see docker-compose.ghcr.yml."
+
     if [ "$MODE" = rollback ]; then
         [ -f "$STATE" ] || die "there is no update to go back from."
         [ "$YES" = 1 ] || ask "Go back to $(state_get VERSION), the version of before the update of $(state_get DATE)?" || die "nothing was done (--yes to do it without asking)."
@@ -540,7 +583,7 @@ ${answer}
     fi
 
     free=$(free_bytes "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null)" 2>/dev/null) || free=""
-    if [ -n "$free" ] && [ "$free" -lt $((6 * 1024 * 1024 * 1024)) ] && [ "${UPDATE_SKIP_SPACE_CHECK:-0}" != 1 ]; then
+    if [ -z "$CODE" ] && [ -n "$free" ] && [ "$free" -lt $((6 * 1024 * 1024 * 1024)) ] && [ "${UPDATE_SKIP_SPACE_CHECK:-0}" != 1 ]; then
         die "only $(human "$free") free on Docker's disk: the new images need about 6 GB.
        Free some (docker image prune, docker builder prune), or go on with UPDATE_SKIP_SPACE_CHECK=1"
     fi

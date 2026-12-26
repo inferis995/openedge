@@ -115,3 +115,39 @@ func TestAPICommandPassesTheBodyThrough(t *testing.T) {
 		t.Errorf("sent %s %s %v %q", s.method, s.path, s.body, s.ctype)
 	}
 }
+
+// Limiting an account keeps its name and its organization, which the API
+// replaces with what it is given.
+func TestUsersLimitKeepsTheRestOfTheUser(t *testing.T) {
+	var body map[string]interface{}
+	var path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_, _ = io.WriteString(w, `[{"id":7,"username":"mario","full_name":"Mario Rossi","org_id":2,"site_ids":[],"area_ids":[]}]`)
+			return
+		}
+		path = r.Method + " " + r.URL.Path
+		body = nil
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		_, _ = io.WriteString(w, `{"id":7,"username":"mario","site_ids":[1],"area_ids":[3]}`)
+	}))
+	defer srv.Close()
+	limit := func(args ...string) string {
+		userSites, userAreas, userAll = nil, nil, false
+		run(t, append([]string{"users", "limit", "--url", srv.URL, "--token", "tok"}, args...)...)
+		b, _ := json.Marshal(body)
+		return path + " " + string(b)
+	}
+	if got := limit("mario", "--site", "1", "--area", "3"); got != `PUT /api/users/7 {"area_ids":[3],"full_name":"Mario Rossi","org_id":2,"site_ids":[1]}` {
+		t.Error(got)
+	}
+	if got := limit("7", "--all"); got != `PUT /api/users/7 {"area_ids":[],"full_name":"Mario Rossi","org_id":2,"site_ids":[]}` {
+		t.Error(got)
+	}
+	if got := limitsOf(map[string]interface{}{"site_ids": []interface{}{1.0, 2.0}, "area_ids": []interface{}{3.0}}); got != "sites 1,2; areas 3" {
+		t.Error(got)
+	}
+	if got := limitsOf(map[string]interface{}{}); got != "everything" {
+		t.Error(got)
+	}
+}

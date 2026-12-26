@@ -25,4 +25,12 @@ FROM alpine:3.25
 RUN apk upgrade --no-cache
 RUN apk add --no-cache ca-certificates tzdata
 COPY --from=builder /driver-lorawan /driver-lorawan
+
+# Run as non-root user for security
+RUN adduser -D -u 1000 appuser
+# The driver's spool (internal/mqtt). Docker gives a new volume the owner this
+# directory has: without it the volume is root's and the driver, which is not,
+# runs without a spool.
+RUN mkdir -p /var/lib/openedge/spool && chown appuser /var/lib/openedge/spool
+USER appuser
 CMD ["/driver-lorawan"]

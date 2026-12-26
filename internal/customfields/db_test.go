@@ -250,7 +250,7 @@ func TestDBOrganizationsApart(t *testing.T) {
 	if err != nil || vals["lotto"] != int64(1) {
 		t.Fatalf("link by code: %v %v", vals, err)
 	}
-	if list, _ := s.LinkLookup(ctx, 2, customfields.Lot, "L-", nil); len(list) != 1 || list[0].Label != "L-B" {
+	if list, _ := s.LinkLookup(ctx, 2, customfields.Lot, "L-", nil, "TRUE"); len(list) != 1 || list[0].Label != "L-B" {
 		t.Fatalf("org 2 lookup: %+v", list)
 	}
 	// The typed copy is per organization: org 2's filters cannot reach it.

@@ -64,7 +64,11 @@
       "err_password": "The password needs at least 12 characters.",
       "password_help": "At least 12 characters. Give it to the person over a safe channel.",
       "write_help": "applies to commands from the APIs and the i3X explorer.",
-      "perms_desc": "A user sees the data of the sites assigned to them; these permissions open the actions. An administrator has them all."
+      "perms_desc": "A user sees the data of the sites assigned to them; these permissions open the actions. An administrator has them all.",
+      "reset_mfa": "Reset two-step verification",
+      "reset_mfa_title": "Reset the two-step verification of {{name}}?",
+      "reset_mfa_desc": "For somebody who lost the phone and the recovery codes. Make sure that it is really this person asking: afterwards the password is enough to log in, until they set it up again.",
+      "mfa_was_reset": "{{name}} can log in with the password and set it up again"
     },
     "perm_group": {
       "plant": "Plant",
@@ -182,11 +186,37 @@
       "docs_cesmii": "The CESMII i3X standard",
       "open_explorer": "Open the explorer"
     },
+    "api_keys": {
+      "opens": "Used for",
+      "name_placeholder": "For example: meeting room calendar",
+      "lifetime": "Lasts",
+      "days_365": "One year",
+      "days_90": "90 days",
+      "days_30": "30 days",
+      "days_0": "No expiry",
+      "expires": "Expiry",
+      "no_end": "None",
+      "expired_on": "Expired on {{date}}",
+      "show": "Show the key",
+      "hide": "Hide the key",
+      "scope": {
+        "occupancy": "Calendar",
+        "resources": "Booked resources",
+        "special-systems": "Special systems",
+        "edge": "Edge box"
+      },
+      "scope_help": {
+        "occupancy": "A calendar that sends the bookings of the rooms.",
+        "resources": "A system that sends the bookings of the resources: docks, laboratories, rooms.",
+        "special-systems": "A fire, intrusion or access control system that sends its events.",
+        "edge": "Reads the configuration of the gateways, passwords included. The installation package of a box already makes one."
+      }
+    },
     "empty": {
       "apps_title": "No connected apps",
       "apps_desc": "External apps you gave access to with your account (OAuth) show up here, for example an assistant or a reporting system. You can revoke them at any time.",
       "keys_title": "No API keys",
-      "keys_desc": "A key lets an edge box or an external system use the organization's API. Create one per system, so you can revoke it on its own.",
+      "keys_desc": "A key lets an external system send data to OpenEdge, and opens only what you choose. Make one per system, so that each can be revoked on its own.",
       "webhooks_title": "No webhooks",
       "webhooks_desc": "A webhook calls an HTTP address of yours when something happens (an alarm, an edge box going offline). Add one above.",
       "forwards_title": "No forwards",

@@ -1,6 +1,6 @@
 ---
 name: openedge-ops
-description: OpenEdge Operations — installa, configura e gestisce OpenEdge in produzione. Chiede sempre all'utente cosa vuole fare prima di agire. Supporta self-hosted/on-prem (Linux+Windows), on-prem multi-tenant dietro VPN Tailscale, VPS con Traefik, Coolify, edge profile. Commissioning da CLI (org, siti, aree, gateway, import tag da foglio, decoder MQTT, utenti). Data logger MQTT con payload binari (preset MiDo, storico nel pacchetto). Include driver industriali (Modbus/S7/OPC-UA/MQTT/LoRaWAN/BACnet-IP/KNX/M-Bus/IEC 104/DNP3), OpenEdge come server BACnet/IP e OPC UA (profilo servers), SSO OpenID Connect per organizzazione (Keycloak, Entra ID, Google, Okta), connettori ERP (SAP, Dynamics 365, Odoo, REST generico, preset Oracle/Infor/Epicor/Sage), moduli e pacchetti per organizzazione, checklist di go-live, multi-tenant, backup e ripristino, monitoring professionale (Prometheus+Grafana+AlertManager+Loki+4 exporter), OTA updates, security, MFA TOTP con recovery codes e mfa_required per org. Previsioni dei tag e salute delle macchine (motore statistico sempre attivo, Timestral su CPU opzionale con profilo compose forecast). ACL MQTT isolate per tenant.
+description: OpenEdge Operations — installa, configura e gestisce OpenEdge in produzione. Chiede sempre all'utente cosa vuole fare prima di agire. Supporta self-hosted/on-prem (Linux+Windows), on-prem multi-tenant dietro VPN Tailscale, VPS con Traefik, Coolify, edge profile. Commissioning da CLI (org, siti, aree, gateway, import tag da foglio, decoder MQTT, utenti). Data logger MQTT con payload binari (preset MiDo, storico nel pacchetto). Include driver industriali (Modbus/S7/OPC-UA/MQTT/LoRaWAN/BACnet-IP/KNX/M-Bus/IEC 104/DNP3), OpenEdge come server BACnet/IP e OPC UA (profilo servers), SSO OpenID Connect per organizzazione (Keycloak, Entra ID, Google, Okta), connettori ERP (SAP, Dynamics 365, Odoo, REST generico, preset Oracle/Infor/Epicor/Sage), moduli e pacchetti per organizzazione, checklist di go-live, multi-tenant, backup e ripristino, monitoring professionale (Prometheus+Grafana+AlertManager+Loki+3 exporter), OTA updates, security, MFA TOTP con recovery codes e mfa_required per org. Previsioni dei tag e salute delle macchine (motore statistico sempre attivo, Timestral su CPU opzionale con profilo compose forecast). ACL MQTT isolate per tenant.
 version: 10.0.0
 tags: [industrial, iot, commissioning, tailscale, vpn, mqtt-decoder, mido, data-logger, tag-import, devops, docker, deploy, coolify, traefik, vps, on-prem, self-hosted, multi-tenant, install, troubleshoot, mqtt, webhooks, backup, monitoring, health-checks, ota-updates, security, lorawan, mfa, totp, 2fa, recovery-codes, releases, sbom, cosign, cra, upgrade]
 requires: [docker, curl, git]
@@ -340,7 +340,7 @@ Passo 3 — Deploy in Coolify
   NON incollare il compose: le immagini si costruiscono dai sorgenti e
   servono mosquitto/ e migrations/ del repository.
   Variabili: PUBLIC_HOST (senza https://), POSTGRES_PASSWORD,
-    MQTT_ADMIN_PASSWORD, JWT_SECRET, ENCRYPTION_KEY (esattamente 32
+    MQTT_ADMIN_PASSWORD, REDIS_PASSWORD, JWT_SECRET, ENCRYPTION_KEY (esattamente 32
     caratteri: openssl rand -hex 16), OPENEDGE_INITIAL_ADMIN_PASSWORD, TZ
   web-ui instrada https://PUBLIC_HOST con le sue label Traefik.
   Deploy. Devono girare anche engine-historian (storico) e, con il profilo
@@ -472,6 +472,12 @@ Invia solo i valori di quell'organizzazione (eventualmente solo alcuni siti) al 
 `{"tag","tag_id","v","ts","q","unit"}` su `prefisso/sito/area/gateway/tag`; solo in uscita. Da preferire al Cloud Sync
 globale (che inoltra tutto il server) su server condivisi; sui SaaS impostare `mqtt_forward_block_private=true`.
 
+**Chiavi API delle macchine** (calendari, sistemi di prenotazione, centrali antincendio/antintrusione): Impostazioni → Sicurezza → Chiavi API, o
+`openedge --org <id> api-keys create "Calendario sale" --scope occupancy --expires 365d` (`resources` per le risorse prenotate, `special-systems` per una centrale).
+Una chiave per sistema, con il solo permesso che serve e una scadenza; il testo è mostrato una volta sola. Quella di una
+scatola edge (`edge`) la crea il pacchetto di installazione e non scade: legge le password dei gateway, non usarla per altro.
+Gli amministratori sono avvisati 14 e 2 giorni prima della fine: crea la nuova, sostituiscila nel sistema, poi `api-keys revoke`.
+
 **Connessioni in uscita** (connettori ERP/SAP e delle prenotazioni, webhook, Slack/Teams, InfluxDB): mai loopback, link-local e
 metadati cloud (169.254.169.254); reti private solo se `outbound_block_private` è falso (default on-prem: falso; i compose
 VPS/Coolify impostano `OPENEDGE_OUTBOUND_BLOCK_PRIVATE=true`). Eccezioni dell'operatore: `OPENEDGE_OUTBOUND_ALLOW`
@@ -481,6 +487,14 @@ VPS/Coolify impostano `OPENEDGE_OUTBOUND_BLOCK_PRIVATE=true`). Eccezioni dell'op
 organizzazione (`DRIVER_MQTT_CREDENTIALS=organization`, default nei compose), che può ricevere solo i
 comandi dei gateway di quell'organizzazione e non può inviarne. `platform` torna al login
 dell'amministratore. Gli edge usano sempre il loro login locale.
+
+**Permessi dei driver**: ogni driver entra nel database con un ruolo suo
+(`<database>_openedge_driver`, creato da `driver-manager` con una password ricavata da quella del server:
+niente da configurare), che non vede utenti, password né token; gira senza root, senza privilegi Linux e
+con il disco in sola lettura. Se nel log di `driver-manager` compare "the drivers use the server's own
+database login", il ruolo del server non può creare ruoli: dargli `CREATEROLE` (o
+`DRIVER_DB_CREDENTIALS=platform`). Per un driver scritto da altri: può scrivere solo in
+`/var/lib/openedge/spool` e in `/tmp`.
 
 **OPC UA sicuro** (`connection_config` del gateway, o UI → Gateway → Sicurezza):
 - `security_mode`: `None` · `Sign` · `SignAndEncrypt` · `Auto` (il più sicuro offerto dal server)
@@ -574,7 +588,7 @@ OPENEDGE_INITIAL_ADMIN_PASSWORD=<password>
 OPENEDGE_PUBLIC_URL=https://app.tuazienda.com
 ```
 
-`make setup-env` genera JWT_SECRET, POSTGRES_PASSWORD e MQTT_ADMIN_PASSWORD automaticamente con `openssl rand`.
+`make setup-env` (anche dentro `make start` e `make update`) (`scripts/setup-env.sh`) genera JWT_SECRET, POSTGRES_PASSWORD, MQTT_ADMIN_PASSWORD, REDIS_PASSWORD, ENCRYPTION_KEY, GRAFANA_ADMIN_PASSWORD e OPENEDGE_INITIAL_ADMIN_PASSWORD, solo dove mancano.
 
 Altre, da impostare solo quando servono:
 
@@ -604,7 +618,7 @@ Altre, da impostare solo quando servono:
 ```bash
 make monitoring-up
 # Avvia: Prometheus, Grafana, AlertManager, Loki, Alloy
-#        + postgres-exporter, redis-exporter, node-exporter, mosquitto-exporter
+#        + postgres-exporter, redis-exporter, node-exporter
 ```
 
 | Servizio | URL | Credenziali |
@@ -621,12 +635,11 @@ Dashboard provisionati automaticamente:
 
 | Exporter | Cosa misura |
 |----------|------------|
-| `core-api` | HTTP rate, latency p50/p95/p99, errors, goroutines |
+| `core-api` | HTTP rate, latency p50/p95/p99, errors, goroutines; il broker MQTT (`broker_*`): client connessi, messaggi/s, scartati, memoria |
 | `postgres-exporter` | Connessioni, transazioni lunghe, job TimescaleDB, replica |
 | `engine-historian` | Valori salvati e persi, coda, collegamento a database e broker |
 | `redis-exporter` | Memoria, hit rate, eviction, commands/s |
 | `node-exporter` | CPU, RAM, disco, orologio |
-| `mosquitto-exporter` | Client connessi, messages/s |
 
 ### Alert: regole e destinatari
 
@@ -738,7 +751,7 @@ organizzazione, non nuove organizzazioni.
 Al momento della creazione il sistema crea automaticamente:
 - Utente MQTT dedicato (`org-{id}`) in Mosquitto DynSec
 - ACL sul proprio Unified Namespace `uns/{org_id}/#` (lettura; scrittura solo su `…/_set` per le utenze esterne abilitate)
-- Credenziali MQTT salvate in `org_mqtt_credentials`
+- Credenziali MQTT salvate in `org_mqtt_credentials`, cifrate con `ENCRYPTION_KEY`
 
 ### Campi personalizzati dell'organizzazione
 
@@ -779,10 +792,19 @@ openedge users create --org 3 --username mario.rossi --password '<almeno 12 cara
 | `user` con org | solo la sua org | sola lettura; riconosce gli allarmi |
 
 Le pagine di sistema sono rifiutate dal server (`RequireGlobalAdmin`), non solo
-nascoste dal menu. L'accesso per **area/sito** di un utente (`site_ids`,
-`area_ids`) oggi filtra gli elenchi di siti e aree, **non** tag, trend e
-dashboard: non presentarlo come separazione dei dati. La separazione garantita
-è tra organizzazioni.
+nascoste dal menu.
+
+**Limitare un account ad alcuni siti o aree** (operatore di linea, manutentore
+di un edificio): `openedge users create … --area 3`, poi `openedge users limit
+<utente> --site 1 --area 3` o `--all` per togliere i limiti. Il server li applica
+a ogni richiesta: tag, valori dal vivo, storico, allarmi, sinottici, ricette,
+comandi, notifiche, i3X e agenti MCP. Restano comuni i documenti
+dell'organizzazione (ordini, manutenzione, qualità, turni, registri); ciò che
+riguarda l'organizzazione intera (utenti, rapporti, regole, inventario,
+esportazioni, MQTT del browser) risponde `403` con codice `plant_scope`: non è
+un guasto. Un sito o un'area che è l'unico limite di qualcuno non si elimina
+(`409`, dice di chi). Per clienti diversi usa organizzazioni diverse, non aree.
+Tabella completa: `docs/getting-started/ROLES_AND_ONBOARDING.md`.
 
 ### Moduli e pacchetti (solo global admin)
 
@@ -878,6 +900,13 @@ curl -X DELETE $AUTH $BASE/api/auth/me/mfa/disable \
 - Rigenera con `POST /api/auth/me/mfa/recovery-codes` (invalida tutti i vecchi)
 - Funzionano sia dal browser che dalla CLI
 
+**Telefono e codici persi**: un amministratore azzera la verifica dell'utente
+da Utenti → scudo, o con `openedge users reset-mfa <utente>` (`DELETE
+/api/users/:id/mfa`). Prima fatti confermare dall'utente, di persona o al
+telefono, che la richiesta è sua: dopo, per entrare basta la password. Non è tra
+gli strumenti MCP: lo decide una persona. Account bloccato per troppi tentativi:
+`openedge users unlock <utente>`.
+
 ---
 
 ## Single sign-on (OpenID Connect)
@@ -954,6 +983,11 @@ Mai `:sha-…` o immagini del master in produzione: non sono firmate né su un c
 - **On-prem**: `make update-check` (cosa cambierebbe) → `make update`; indietro con
   `make update-rollback`. Con le immagini firmate invece di compilare:
   `OPENEDGE_IMAGE_TAG=X.Y.Z` in `.env` e l'overlay `docker-compose.ghcr.yml`.
+- **Server senza internet**: su un PC con internet e Docker
+  `make offline-bundle RELEASE=X.Y.Z [DRIVERS="modbus s7"] [WITH="forecast"]`, poi sul
+  server `tar -xf openedge-X.Y.Z-offline-amd64.tar` e `sudo openedge-X.Y.Z-offline-amd64/install.sh`:
+  installa, oppure aggiorna ciò che c'è con backup e ritorno automatico
+  (`docs/deploy/DEPLOYMENT.md`).
 - **Box edge**: OTA (sezione sotto). Un box è legato alla versione del server
   che ha generato il suo installer (`DRIVER_IMAGE_TAG`).
 - Prima di un salto di più versioni: leggere in CHANGELOG le sezioni
@@ -1274,7 +1308,7 @@ docker logs openedge-driver-5          # log driver specifico (container ID dal 
 
 ```bash
 # 1. Verifica heartbeat Redis
-docker compose exec redis redis-cli get "edge:ping:3"
+docker compose exec redis sh -c 'redis-cli --no-auth-warning -a "$REDIS_PASSWORD" get edge:ping:3'
 
 # 2. Edge status via API
 curl -H "Authorization: Bearer $TOKEN" https://app.tuazienda.com/api/organizations/3/edge-status

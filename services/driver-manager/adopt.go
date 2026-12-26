@@ -11,7 +11,7 @@ import (
 // optionalDriverEnv are variables the manager sets on a driver only when it is
 // configured to. A container that has one the manager would no longer set is
 // out of date just like one missing a variable.
-var optionalDriverEnv = []string{"DB_MAX_OPEN_CONNS", "SPOOL_MAX_BYTES"}
+var optionalDriverEnv = []string{"DB_MAX_OPEN_CONNS", "SPOOL_MAX_BYTES", "ENCRYPTION_KEY"}
 
 // adoptMismatch says why a driver container found on startup cannot be kept
 // as it is, or "" when it can.
@@ -39,6 +39,9 @@ func adoptMismatch(c *container.InspectResponse, image, networkID string, want [
 	}
 	if networkID != "" && !onNetwork(c, networkID) {
 		return "not on the manager's network"
+	}
+	if !isUnprivileged(c.HostConfig) {
+		return "more privileges than a driver needs"
 	}
 	if keys := envDrift(c.Config.Env, want); len(keys) > 0 {
 		return "environment changed: " + strings.Join(keys, ", ")
@@ -82,9 +85,26 @@ func envDrift(have, want []string) []string {
 		hv, hok := h[k]
 		wv, wok := w[k]
 		if hok != wok || hv != wv {
-			drift = append(drift, k)
+			drift = append(drift, envName(k))
 		}
 	}
 	sort.Strings(drift)
 	return drift
+}
+
+// envName is the name of a driver's variable as it is written in the log: one
+// of the names known here, so that nothing read from an environment, where the
+// passwords are, can end up there.
+func envName(k string) string {
+	for _, name := range driverEnvNames {
+		if k == name {
+			return name
+		}
+	}
+	return "another variable"
+}
+
+var driverEnvNames = []string{
+	"GATEWAY_ID", "ORG_ID", "TZ", "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME", "DB_MAX_OPEN_CONNS",
+	"MQTT_HOST", "MQTT_PORT", "MQTT_USERNAME", "MQTT_PASSWORD", "SPARKPLUG_ENABLED", "ENCRYPTION_KEY", "SPOOL_MAX_BYTES",
 }

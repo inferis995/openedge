@@ -42,6 +42,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
 
@@ -153,6 +154,10 @@ type OEEOverview struct {
 // Snapshot GET /api/oee — restituisce l'overview corrente.
 func (h *OEEHandler) Snapshot(c *gin.Context) {
 	org := oeeOrg(c)
+	if plant := plantscope.From(c); plant.Limited() {
+		c.JSON(http.StatusOK, h.overviewFor(c.Request.Context(), org, plant))
+		return
+	}
 	key := -1
 	if org != nil {
 		key = *org
@@ -162,19 +167,19 @@ func (h *OEEHandler) Snapshot(c *gin.Context) {
 	ov, _ := h.overviews.Get(key, func() (OEEOverview, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		return h.overviewFor(ctx, org), nil
+		return h.overviewFor(ctx, org, nil), nil
 	})
 	c.JSON(http.StatusOK, ov)
 }
 
 // overview è il punto di ingresso che decide tra modalità profiles e
 // modalità legacy.
-func (h *OEEHandler) overviewFor(ctx context.Context, org *int) OEEOverview {
-	profiles := h.loadEnabledProfilesFor(org)
+func (h *OEEHandler) overviewFor(ctx context.Context, org *int, plant *plantscope.Scope) OEEOverview {
+	profiles := h.loadEnabledProfilesFor(org, plant)
 	if len(profiles) == 0 {
 		// Modalità legacy: una sola snapshot dai settings globali — only for
 		// whoever those settings belong to (legacyAppliesTo).
-		if !h.legacyAppliesTo(org) {
+		if plant.Limited() || !h.legacyAppliesTo(org) {
 			return OEEOverview{Mode: "legacy"}
 		}
 		cfg := h.legacyConfig()
@@ -389,8 +394,9 @@ type OEEHistoryPoint struct {
 // profili usa il rollup; in modalità legacy usa il singolo calcolo.
 func (h *OEEHandler) History(c *gin.Context) {
 	org := oeeOrg(c)
-	profiles := h.loadEnabledProfilesFor(org)
-	legacy := len(profiles) == 0 && h.legacyAppliesTo(org)
+	plant := plantscope.From(c)
+	profiles := h.loadEnabledProfilesFor(org, plant)
+	legacy := len(profiles) == 0 && !plant.Limited() && h.legacyAppliesTo(org)
 	out := []OEEHistoryPoint{}
 	now := time.Now().UTC()
 	for i := 6; i >= 0; i-- {
@@ -871,7 +877,7 @@ func (p OEEProfile) config() oeeConfig {
 // corrente (multi-tenant via OrganizationContext middleware). Nessuna org
 // = profilo vuoto, vai in legacy mode.
 func (h *OEEHandler) loadEnabledProfiles() []OEEProfile {
-	return h.loadEnabledProfilesFor(nil)
+	return h.loadEnabledProfilesFor(nil, nil)
 }
 
 // oeeOrg is the organization filter for an OEE request: the caller's, or nil
@@ -888,12 +894,13 @@ func oeeOrg(c *gin.Context) *int {
 }
 
 // loadEnabledProfilesFor reads the enabled profiles of org, or of every
-// organization when org is nil (the hourly snapshot job).
+// organization when org is nil (the hourly snapshot job); of those, the ones
+// inside plant for an account limited to some sites or areas.
 //
 // The comment above said "of the current organization" and the query had no
 // organization in it: the OEE overview, hierarchy and profile export, and the
 // dashboard's OEE card, showed every organization's lines to everybody.
-func (h *OEEHandler) loadEnabledProfilesFor(org *int) []OEEProfile {
+func (h *OEEHandler) loadEnabledProfilesFor(org *int, plant *plantscope.Scope) []OEEProfile {
 	rows, err := h.db.Query(`
 		SELECT p.id, p.org_id, p.name, COALESCE(p.description,''),
 			p.area_id, COALESCE(a.name,''),
@@ -905,6 +912,7 @@ func (h *OEEHandler) loadEnabledProfilesFor(org *int) []OEEProfile {
 		FROM oee_profiles p
 		LEFT JOIN areas a ON a.id = p.area_id
 		WHERE p.enabled = true AND ($1::int IS NULL OR p.org_id = $1)
+		  AND `+plant.Row("p.area_id", "p.gateway_id", "p.run_time_tag_id", "p.produced_tag_id", "p.good_tag_id")+`
 		ORDER BY p.display_order, p.name`, org)
 	if err != nil {
 		return nil
@@ -1403,7 +1411,7 @@ type OEEHierarchyNode struct {
 // Snapshot di ogni Area = media aritmetica dei profili figli abilitati.
 // Profili senza area finiscono in un nodo "Unassigned".
 func (h *OEEHandler) Hierarchy(c *gin.Context) {
-	profiles := h.loadEnabledProfilesFor(oeeOrg(c))
+	profiles := h.loadEnabledProfilesFor(oeeOrg(c), plantscope.From(c))
 	now := time.Now().UTC()
 
 	// snapshot per profilo

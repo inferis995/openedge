@@ -106,8 +106,17 @@ func RequireAuth(c *gin.Context) {
 
 	// Add user info to context
 	c.Set(UserKey, claims)
+	if PlantGuard != nil {
+		PlantGuard(c) // goes on with the request, inside the account's limits
+		return
+	}
 	c.Next()
 }
+
+// PlantGuard, when set (core-api: plantscope.Guard), carries the request on
+// once the account is known: it keeps an account limited to some sites or
+// areas inside them, on every authenticated route. It calls c.Next.
+var PlantGuard gin.HandlerFunc
 
 // PasswordChangeRequired is the error code of a request refused because the
 // account must change its default password first; the UI keys on it.
@@ -159,6 +168,14 @@ func tokenVersionCurrent(ctx context.Context, claims jwt.MapClaims) bool {
 		return true
 	}
 	return current == int(tv)
+}
+
+// SessionFollower answers, for the session that made this request, whether it
+// still stands: for a connection that outlives the request (the WebSocket).
+func SessionFollower(c *gin.Context) func(context.Context) bool {
+	claims, _ := c.Get(UserKey)
+	m, ok := claims.(jwt.MapClaims)
+	return func(ctx context.Context) bool { return ok && tokenVersionCurrent(ctx, m) }
 }
 
 // The write scope. Declared here rather than imported from handlers because

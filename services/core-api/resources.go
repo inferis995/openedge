@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/ralph/industrial-edge-middleware/internal/apikeys"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
@@ -81,7 +82,7 @@ func registerResources(router *gin.Engine, database *sql.DB, mqttClient *mqtt.Cl
 	// The system that keeps the bookings sends them with an organization's
 	// API key.
 	ingest := router.Group("/api/resources/ingest", middleware.GlobalRateLimit())
-	ingest.Use(middleware.RequireAPIKey(database), apiKeyOrganization(), middleware.RequireModule(database, modules.Resources))
+	ingest.Use(middleware.RequireAPIKey(database, apikeys.Resources), apiKeyOrganization(), middleware.RequireModule(database, modules.Resources))
 	{
 		ingest.POST("/bookings", h.IngestBookings)
 		ingest.POST("/connectors/:id", h.IngestConnector)

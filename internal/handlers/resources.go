@@ -11,12 +11,14 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 	"github.com/ralph/industrial-edge-middleware/internal/resources"
 )
 
@@ -41,6 +43,9 @@ func (h *ResourcesHandler) kick() {
 		h.Kick()
 	}
 }
+
+// errAnswered ends a request that has had its answer.
+var errAnswered = errors.New("answered")
 
 // answer sends what a store reads for the organization.
 func answer[T any](c *gin.Context, get func(ctx context.Context, org int) (T, error), fail func(*gin.Context, error)) {
@@ -67,7 +72,9 @@ func (h *ResourcesHandler) remove(c *gin.Context, action, what string, del func(
 		return
 	}
 	if err := del(c.Request.Context(), org, id); err != nil {
-		h.fail(c, err)
+		if !errors.Is(err, errAnswered) {
+			h.fail(c, err)
+		}
 		return
 	}
 	h.audit(c, action, map[string]interface{}{"org_id": org, what: id})
@@ -244,6 +251,57 @@ func (h *ResourcesHandler) Actions(c *gin.Context) {
 	c.JSON(http.StatusOK, acts)
 }
 
+// elsewhere is the codes of the resources that are not of the sites and areas
+// the account is limited to: a booking names its resource by its code, which
+// says nothing of where it is.
+func (h *ResourcesHandler) elsewhere(c *gin.Context, org int) ([]string, error) {
+	plant := plantscope.From(c)
+	if !plant.Limited() {
+		return nil, nil
+	}
+	ctx := c.Request.Context()
+	list, err := h.Store.ListResources(ctx, org)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int, len(list))
+	for i := range list {
+		ids[i] = list[i].ID
+	}
+	gone, err := plant.Elsewhere(ctx, "resources", ids...)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for i := range list {
+		if gone[list[i].ID] {
+			out = append(out, list[i].Code)
+		}
+	}
+	return out, nil
+}
+
+// mayBook reports whether the account may save a booking with these fields,
+// and answers when not: saving one switches its resource on.
+func (h *ResourcesHandler) mayBook(c *gin.Context, org int, rec resources.Record) bool {
+	if !plantscope.From(c).Limited() {
+		return true
+	}
+	about, err := h.Store.About(c.Request.Context(), org, rec)
+	if err == nil && len(about) > 0 {
+		var gone []string
+		gone, err = h.elsewhere(c, org)
+		if err == nil && slices.ContainsFunc(about, func(code string) bool { return slices.Contains(gone, code) }) {
+			plantscope.RefuseOutside(c)
+			return false
+		}
+	}
+	if err != nil {
+		h.fail(c, err)
+	}
+	return err == nil
+}
+
 // windowQuery reads from/to with defaults.
 func windowQuery(c *gin.Context, from, to time.Time) (time.Time, time.Time, bool) {
 	for _, p := range []struct {
@@ -284,8 +342,13 @@ func (h *ResourcesHandler) ListBookings(c *gin.Context) {
 	if !ok {
 		return
 	}
+	not, err := h.elsewhere(c, org)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
 	out, err := h.Store.ListBookings(c.Request.Context(), org,
-		&resources.BookingFilter{From: from, To: to, Resource: c.Query("resource"), Customer: c.Query("customer"), Limit: maxBookings})
+		&resources.BookingFilter{From: from, To: to, Resource: c.Query("resource"), Customer: c.Query("customer"), Not: not, Limit: maxBookings})
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -306,7 +369,12 @@ func (h *ResourcesHandler) Customers(c *gin.Context) {
 	if !ok {
 		return
 	}
-	out, err := h.Store.Customers(c.Request.Context(), org, from, to)
+	not, err := h.elsewhere(c, org)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	out, err := h.Store.Customers(c.Request.Context(), org, from, to, not)
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -350,6 +418,9 @@ func (h *ResourcesHandler) SaveBooking(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
+	if !h.mayBook(c, org, rec) {
+		return
+	}
 	b, err := h.Store.SaveBooking(ctx, org, rec, resources.Manual)
 	if err != nil {
 		h.fail(c, err)
@@ -367,7 +438,14 @@ func (h *ResourcesHandler) SaveBooking(c *gin.Context) {
 // DeleteBooking DELETE /api/resources/bookings/:id.
 func (h *ResourcesHandler) DeleteBooking(c *gin.Context) {
 	h.remove(c, "resources.booking.delete", "booking_id", func(ctx context.Context, org, id int) error {
-		err := h.Store.DeleteBooking(ctx, org, int64(id))
+		b, err := h.Store.GetBooking(ctx, org, int64(id))
+		if err != nil {
+			return err
+		}
+		if !h.mayBook(c, org, resources.Record{resources.FExternalID: b.ExternalID}) {
+			return errAnswered
+		}
+		err = h.Store.DeleteBooking(ctx, org, int64(id))
 		if err == nil {
 			h.kick()
 		}

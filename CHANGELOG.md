@@ -32,6 +32,60 @@ How this file is kept (docs/development/RELEASES.md):
   back unchanged keeps the stored value. A configuration copied into a new
   gateway needs its passwords typed again (`400` names the fields).
 
+- **A driver can do only what a driver does.** It signs in to the database with
+  a role of its own, made by itself at the first start, which sees no users,
+  passwords or tokens; the encryption key goes only to the two drivers that
+  read an encrypted secret; and its container runs without root, without Linux
+  capabilities and with a read-only disk, its queue aside. `DRIVER_DB_CREDENTIALS`
+  goes back to the server's login
+  ([docs/deploy/DEPLOYMENT.md](docs/deploy/DEPLOYMENT.md#che-cosa-può-fare-un-driver)).
+
+- **Redis asks for a password.** `make setup-env` makes it, on an installation
+  that had none too, at the next `make start` or `make update`. On Coolify set
+  `REDIS_PASSWORD` before the next deploy, which now stops without it; Redis
+  there is the same image as everywhere else, and its volume can be emptied if
+  it does not start (it holds current values only).
+
+- **Passwords in the database are encrypted.** The organizations' MQTT logins,
+  the secrets of two-step verification and of webhooks were stored as they are:
+  they are now encrypted with `ENCRYPTION_KEY`, those already there at the first
+  start; of an invitation's link only the digest is kept. What each of them
+  does if that key is lost is in
+  [docs/deploy/DISASTER_RECOVERY.md](docs/deploy/DISASTER_RECOVERY.md#se-la-encryption_key-è-persa).
+
+- **The monitoring's images are up to date, and one is gone.** Prometheus
+  3.17, Alertmanager 0.35 and the exporters of PostgreSQL, Redis and the host
+  had known critical vulnerabilities; the MQTT broker's exporter had five and
+  no maintainer since 2021. core-api now gives those metrics itself, with the
+  same names (`broker_*`). `make monitoring-up` replaces them and stops the old
+  container.
+
+- **An account limited to some sites or areas is limited everywhere.** The
+  sites and areas given to a user used to shorten the lists of sites and areas
+  and nothing else. Now the server applies them to every request: tags, live
+  values, history, alarms, synoptics, recipes, commands, bookings, phone
+  notifications, i3X, the CLI and agents. Orders, maintenance, quality and registers stay
+  shared by the organization; what is about the whole organization answers
+  `403` with the code `plant_scope`, and the page says so. New `openedge users
+  limit`, and `--site`/`--area` in `openedge users create`. A site or an area
+  cannot be deleted while it is all that somebody is limited to
+  ([docs/getting-started/ROLES_AND_ONBOARDING.md](docs/getting-started/ROLES_AND_ONBOARDING.md#account-limitati-ad-alcuni-siti-o-aree)).
+
+- **Two-step verification can be reset** by an administrator for who lost the
+  phone and the recovery codes: Users › the shield, or `openedge users
+  reset-mfa`. It ends the user's sessions and is in the audit log. New also
+  `openedge users unlock`.
+
+- **An API key opens one thing, and can end.** A key is made for a calendar, for
+  the system that sends the bookings of the resources, for a fire or access
+  panel, or for an edge box, and opens nothing else; it lasts a year unless you
+  say otherwise, and the organization's administrators are told 14 and 2 days
+  before. Making and revoking one is in the audit log. In Settings › Security ›
+  API keys, `openedge api-keys`, and for agents `list_api_keys` and
+  `delete_api_key`. A key made through the API must now say what it is for
+  (`scopes`). The page now shows the new key, which it did not
+  ([docs/reference/API.md](docs/reference/API.md#chiavi-api)).
+
 - **The web pages have a Content Security Policy** and the usual protective
   headers: scripts only from OpenEdge itself. Imported HTML widgets keep
   working, in a frame of their own without access to the session. The
@@ -66,11 +120,20 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Fixed
 
+- **A setpoint that is signed is released with a signature too.** Where the
+  Compliance pack asks for a signature on a tag's writes, giving back a BACnet
+  command (`POST /api/tags/:id/release`) asks for it as well, and the audit
+  trail names it.
+
 - **A disabled gateway is no longer left in error.** Where its driver had
   never started, disabling it said nothing to the broker, which kept the last
   status: the gateway stayed "error" for good and every restart of the
   historian drew a gap in its tags' history. It is now "offline" within
   seconds, also after a restore.
+
+- **An organization can be deleted whatever it holds.** With quality defects,
+  batches, charges, hours or spare parts on work orders the answer was 500. An
+  account that had sent an invitation or approved an update can be deleted too.
 
 - **The links in the emails open.** An invitation and a password reset led to
   `https://localhost:3000` on every server without a proxy: `docker-compose.yml`
@@ -149,8 +212,10 @@ How this file is kept (docs/development/RELEASES.md):
 
 - **`make update` updates OpenEdge.** It always stopped at its first step. It
   now takes a backup, installs the new version, checks that values reach the
-  history, and goes back by itself if they do not. The TimescaleDB extension
-  follows its image, also with a plain `docker compose pull && up -d`.
+  history, and goes back by itself if they do not. The database, the broker and
+  the HTTPS proxy start again when a release changes their configuration files.
+  The TimescaleDB extension follows its image, also with a plain
+  `docker compose pull && up -d`.
 
 - **An upgrade of the database completes, or says that it did not.** It could
   stop halfway, for example during a backup, while the server reported itself
@@ -500,6 +565,18 @@ How this file is kept (docs/development/RELEASES.md):
   (`openedge forecast upcoming`, `ask`, `questions`) and the MCP server (six
   tools). See docs/modules/FORECASTING.md.
 
+- **The licenses of what OpenEdge contains.** Every release carries
+  `THIRD_PARTY_NOTICES.txt`, with the text of the license of each Go module and
+  npm package; core-api's image has the first, the web interface serves the
+  second (`/third-party-notices.txt`). A dependency under a license that would
+  bind who installs OpenEdge (GPL, AGPL, SSPL) no longer passes the checks.
+
+- **Servers without internet**: `make offline-bundle RELEASE=4.0.0` puts a
+  release in one file, images included, and `install.sh` inside it installs
+  OpenEdge, or updates the installation that is there with the usual backup,
+  checks and way back
+  ([docs/deploy/DEPLOYMENT.md](docs/deploy/DEPLOYMENT.md#su-un-server-senza-internet)).
+
 - **The server's own state from the command line and for agents.** `openedge
   system problems`, `system backups` (`--files`), `system backup-now`, `system
   schema` and `system notifications`; the same as the MCP tools
@@ -596,7 +673,7 @@ How this file is kept (docs/development/RELEASES.md):
 - **MES: the lots and the machines' counters from the CLI and the MCP server.**
   `openedge mes lots list|consume|produce|set` and `openedge mes schedule
   machines|counters`; MCP tools `list_lots`, `record_lot_movement`,
-  `update_lot`, `list_schedule_machines` and `set_machine_counters` (332 tools
+  `update_lot`, `list_schedule_machines` and `set_machine_counters` (334 tools
   in all). `--client-id`, or `client_id`, names the pieces entered by hand:
   sent again, they are recorded once.
 
