@@ -574,6 +574,10 @@ GET  /api/energy/co2?year=2026                   # Scope 1 e 2; /co2/export?form
 POST /api/energy/backfill {"from":"2026-01-01","to":"2026-11-30"}
 ```
 
+`coverage` (da 0 a 1) è la parte del periodo di cui si conoscono i valori: sotto
+0,95 va detta accanto al totale, che è solo quello della parte nota. Bilanci
+idrici e impianti FV danno `null` dove non c'è un dato: non è zero.
+
 MCP: `list_meters`, `save_meter`, `get_energy_balance`, `list_enpis`, `get_enpi`,
 `list_energy_baselines`, `save_energy_baseline`, `get_baseline_cusum`, `get_peak_forecast`,
 `list_energy_peaks`, `get_co2_inventory`, `list_energy_tariffs`, `save_energy_tariff`,
@@ -831,8 +835,9 @@ con previsione `ok`, `periods[]` = totali a fine `shift` (se un turno è attivo)
 `extrapolated` se oltre l'orizzonte (dirlo: "stima al ritmo attuale").
 `GET /api/forecast/oee`: per profilo OEE l'OEE previsto a fine turno (o giorno)
 con `availability`, `performance`, `quality` (stessa formula della pagina OEE),
-`produced`, `good`, `missing` (ingressi senza previsione affidabile, lasciati
-fuori dal calcolo: dirlo).
+`produced`, `good`, `planned_hours` (tempo pianificato del periodo), `missing`
+(ingressi senza previsione affidabile, lasciati fuori dal calcolo: dirlo;
+`planned_time` = niente in programma, nessun OEE).
 
 **Macchine** (asset): gruppi di tag della stessa macchina, per qualunque impianto.
 
@@ -873,14 +878,15 @@ Ogni profilo sulla sua finestra (`window_minutes`) che finisce adesso, e tutte
 le linee insieme (`rollup`). Nello `snapshot`: `oee`, `availability`,
 `performance`, `quality` in percento (`null` = non noto, non zero), da dove
 viene ciascuno (`availability_source`, … : `tag`, `values`, `alarms`, `none` =
-niente per misurarlo), `pieces_produced`, `pieces_good`, `planned_minutes`,
+niente per misurarlo), `pieces_produced`, `pieces_good`, `pieces_checked` (i
+pezzi di cui si conosce l'esito: la qualità è su questi), `planned_minutes`,
 `coverage` (percentuale del tempo pianificato di cui si sa se la linea era in
 marcia: sotto 100, dirlo), `unplanned` (nessun turno: nessun OEE).
 
 Il conto è nel tempo, come lo storico (§5): disponibilità = tempo in marcia /
 tempo pianificato di cui si sa qualcosa; prestazione = tempo che i pezzi
 richiedono al ritmo di riferimento / tempo in marcia; qualità = pezzi buoni /
-pezzi. I pezzi sono la crescita del contatore, azzeramenti compresi.
+pezzi controllati. I pezzi sono la crescita del contatore, azzeramenti compresi.
 
 ### Storico OEE (ora, giorno, turno) e perdite
 

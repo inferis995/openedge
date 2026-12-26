@@ -300,6 +300,7 @@ rompe.
 |---|---|
 | qualità cattiva, senza valore (null, NaN) | una riga vuota (`quality` = 2) quando comincia, e nessun'altra finché il valore non torna: il grafico si interrompe lì |
 | gateway o dispositivo non più collegato | la stessa riga vuota, con `source` = `offline`; quando il collegamento torna, se dopo 15 secondi non è arrivata una lettura nuova, l'ultimo valore ripreso (`source` = `held`, `quality` = 1) |
+| broker spento per più di un minuto (tutto il server, o la corrente) | alla ripartenza la stessa riga vuota (`source` = `offline`), da quando il broker è stato visto l'ultima volta, e in `system_events` una riga `OpenEdge was off` per gateway; poi come per un gateway che torna |
 | qualità incerta | il valore, con `quality` = 1 |
 | orario più avanti di 5 minuti rispetto al server, prima del 2001 o prima di quanto lo storico conserva | il valore, all'ora in cui è arrivato |
 | registro di un dispositivo che comincia prima di quanto lo storico conserva | niente per le letture troppo vecchie, contate con `reason="too_old"`; le altre al loro orario |

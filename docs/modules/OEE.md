@@ -29,7 +29,7 @@ pianificato, e sono una perdita. Senza tempo pianificato non c'è OEE:
 |---|---|---|
 | Disponibilità | tempo in marcia ÷ tempo pianificato noto | il tag di marcia |
 | Prestazioni | pezzi ÷ (pezzi all'ora attesi × tempo in marcia) | il contatore dei pezzi e la cadenza |
-| Qualità | pezzi buoni ÷ pezzi prodotti | i due contatori |
+| Qualità | pezzi buoni ÷ pezzi controllati | i due contatori |
 
 `OEE = disponibilità × prestazioni × qualità` di ciò che è misurato; i fattori
 che mancano sono in `missing`.
@@ -48,7 +48,8 @@ che mancano sono in `missing`.
   era irraggiungibile, che il contatore mostra quando torna, sono nei pezzi
   prodotti; nelle prestazioni no, perché non si sa in quanto tempo sono stati
   fatti. Quando dei pezzi buoni si sa per meno tempo che dei prodotti, la
-  qualità è quella dei pezzi di quel tempo.
+  qualità è quella dei pezzi di quel tempo: `pieces_checked` dice quanti sono
+  (nei file, "Pezzi controllati").
 - **Tempo non noto.** Un gateway irraggiungibile non è una linea ferma e
   nemmeno una linea in marcia: quel tempo resta fuori, e `coverage` dice quanta
   parte del pianificato è nota. Se non si sa nulla la fonte è `no-data` e la
@@ -102,7 +103,7 @@ accettano un istante RFC 3339, un orario locale dell'impianto (`2026-03-01`,
 | `GET /history`, `/profiles/:id/history` | gli ultimi sette giorni |
 | `GET /history-v2?bucket=hour\|day&profile_id=` | `{tz, from, to, rows}` |
 | `GET /by-shift?profile_id=` | lo stesso, per turno |
-| `POST /recompute` | ricalcola un periodo |
+| `POST /recompute` | ricalcola un periodo, al massimo 31 giorni (`openedge oee recompute`, MCP `recompute_oee_history`) |
 | `GET /loss-tree?profile_id=` | minuti persi per categoria |
 | `GET /profiles/:id/reliability` | MTBF e MTTR, `null` senza guasti |
 | `GET /test-tag/:id?role=running\|counter` | che cosa dice un tag negli ultimi giorni, prima di sceglierlo |

@@ -1270,6 +1270,8 @@ sono in preparazione.
    l'ultima lettura? Un valore fermo dentro la banda morta scrive solo ogni 10
    minuti.
 3. `openedge history events --start today`: il gateway si è scollegato?
+   `OpenEdge was off` = era spento il server: i valori finiscono lì e
+   riprendono quando torna, un buco e non un errore.
 4. `docker compose logs --since 1h engine-historian`: database o broker non
    raggiungibili (le letture aspettano su disco e vengono salvate dopo),
    letture rifiutate, orologio sbagliato (più di 5 minuti nel futuro o una

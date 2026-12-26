@@ -167,6 +167,7 @@ Quello che lo storico scrive da sé si riconosce dall'origine della riga:
 | letture cattive | una sola riga senza valore quando il periodo cattivo comincia, per quanto duri |
 | il gateway o il dispositivo non è più collegato | una riga senza valore da quel momento, `source` = `offline` |
 | il collegamento torna ma il dispositivo non manda subito una lettura nuova | dopo 15 secondi il valore di prima viene ripreso dal momento del ritorno, **incerto**, `source` = `held`; vale fino alla prima lettura vera |
+| tutto il server è rimasto spento più di un minuto (manca la corrente) | alla ripartenza, una riga senza valore da quando il broker è stato visto l'ultima volta, `source` = `offline`; poi come per un gateway che torna |
 | la storicizzazione viene spenta | una riga senza valore, `source` = `off`; riaccendendola si salva il valore corrente |
 
 Una media di un'ora con mezz'ora di buco è la media della mezz'ora nota, e
@@ -188,6 +189,24 @@ Se il gateway ha continuato a leggere e **conserva** ciò che non ha potuto
 mandare, le sue letture vanno al loro posto quando arrivano, il buco si
 riempie, e il valore ripreso diventa l'ultimo di quelli: un contatore passato
 da 100 a 130 nel frattempo riparte da 130.
+
+### Il server che si spegne
+
+Finché è via solo l'historian (un aggiornamento, un riavvio) non manca niente:
+il broker conserva i valori e li consegna alla ripartenza. Se si spegne anche
+il broker, nessuno può ricevere niente. Alla ripartenza l'historian lo capisce
+da solo, confrontando l'ultima volta che ha visto il broker (la scrive su disco
+ogni dieci secondi) con il momento in cui il broker è ripartito: i valori di
+tutti i tag finiscono lì e l'interruzione compare tra i collegamenti, con il
+testo `OpenEdge was off`. Sotto il minuto non segna nulla: è il riavvio dei
+programmi.
+
+Le letture che un gateway ha conservato nel frattempo vanno al loro posto e
+riempiono il buco.
+
+Serve il disco dell'historian (`HISTORIAN_SPOOL_DIR`, già montato dai file
+Compose) e un broker che dica da quanto è acceso (`$SYS/broker/uptime`:
+Mosquitto lo fa).
 
 ## Orari, ritardi e correzioni
 
@@ -226,21 +245,15 @@ per ritardi **fino a 30 giorni**. Lo storico dell'OEE si ricalcola da solo per
 le ultime 48 ore: per giorni più vecchi `openedge oee recompute --from
 2026-12-01 --to 2026-12-15` ([OEE.md](OEE.md#lo-storico)).
 
-### Due limiti da sapere
+### Un limite da sapere
 
-- **Una lettura lasciata fuori non torna.** Un tag vale 40 alle 10:00, alle
-  10:01 e alle 10:02, e la seconda e la terza non sono state salvate perché
-  uguali. Alle 11:00 arriva in ritardo un 41 delle 10:00:30: viene salvato, ma
-  i 40 delle 10:01 e delle 10:02 non ci sono più, e per lo storico il valore è
-  41, o una retta che ne parte, fino alla riga dopo: al massimo il tempo di
-  *Almeno ogni* (10 minuti). Dove i
-  ritardi sono normali e conta ogni lettura, il modo è `all`.
-- **Se si spegne tutto il server insieme** (manca la corrente anche a
-  OpenEdge) nessuno può scrivere che i valori non sono più noti: fino alla
-  prima lettura dopo la ripartenza il trend tiene l'ultimo valore, e
-  `percent_good` lo conta come noto. Le letture che un gateway ha conservato
-  vanno comunque al loro posto; per il resto, una nota sul trend lo dice a chi
-  guarda.
+**Una lettura lasciata fuori non torna.** Un tag vale 40 alle 10:00, alle
+10:01 e alle 10:02, e la seconda e la terza non sono state salvate perché
+uguali. Alle 11:00 arriva in ritardo un 41 delle 10:00:30: viene salvato, ma
+i 40 delle 10:01 e delle 10:02 non ci sono più, e per lo storico il valore è
+41, o una retta che ne parte, fino alla riga dopo: al massimo il tempo di
+*Almeno ogni* (10 minuti). Dove i ritardi sono normali e conta ogni lettura, il
+modo è `all`.
 
 ## Come si calcola
 
