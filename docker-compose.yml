@@ -465,7 +465,7 @@ services:
 
   grafana:
     profiles: ["monitoring"]
-    image: grafana/grafana:12.4.17
+    image: grafana/grafana:13.4.1
     security_opt:
       - no-new-privileges:true
     container_name: openedge-grafana
