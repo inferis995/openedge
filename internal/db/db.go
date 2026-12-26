@@ -2197,9 +2197,10 @@ func isHypertable(db *sql.DB, table string) bool {
 // historian occupies several times what it needs to — for append-only numeric
 // series ordered by time, which is the case compression was designed for.
 //
-// The policies are removed and re-added rather than created if_not_exists,
-// because the retention window is operator-configurable: if_not_exists would
-// leave yesterday's interval in place and silently ignore the new setting.
+// The policies are replaced when the window differs rather than created
+// if_not_exists, because the retention window is operator-configurable:
+// if_not_exists would leave yesterday's interval in place and silently ignore
+// the new setting (setRetentionPolicy, retention.go).
 func EnsureRetentionPolicies(db *sql.DB, historianRetentionDays int) {
 	if !isHypertable(db, "tag_history") {
 		log.Printf("[RETENTION] tag_history is not a hypertable — TimescaleDB policies skipped; " +
@@ -2248,45 +2249,34 @@ func EnsureRetentionPolicies(db *sql.DB, historianRetentionDays int) {
 	}
 
 	for _, p := range policies {
-		if p.days <= 0 {
-			// Explicitly disabled. Drop any policy left over from a previous
-			// setting, or the old window would silently keep deleting.
-			if isHypertable(db, p.table) {
-				_, _ = db.ExecContext(ctx,
-					fmt.Sprintf(`SELECT remove_retention_policy('%s', if_exists => TRUE)`, p.table))
-				log.Printf("[RETENTION] %s: retention disabled, data kept indefinitely", p.table)
-			}
-			continue
+		if isHypertable(db, p.table) {
+			setRetentionPolicy(ctx, db, p.table, p.days)
 		}
-		if !isHypertable(db, p.table) {
-			continue
-		}
-		_, _ = db.ExecContext(ctx,
-			fmt.Sprintf(`SELECT remove_retention_policy('%s', if_exists => TRUE)`, p.table))
-		if _, err := db.ExecContext(ctx,
-			fmt.Sprintf(`SELECT add_retention_policy('%s', INTERVAL '%d days')`, p.table, p.days)); err != nil {
-			log.Printf("[RETENTION] could not set retention on %s: %v", p.table, err)
-			continue
-		}
-		log.Printf("[RETENTION] %s: chunks older than %d days dropped automatically", p.table, p.days)
 	}
 }
 
 // StartHistorianRetentionWorker runs a daily cleanup of old historian data.
-// retentionDays <= 0 disables cleanup.
 //
 // This remains as the fallback for a deployment where TimescaleDB is absent and
 // tag_history is an ordinary table. When it IS a hypertable, TimescaleDB's own
 // retention job owns aging and this worker drops old chunks rather than
 // deleting rows — see runHistorianCleanup.
-func StartHistorianRetentionWorker(db *sql.DB, retentionDays int) {
-	if retentionDays <= 0 {
-		return
-	}
+//
+// The window is read at every run: a value captured at start-up would go on
+// deleting at the old one after an administrator made it longer.
+func StartHistorianRetentionWorker(db *sql.DB) {
 	go func() {
 		time.Sleep(5 * time.Minute) // delay initial run
 		for {
-			runHistorianCleanup(db, retentionDays)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			days, err := HistorianRetentionDays(ctx, db)
+			cancel()
+			switch {
+			case err != nil:
+				log.Printf("[HISTORIAN] cleanup skipped, the retention window is unknown: %v", err)
+			case days > 0:
+				runHistorianCleanup(db, days)
+			}
 			time.Sleep(24 * time.Hour)
 		}
 	}()

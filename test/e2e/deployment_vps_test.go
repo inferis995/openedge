@@ -106,7 +106,8 @@ func TestSecurityHeadersReachTheBrowser(t *testing.T) {
 
 	for _, want := range []struct{ header, contains string }{
 		{"Strict-Transport-Security", "max-age="},
-		{"X-Frame-Options", "DENY"},
+		{"X-Frame-Options", "SAMEORIGIN"},
+		{"Content-Security-Policy", "frame-ancestors 'self'"},
 		{"X-Content-Type-Options", "nosniff"},
 		{"Referrer-Policy", "strict-origin"},
 	} {

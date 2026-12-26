@@ -2,13 +2,13 @@ package shiftlog
 
 import (
 	"context"
-	"encoding/csv"
 	"encoding/json"
 	"io"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
@@ -141,7 +141,7 @@ func WriteCSV(w io.Writer, list []Entry, loc *time.Location) error {
 	if loc == nil {
 		loc = time.Local
 	}
-	cw := csv.NewWriter(w)
+	cw := csvsafe.NewWriter(w)
 	if err := cw.Write([]string{"seq", "id", "occurred_at", "written_at", "site", "shift", "kind", "category", "text", "open_items",
 		"ref_id", "acknowledged_by", "acknowledged_at", "links", "author", "via", "hash"}); err != nil {
 		return err

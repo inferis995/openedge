@@ -3,7 +3,6 @@ package labor
 import (
 	"context"
 	"database/sql"
-	"encoding/csv"
 	"io"
 	"sort"
 	"strconv"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/erp"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
@@ -341,7 +341,7 @@ func zoneOf(ctx context.Context, db *sql.DB, org int) *time.Location {
 // WriteCSV writes entries as CSV (";" and Italian decimals by default, as
 // the ERP exports): cost columns only when costs are there.
 func WriteCSV(w io.Writer, entries []Entry, withCost bool, loc *time.Location, comma rune) error {
-	cw := csv.NewWriter(w)
+	cw := csvsafe.NewWriter(w)
 	cw.Comma = comma
 	dec := func(f float64) string {
 		s := strconv.FormatFloat(f, 'f', 2, 64)
@@ -358,21 +358,15 @@ func WriteCSV(w io.Writer, entries []Entry, withCost bool, loc *time.Location, c
 	if err := cw.Write(head); err != nil {
 		return err
 	}
-	safe := func(s string) string {
-		if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
-			return "'" + s
-		}
-		return s
-	}
 	for i := range entries {
 		e := &entries[i]
 		end := ""
 		if e.EndAt != nil {
 			end = e.EndAt.In(loc).Format("2006-01-02 15:04:05")
 		}
-		row := []string{strconv.FormatInt(e.ID, 10), safe(e.Operator), safe(e.Activity), e.Kind, safe(e.OrderCode), safe(e.OperationName),
-			safe(e.WorkOrder), safe(e.Asset), safe(e.Area), e.StartAt.In(loc).Format("2006-01-02 15:04:05"), end,
-			dec(e.ElapsedS / 3600), dec(e.CreditedS / 3600), e.Source, strconv.FormatBool(e.AutoStopped), strconv.FormatBool(e.Corrected), safe(e.Note)}
+		row := []string{strconv.FormatInt(e.ID, 10), e.Operator, e.Activity, e.Kind, e.OrderCode, e.OperationName,
+			e.WorkOrder, e.Asset, e.Area, e.StartAt.In(loc).Format("2006-01-02 15:04:05"), end,
+			dec(e.ElapsedS / 3600), dec(e.CreditedS / 3600), e.Source, strconv.FormatBool(e.AutoStopped), strconv.FormatBool(e.Corrected), e.Note}
 		if withCost {
 			c := 0.0
 			if e.Cost != nil {

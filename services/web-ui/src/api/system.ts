@@ -38,7 +38,6 @@ export interface GlobalSettings {
     mqtt_username?: string;
     mqtt_password?: string;
     mqtt_client_id?: string;
-    db_retention_days?: string;
     cloud_sync_enabled?: string;
     cloud_mqtt_host?: string;
     cloud_mqtt_port?: string;
@@ -125,7 +124,6 @@ export interface UpdateSettingsRequest {
     mqtt_username?: string;
     mqtt_password?: string;
     mqtt_client_id?: string;
-    db_retention_days?: number;
     cloud_sync_enabled?: boolean;
     cloud_mqtt_host?: string;
     cloud_mqtt_port?: number;
@@ -145,8 +143,10 @@ export interface UpdateSettingsRequest {
     oee?: Record<string, string>;
     // InfluxDB and other integrations (influx_*).
     integrations?: Record<string, string>;
-    // Historian retention (days)
+    // Days of process history kept (0 = for ever). A shorter window deletes
+    // data: the server refuses it (409) without the confirmation.
     historian_retention_days?: number;
+    confirm_retention_reduction?: boolean;
 }
 
 // What the operator edits in the Notifications panel. We keep the shape

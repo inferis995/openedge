@@ -416,7 +416,6 @@ INSERT INTO global_settings (key, value, description) VALUES
     ('mqtt_username', '', 'MQTT broker username (empty = no auth)'),
     ('mqtt_password', '', 'MQTT broker password'),
     ('mqtt_client_id', 'industrial-edge', 'Client ID for MQTT connection'),
-    ('db_retention_days', '90', 'Days to keep historical tag data (0 = infinite)'),
     ('cloud_sync_enabled', 'false', 'Enable Cloud MQTT forwarding'),
     ('cloud_mqtt_host', '', 'Cloud MQTT broker hostname'),
     ('cloud_mqtt_port', '1883', 'Cloud MQTT broker port'),

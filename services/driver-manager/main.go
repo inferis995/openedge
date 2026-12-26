@@ -1252,6 +1252,11 @@ func (m *Manager) startOTASubscriber(mqttHost string, mqttPort int) {
 // handleOTAUpdate processes sys/update/{org_id}: pulls the new image and
 // recreates every running driver container.
 func (m *Manager) handleOTAUpdate(_ mqtt.Client, msg mqtt.Message) {
+	if !commandIsForThisBox(msg.Topic(), m.orgID) {
+		log.Printf("[OTA] update on %s is not addressed to this box — ignored", msg.Topic())
+		return
+	}
+
 	var payload struct {
 		Version string `json:"version"`
 		Image   string `json:"image"`

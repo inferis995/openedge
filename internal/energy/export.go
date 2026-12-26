@@ -2,11 +2,12 @@ package energy
 
 import (
 	"bytes"
-	"encoding/csv"
 	"fmt"
 	"strconv"
 
 	"github.com/xuri/excelize/v2"
+
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 )
 
 // The CO₂ inventory as a file for the sustainability report (CSRD, ESRS E1):
@@ -37,7 +38,7 @@ func co2Records(inv *CO2Inventory) [][]string {
 // tools, not for reading in a spreadsheet set to Italian).
 func CO2CSV(inv *CO2Inventory) ([]byte, error) {
 	var b bytes.Buffer
-	w := csv.NewWriter(&b)
+	w := csvsafe.NewWriter(&b)
 	if err := w.WriteAll(co2Records(inv)); err != nil {
 		return nil, err
 	}

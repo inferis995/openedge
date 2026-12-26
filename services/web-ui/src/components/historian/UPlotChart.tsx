@@ -119,7 +119,7 @@ function eventsPlugin(getEvents: () => ChartEvent[]): uPlot.Plugin {
 const GRID_COLOR = 'rgba(128,128,128,0.15)';
 const TICK_COLOR = 'rgba(128,128,128,0.4)';
 const TEXT_COLOR = '#94a3b8';
-const FONT = '11px Inter, system-ui, sans-serif';
+const FONT = "11px 'Inter Variable', system-ui, sans-serif";
 
 /** One y scale per unit, so bar, l/s and V are not squeezed onto one axis. */
 function scaleKey(pen: Pick<PenSeries, 'unit' | 'tagId'>): string {
@@ -161,7 +161,7 @@ function lanesPlugin(getLanes: () => { label: string; color: string }[]): uPlot.
                 const { left, top, width, height } = u.bbox;
                 const h = height / lanes.length;
                 ctx.save();
-                ctx.font = `${Math.round(11 * devicePixelRatio)}px Inter, system-ui, sans-serif`;
+                ctx.font = `${Math.round(11 * devicePixelRatio)}px 'Inter Variable', system-ui, sans-serif`;
                 ctx.textBaseline = 'top';
                 lanes.forEach((lane, i) => {
                     const y = top + i * h;
@@ -416,7 +416,7 @@ function marksPlugin(getMarks: () => { a: number | null; b: number | null } | un
                     ctx.fillStyle = '#0f172a';
                     ctx.fillRect(x - 8 * devicePixelRatio, top, 16 * devicePixelRatio, 14 * devicePixelRatio);
                     ctx.fillStyle = '#fff';
-                    ctx.font = `bold ${10 * devicePixelRatio}px Inter, system-ui, sans-serif`;
+                    ctx.font = `bold ${10 * devicePixelRatio}px 'Inter Variable', system-ui, sans-serif`;
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
                     ctx.fillText(label, x, top + 7 * devicePixelRatio);
@@ -449,7 +449,7 @@ function nowPlugin(getAhead: () => number, label: string): uPlot.Plugin {
                 ctx.setLineDash([]);
                 ctx.globalAlpha = 0.85;
                 ctx.fillStyle = TEXT_COLOR;
-                ctx.font = `${10 * devicePixelRatio}px Inter, system-ui, sans-serif`;
+                ctx.font = `${10 * devicePixelRatio}px 'Inter Variable', system-ui, sans-serif`;
                 ctx.textAlign = 'left';
                 ctx.textBaseline = 'top';
                 ctx.fillText(label, x + 4 * devicePixelRatio, top + 2 * devicePixelRatio);

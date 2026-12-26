@@ -1,0 +1,65 @@
+name: Build an image, with retries
+description: >
+  docker/build-push-action, tried again after a pause when a registry or a
+  package mirror was unreachable for a moment: base images and Alpine, npm and
+  PyPI packages come from networks this repository does not control, and a
+  build that failed on one of them used to turn master red for no reason.
+  A build that is really broken fails three times and is reported as before.
+
+inputs:
+  file:
+    description: Path of the Dockerfile (the context is the repository)
+    required: true
+  tags:
+    description: Image tags, one per line
+    required: true
+  push:
+    description: Push to the registry
+    default: "false"
+  scope:
+    description: Scope of the GitHub Actions layer cache
+    default: buildkit
+
+runs:
+  using: composite
+  steps:
+    - id: first
+      continue-on-error: true
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: .
+        file: ${{ inputs.file }}
+        push: ${{ inputs.push }}
+        tags: ${{ inputs.tags }}
+        cache-from: type=gha,scope=${{ inputs.scope }}
+        cache-to: type=gha,mode=max,scope=${{ inputs.scope }}
+
+    - if: steps.first.outcome == 'failure'
+      shell: bash
+      run: echo "::warning::build of ${{ inputs.file }} failed, trying again in 60 s" && sleep 60
+
+    - id: second
+      if: steps.first.outcome == 'failure'
+      continue-on-error: true
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: .
+        file: ${{ inputs.file }}
+        push: ${{ inputs.push }}
+        tags: ${{ inputs.tags }}
+        cache-from: type=gha,scope=${{ inputs.scope }}
+        cache-to: type=gha,mode=max,scope=${{ inputs.scope }}
+
+    - if: steps.second.outcome == 'failure'
+      shell: bash
+      run: echo "::warning::build of ${{ inputs.file }} failed again, last try in 180 s" && sleep 180
+
+    - if: steps.second.outcome == 'failure'
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: .
+        file: ${{ inputs.file }}
+        push: ${{ inputs.push }}
+        tags: ${{ inputs.tags }}
+        cache-from: type=gha,scope=${{ inputs.scope }}
+        cache-to: type=gha,mode=max,scope=${{ inputs.scope }}
