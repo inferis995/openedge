@@ -12,7 +12,7 @@ Codice: [`internal/reports`](../../internal/reports) (periodi, fasce, cron,
 aggregati, generazione PDF ed Excel, coda), handler in
 [`internal/handlers/scheduled_reports.go`](../../internal/handlers/scheduled_reports.go),
 tabelle in [`internal/db/reports.go`](../../internal/db/reports.go), UI in
-**Report → Report programmati**.
+**Report** (schede Modelli, Programmazioni, Archivio, Impostazioni).
 
 ## Modelli
 

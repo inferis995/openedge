@@ -62,7 +62,7 @@ Scrivono le voci gli utenti con ruolo `user` e gli amministratori; un
   Le scritture di una stessa organizzazione sono serializzate (lock di
   transazione), quindi la catena non ha rami.
 - **Verifica.** `GET /api/shift-log/verify` (amministratori, `openedge
-  shift-log verify`, pulsante **Verifica catena**) ricalcola ogni hash e ogni
+  shift-log verify`, pulsante **Verifica l'integrità**) ricalcola ogni hash e ogni
   collegamento e indica la prima voce rotta: `hash_mismatch` (una voce
   cambiata), `link_mismatch` o `sequence_gap` (una voce tolta o inserita).
   Usa il vocabolario del verificatore del registro di audit

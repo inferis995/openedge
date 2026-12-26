@@ -160,7 +160,7 @@ document.getElementById('rel').onclick = () => cwidget.release('setpoint');
 ## Importare e collegare (UI)
 
 1. Sinottico → modifica → aggiungi widget **Pagina HTML** (ridimensionabile).
-2. Pannello destro → **Importa file .html**: le properties vengono rilevate.
+2. Pannello destro → **Importa un file .html**: le properties vengono rilevate.
 3. Per ogni property scegli il tag; per `ts` scegli **⏱ Timestamp automatico**.
 4. Salva: in vista i valori arrivano live via socket come gli altri widget.
 

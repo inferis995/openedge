@@ -526,7 +526,7 @@ prevista. Legge un tag, o viene letto a mano.
 di monitoraggio con il loro esito, deviazioni con le loro azioni correttive
 scritte per intero con destinazione del prodotto, esecutore e firma
 elettronica, verifiche, e le lacune di monitoraggio del periodo. Il modello
-fornito `haccp-daily-log` (Report → Report programmati) lo trasforma in un
+fornito `haccp-daily-log` (Report → Modelli) lo trasforma in un
 PDF giornaliero, pianificato e inviato via email come qualsiasi report. Il
 registro di un giorno può essere approvato con una firma
 (`record.approve` su `haccp_log`, id del record `YYYY-MM-DD`).
