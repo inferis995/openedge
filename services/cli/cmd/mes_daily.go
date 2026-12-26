@@ -74,7 +74,7 @@ var mesReportCmd = &cobra.Command{
   openedge mes report --by reason --from 2026-12-01`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		q := periodQueryArgs()
-		q.Set("group_by", mesBy)
+		q.Set("group_by", mesReportBy)
 		if mesMachine > 0 {
 			q.Set("asset_id", strconv.Itoa(mesMachine))
 		}
@@ -168,7 +168,7 @@ var mesScrapReasonsAddCmd = &cobra.Command{
 		}
 		var out interface{}
 		if err := GetClient().Post("/api/production-orders/scrap-reasons",
-			map[string]interface{}{"code": mesCode, "name": mesItem, "category": mesBy, "severity": "major", "active": true}, &out); err != nil {
+			map[string]interface{}{"code": mesCode, "name": mesItem, "category": mesCategory, "severity": "major", "active": true}, &out); err != nil {
 			return err
 		}
 		return printJSON(out)
@@ -301,7 +301,7 @@ func init() {
 	}
 	mesOpsCmd.AddCommand(mesOpActionCmd("reopen", "Take a completed operation back (production managers)"))
 
-	mesReportCmd.Flags().StringVar(&mesBy, "by", "shift", mesProductionGroups)
+	mesReportCmd.Flags().StringVar(&mesReportBy, "by", "shift", mesProductionGroups)
 	mesReportCmd.Flags().IntVar(&mesMachine, "machine", 0, "only this machine")
 	mesReportCmd.Flags().IntVar(&mesOrder, "order", 0, "only this order (id)")
 
@@ -315,7 +315,7 @@ func init() {
 	list.Flags().BoolVar(&mesAll, "all", false, "those no longer in use too")
 	mesScrapReasonsAddCmd.Flags().StringVar(&mesCode, "code", "", "short code (required)")
 	mesScrapReasonsAddCmd.Flags().StringVar(&mesItem, "name", "", "what the operator reads (required)")
-	mesScrapReasonsAddCmd.Flags().StringVar(&mesBy, "category", "method", "man, machine, method, material, measurement or environment")
+	mesScrapReasonsAddCmd.Flags().StringVar(&mesCategory, "category", "method", "man, machine, method, material, measurement or environment")
 	mesScrapReasonsCmd.AddCommand(list, mesScrapReasonsAddCmd,
 		mesDeleteCmd("delete <id>", "Delete a scrap reason (one already used is only taken out of use)", "/api/production-orders/scrap-reasons/", "scrap reason deleted"))
 

@@ -24,7 +24,7 @@ var (
 	bldStatus, bldFrom, bldTo, bldAssignee, bldNotes, bldTitle, bldPriority, bldTemplate, bldRoles string
 	bldEquipment, bldAsset, bldPart, bldAlarm                                                      int
 	bldMine, bldForce                                                                              bool
-	bldHours, bldQty, bldNominal, bldFan                                                           float64
+	bldHours, bldReplayHours, bldQty, bldNominal, bldFan                                           float64
 )
 
 // getPrint GETs a path and prints the JSON.
@@ -216,7 +216,7 @@ var fddWorkOrderCmd = &cobra.Command{
 var fddReplayCmd = &cobra.Command{
 	Use: "replay <equipment-id>", Short: "Judge a unit's rules on its history, as the engine would have (nothing stored)", Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return postPrint("/api/fdd/equipment/"+args[0]+"/replay", map[string]interface{}{"hours": bldHours})
+		return postPrint("/api/fdd/equipment/"+args[0]+"/replay", map[string]interface{}{"hours": bldReplayHours})
 	},
 }
 
@@ -379,7 +379,7 @@ func init() {
 	f.Float64Var(&bldFan, "fan-kw", 0, "fans' power, kW")
 	f.IntVar(&bldAsset, "machine", 0, "the machine it is (for the namespace)")
 	fddWorkOrderCmd.Flags().StringVar(&bldAssignee, "assignee", "", "technician")
-	fddReplayCmd.Flags().Float64Var(&bldHours, "hours", 24, "how far back (at most 168)")
+	fddReplayCmd.Flags().Float64Var(&bldReplayHours, "hours", 24, "how far back (at most 168)")
 	fddCmd.AddCommand(fddRulesCmd, fddTemplatesCmd, fddEquipmentCmd, fddCreateCmd, fddFaultsCmd, fddWorkOrderCmd, fddReplayCmd, fddLearnCmd)
 
 	cmmsListCmd.Flags().StringVar(&bldStatus, "status", "", "states, comma-separated")

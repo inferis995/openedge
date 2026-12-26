@@ -121,6 +121,11 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Fixed
 
+- **Command line options that did not start from their default.**
+  `openedge compliance export` asked for `md` instead of `csv`, `openedge fdd
+  replay` for 0 hours instead of 24, `openedge assessment create` for no
+  language instead of `it`.
+
 - **The history's own jobs always find a process to run in.** Rollups,
   compression and retention shared 8 processes with the parallel queries and
   could be put off under load; PostgreSQL now has 27 (`max_worker_processes`

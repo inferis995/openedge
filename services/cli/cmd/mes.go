@@ -18,10 +18,10 @@ import (
 // organization switched off fails with "module … is switched off".
 
 var (
-	mesStatus, mesCode, mesItem, mesReason, mesComment, mesBy, mesFrom, mesTo, mesValues, mesClientID string
-	mesMachine, mesQty, mesTotalTag, mesGoodTag, mesScrapTag, mesReasonID, mesSize                    int
-	mesCycle, mesGood, mesScrap, mesDefects                                                           float64
-	mesUnjustified, mesBackward, mesMark                                                              bool
+	mesStatus, mesCode, mesItem, mesReason, mesComment, mesBy, mesReportBy, mesCategory, mesFrom, mesTo, mesValues, mesClientID string
+	mesMachine, mesQty, mesTotalTag, mesGoodTag, mesScrapTag, mesReasonID, mesSize                                              int
+	mesCycle, mesGood, mesScrap, mesDefects                                                                                     float64
+	mesUnjustified, mesBackward, mesMark                                                                                        bool
 )
 
 var mesCmd = &cobra.Command{
