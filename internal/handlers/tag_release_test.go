@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/compliancetest"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
@@ -84,6 +85,7 @@ func TestAReleaseIsSignedLikeAWrite(t *testing.T) {
 	release("1", "mcp", signed, http.StatusForbidden, esign.CodeNotInteractive, 2)
 	release("1", "", signed, http.StatusOK, "Release sent", 3)
 
+	record.Flush(10 * time.Second) // the audit row is written in the background
 	var kept int
 	if err := conn.QueryRowContext(context.Background(), `SELECT count(*) FROM audit_logs
 		WHERE action = 'tag.release' AND success AND (details->>'signature_id')::bigint > 0`).Scan(&kept); err != nil || kept != 1 {
