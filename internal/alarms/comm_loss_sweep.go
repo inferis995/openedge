@@ -29,8 +29,8 @@ type CommLossSweep struct {
 	// Heard is when a tag's last good value reached the platform, when known.
 	Heard func(tagID int) (time.Time, bool)
 	// Listening is since when values can arrive at all, zero while they
-	// cannot: with the broker away every tag is silent, and none of them has
-	// lost its device.
+	// cannot: with the broker away, or on the standby of a pair, every tag is
+	// silent, and none of them has lost its device.
 	Listening func() time.Time
 	// Cleared is told the events the sweep closed, as a driver would tell its.
 	Cleared func(ev ClearedEvent)
@@ -43,15 +43,9 @@ type ClearedEvent struct {
 	At                             time.Time
 }
 
-const (
-	// Shorter silences are the drivers' to judge: the history holds a value
-	// that does not change every 30 seconds only, and the sweep runs every
-	// few minutes.
-	sweepLeast = 90 * time.Second
-	// A tag is given its delay, up to this, to be heard after a time when
-	// nothing could arrive.
-	sweepSettle = 10 * time.Minute
-)
+// Shorter silences are the drivers' to judge: the sweep runs every few
+// minutes.
+const sweepLeast = 90 * time.Second
 
 // Start sweeps every interval until ctx ends.
 func (s *CommLossSweep) Start(ctx context.Context, interval time.Duration) {
@@ -147,10 +141,18 @@ func (s *CommLossSweep) judge(ctx context.Context, r *commLossRule, since, now t
 		}
 		return nil
 	}
-	if r.enabled && !r.open && silence >= sweepLeast && now.Sub(since) >= min(max(r.delay, sweepLeast), sweepSettle) {
+	if r.enabled && !r.open && silence >= sweepLeast && listened(since, now, r.delay) {
 		return s.open(ctx, r, now)
 	}
 	return nil
+}
+
+// listened reports whether the tag could have been heard for the whole delay
+// of its rule. Its silence from before is not known: a value that came
+// meanwhile may not have been stored, being the same or because the tag's
+// history is off.
+func listened(since, now time.Time, delay time.Duration) bool {
+	return now.Sub(since) >= max(delay, sweepLeast)
 }
 
 // lastGood is when the tag's last good value came. The history alone cannot

@@ -6,11 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"sync/atomic"
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
-	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/redis"
 )
 
 const commLossEvery = 5 * time.Minute
@@ -18,21 +17,14 @@ const commLossEvery = 5 * time.Minute
 // startCommLossSweep judges the comm_loss rules from what core-api hears. A
 // silence it opens is notified by the watch over missed alarms
 // (alarm_attend.go), the end of one here.
-func startCommLossSweep(db *sql.DB, c *mqtt.Client) {
-	var connected atomic.Int64
-	c.OnConnected(func() { connected.Store(time.Now().UnixMilli()) })
+func startCommLossSweep(db *sql.DB, rc *redis.Client) {
 	sweep := &alarms.CommLossSweep{
 		DB: db,
 		Heard: func(tagID int) (time.Time, bool) {
-			a, ok := goodArrivals.Get(tagID)
-			return a.At, ok
+			at := lastHeard(rc, []int64{int64(tagID)}, time.Now())
+			return at, !at.IsZero()
 		},
-		Listening: func() time.Time {
-			if ms := connected.Load(); ms > 0 && c.IsConnected() {
-				return time.UnixMilli(ms)
-			}
-			return time.Time{}
-		},
+		Listening: plant.from,
 		Cleared: func(ev alarms.ClearedEvent) {
 			body, err := json.Marshal(map[string]interface{}{"event_id": ev.ID, "tag_id": ev.TagID, "definition_id": ev.DefinitionID,
 				"status": "CLEARED", "alarm_type": alarms.AlarmCommLoss, "severity": ev.Severity, "message": ev.Message,

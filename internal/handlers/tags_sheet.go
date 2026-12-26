@@ -347,6 +347,9 @@ func planSheet(sheet *tagsheet.Sheet, existing map[string]existingTag) SheetImpo
 			}
 		}
 		r.tagID = e.id
+		if found && len(r.Problems) == 0 && row.LacksInterval(&e.sheetTag) {
+			r.Problems = append(r.Problems, tagsheet.Problem{Line: row.Line, Field: tagsheet.FLeast, Code: tagsheet.CodeRequired})
+		}
 		switch {
 		case len(r.Problems) > 0:
 			r.Action = "invalid"

@@ -3,9 +3,12 @@ package tagsheet
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
+
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
 // The writes of a sheet row to the tags table, shared by the gateway's sheet
@@ -42,6 +45,26 @@ func Diff(old *Tag, row *Row) []string {
 	return out
 }
 
+// LacksInterval reports a row that would leave its tag stored at an interval
+// with no interval to store it at. old is the tag as it is, nil for a new
+// one. A row that says nothing of either is not to blame for what is there.
+func (r *Row) LacksInterval(old *Tag) bool {
+	if r.Mode == nil && r.MinIntervalMs == nil {
+		return false
+	}
+	mode, least := "", 0
+	if old != nil {
+		mode, least = old.Mode, old.MinIntervalMs
+	}
+	if r.Mode != nil {
+		mode = *r.Mode
+	}
+	if r.MinIntervalMs != nil {
+		least = *r.MinIntervalMs
+	}
+	return mode == models.HistorizeInterval && least == 0
+}
+
 func orBool(p *bool, d bool) bool {
 	if p != nil {
 		return *p
@@ -59,6 +82,9 @@ func orFloat(p *float64, d float64) float64 {
 // InsertRow creates a tag from a row on a gateway, at the end of its order,
 // and returns its id.
 func InsertRow(ctx context.Context, tx *sql.Tx, gatewayID int, r *Row) (int, error) {
+	if r.LacksInterval(nil) {
+		return 0, models.ErrIntervalWithoutLength
+	}
 	unit := ""
 	if r.Unit != nil {
 		unit = *r.Unit
@@ -147,8 +173,17 @@ func UpdateRow(ctx context.Context, tx *sql.Tx, id int, r *Row, present map[Fiel
 		set("json_path", v)
 	}
 	args = append(args, id)
+	var now Tag
 	// #nosec G201 -- the SET list is built from fixed column names above.
-	_, err := tx.ExecContext(ctx,
-		fmt.Sprintf("UPDATE tags SET %s WHERE id = $%d", strings.Join(sets, ", "), len(args)), args...)
-	return err
+	err := tx.QueryRowContext(ctx, fmt.Sprintf("UPDATE tags SET %s WHERE id = $%d RETURNING historize_mode, historize_min_interval_ms",
+		strings.Join(sets, ", "), len(args)), args...).Scan(&now.Mode, &now.MinIntervalMs)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return errors.New("the tag does not exist any more")
+	case err != nil:
+		return err
+	case r.LacksInterval(&now): // changed by somebody else since the preview
+		return models.ErrIntervalWithoutLength
+	}
+	return nil
 }

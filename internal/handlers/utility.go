@@ -426,9 +426,9 @@ func (h *UtilityHandler) CreateDistrict(c *gin.Context) {
 	var netTag *int
 	if h.calc != nil && req.Measure == "flow" {
 		alias := "net_inflow_" + strings.ToLower(strings.Join(strings.Fields(req.Name), "_"))
-		id, err := h.calc.CreateFor(ctx, org, &CalcRequest{Alias: alias, AreaID: area, Unit: "m³/h",
-			Expression: netExpression(req.Inputs, req.Outputs), Description: "Water district " + req.Name + ": net inflow"},
-			userOf(c))
+		unit, what := "m³/h", "Water district "+req.Name+": net inflow"
+		id, err := h.calc.CreateFor(ctx, org, &CalcRequest{Alias: alias, AreaID: area, Unit: &unit,
+			Expression: netExpression(req.Inputs, req.Outputs), Description: &what}, userOf(c))
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "the district's net inflow tag: " + err.Error()})
 			return
@@ -722,9 +722,9 @@ func (h *UtilityHandler) PumpEfficiency(c *gin.Context) {
 			req.FlowTag).Scan(&area)
 	}
 	expr := fmt.Sprintf("t%d > %g ? t%d / t%d : 0", req.FlowTag, req.MinFlowM3h, req.PowerTag, req.FlowTag)
-	two := 3
-	id, err := h.calc.CreateFor(ctx, org, &CalcRequest{Alias: strings.TrimSpace(req.Alias), AreaID: area, Unit: "kWh/m³",
-		Decimals: &two, Expression: expr, Description: "Pump specific energy (kWh/m³)"}, userOf(c))
+	unit, decimals, what := "kWh/m³", 3, "Pump specific energy (kWh/m³)"
+	id, err := h.calc.CreateFor(ctx, org, &CalcRequest{Alias: strings.TrimSpace(req.Alias), AreaID: area, Unit: &unit,
+		Decimals: &decimals, Expression: expr, Description: &what}, userOf(c))
 	if err != nil {
 		respondError(c, err)
 		return

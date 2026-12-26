@@ -286,7 +286,7 @@ func main() {
 
 	// Comm_loss across driver restarts: silences opened and closed every 5
 	// minutes.
-	startCommLossSweep(database, mqttClient)
+	startCommLossSweep(database, redisClient)
 
 	// The retained part of the namespace (metadata, cleared topics)
 	// follows the configuration.
@@ -824,6 +824,8 @@ func main() {
 		// compete with the first for it.
 		haNode := cluster.FromEnv(database)
 		nightFlowNode = haNode
+		mqttClient.BeforeSubscribing(func() { plant.note(false) })
+		bg.Loop(context.Background(), "hearing watch", func(ctx context.Context) { plant.watch(ctx, mqttClient, haNode, 10*time.Second) })
 		haHandler = handlers.NewHAHandler(haNode)
 		// The alarm workflow: console, acknowledgements, shelving,
 		// escalations, on-call (docs/modules/ALARMS.md). Its worker runs on the
@@ -1796,17 +1798,11 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 		}
 	}
 
-	// Data freshness gates the dot the inventory paints: a driver that is
-	// connected to the broker but whose device has not sent anything within
-	// its stale_after_minutes is shown offline. Otherwise every gateway
-	// looks alive from the link alone and nobody notices a silent device.
-	// New gateways get a grace period of one stale window from creation.
 	if status == gatewayhealth.StatusOnline && db != nil {
-		limit, silent, qerr := gatewaySilent(context.Background(), db, redisClient, gatewayID)
-		if qerr != nil {
-			log.Printf("[HEALTH] could not check data freshness of gateway %d: %v", gatewayID, qerr)
+		silent, err := silentGateway(context.Background(), db, redisClient, gatewayID, plant)
+		if err != nil {
+			log.Printf("[HEALTH] %v", err)
 		} else if silent {
-			log.Printf("[HEALTH] gateway %d driver online but no data for more than %.0f min: reporting offline", gatewayID, limit)
 			status = gatewayhealth.StatusOffline
 		}
 	}
@@ -1872,9 +1868,7 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 	// A time that cannot be true (a clock ahead, or in another unit) would
 	// hold the live value: nothing that follows is newer than next year.
 	ts, own := uns.ReadingTime(time.Now(), 0, update.Timestamp)
-	if !own && retained && olderThanStored(redisClient, key, 1) {
-		return // seen when it arrived, and given that time then
-	}
+	timed := own && update.Timestamp != 0
 	fixed := ts != update.Timestamp
 	update.Timestamp = ts
 	// The tag must be the topic's, and the organization is the tag's, not
@@ -1915,6 +1909,15 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 		}
 	}
 
+	stored := readLive(redisClient, key)
+	known := retained && stored.knows(&update, timed)
+	if timed || !known {
+		noteArrival(&update, retained)
+	}
+	if known {
+		return
+	}
+
 	// 3. InfluxDB v2 push (if enabled in global_settings). Every sample is
 	// history, whatever its age, so this comes before the ordering check.
 	if influxWriter != nil {
@@ -1923,9 +1926,7 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 
 	// A sample older than the current value (a batch of past readings, a late
 	// message) is history only: it must not replace what the screens show.
-	// When it arrived, and the time it carries: the remote sites view.
-	noteArrival(&update, retained)
-	if olderThanStored(redisClient, key, update.Timestamp) {
+	if stored.Timestamp > update.Timestamp {
 		return
 	}
 
@@ -1960,28 +1961,6 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 	if err := redisClient.Set(shadowKey, string(shadowPayload), 0); err != nil {
 		log.Printf("Error storing tag shadow for tag %d: %v", update.TagID, err)
 	}
-}
-
-// olderThanStored reports whether the current value under key was taken
-// after ts. A device that sends hours of readings in one message, or a
-// message that arrives late, carries samples older than what is already on
-// screen: written over it, they made the current value jump back in time.
-// Without a time on either side it answers false (the old behaviour).
-func olderThanStored(redisClient *redis.Client, key string, ts int64) bool {
-	if ts <= 0 {
-		return false
-	}
-	cur, err := redisClient.Get(key)
-	if err != nil || cur == "" {
-		return false
-	}
-	var stored struct {
-		Ts int64 `json:"ts"`
-	}
-	if json.Unmarshal([]byte(cur), &stored) != nil {
-		return false
-	}
-	return stored.Ts > ts
 }
 
 // handleAlarmEvent processes alarm state changes from MQTT drivers.

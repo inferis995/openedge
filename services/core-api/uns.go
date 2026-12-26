@@ -226,7 +226,7 @@ func unsResyncOnChange() gin.HandlerFunc {
 }
 
 func unsRelevant(path string) bool {
-	for _, skip := range []string{"/write", "/release", "/ack", "/acknowledge", "/test", "/downlink", "/discover", "/refresh"} {
+	for _, skip := range []string{"/write", "/release", "/ack", "/acknowledge", "/test", "/downlink", "/discover", "/refresh", "/preview"} {
 		if strings.HasSuffix(path, skip) {
 			return false
 		}
@@ -234,7 +234,7 @@ func unsRelevant(path string) bool {
 	for _, p := range []string{
 		"/api/tags", "/api/gateways", "/api/sites", "/api/areas", "/api/organizations",
 		"/api/forecast/assets", "/api/alarms", "/api/equipment", "/api/inventory",
-		"/api/calculated-tags", "/api/history/storage",
+		"/api/calculated-tags", "/api/history/storage", "/api/engineering",
 	} {
 		if path == p || strings.HasPrefix(path, p+"/") {
 			return true

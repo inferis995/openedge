@@ -98,6 +98,12 @@ func TestHowATagIsStored(t *testing.T) {
 	if res := planSheet(sheet, byAddress); !reflect.DeepEqual(res.Rows[0].Changes, []string{"max_interval"}) {
 		t.Errorf("%+v", res)
 	}
+	// The interval of a tag stored at one is not taken away by a sheet.
+	none := tagsheet.Parse([]byte("Name;Address;Type;Shortest interval (s)\nflow 2;DB1.DBD4;REAL;0\nflow;DB1.DBD0;REAL;0\n"))
+	if res := planSheet(none, byAddress); res.Invalid != 1 || res.Unchanged != 1 ||
+		!reflect.DeepEqual(res.Rows[0].Problems, []tagsheet.Problem{{Line: 2, Field: tagsheet.FLeast, Code: tagsheet.CodeRequired}}) {
+		t.Errorf("%+v", res)
+	}
 	tx, err := a.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -117,6 +123,15 @@ func TestHowATagIsStored(t *testing.T) {
 	is("after the sheet", storing{Mode: "interval", Dead: 0.5, Least: 60000, Most: &never, Line: "step"})
 	a.ok(boss, "GET", fmt.Sprintf("/api/tags/%d", tag.ID+1), nil, &tag)
 	is("new in the sheet", storing{Mode: "interval", Least: 500, Line: "auto"})
+
+	// A tag that has a mode and no interval can still be renamed, and mended.
+	a.Exec(`UPDATE tags SET historize_min_interval_ms = 0 WHERE id = $1`, tag.ID)
+	mend := fmt.Sprintf("/api/tags/%d", tag.ID)
+	a.ok(boss, "PUT", mend, map[string]any{"alias": "newer", "historize_deadband": 1}, nil)
+	if w := a.do(boss, "PUT", mend, map[string]any{"historize_mode": "interval"}); w.Code != http.StatusBadRequest {
+		t.Errorf("an interval of nothing: %d %s", w.Code, w.Body)
+	}
+	a.ok(boss, "PUT", mend, map[string]any{"historize_min_interval_ms": 500}, nil)
 
 	// The text of a PLC project does not switch off what is on.
 	a.r.POST("/api/tags/import", h.ImportTags)

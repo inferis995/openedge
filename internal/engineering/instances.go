@@ -392,14 +392,7 @@ func instancePoint(p *Point, vars map[string]string, line, machine, gw int) (DPo
 		}
 		r.JSONPath = &jp
 	}
-	hist := true
-	if p.Historize != nil {
-		hist = *p.Historize
-	}
-	r.Historize = &hist
-	db := p.Deadband
-	r.Deadband = &db
-	r.MinIntervalMs = p.MinIntervalMs
+	r.Historize, r.Deadband, r.MinIntervalMs = p.Historize, p.Deadband, p.MinIntervalMs
 	r.MaxIntervalS = models.OptionalInt{Set: p.MaxIntervalS != nil, Value: p.MaxIntervalS}
 	if p.HistorizeMode != "" {
 		mode := p.HistorizeMode
@@ -409,16 +402,17 @@ func instancePoint(p *Point, vars map[string]string, line, machine, gw int) (DPo
 		line := p.TrendLine
 		r.TrendLine = &line
 	}
-	unit := p.Unit
-	r.Unit = &unit
+	if p.Unit != "" {
+		unit := p.Unit
+		r.Unit = &unit
+	}
 	if p.Decimals != nil {
 		dec := *p.Decimals
 		r.Decimals = &dec
 	}
-	scaling := p.Scaling != nil
-	r.Scaling = &scaling
 	if p.Scaling != nil {
-		s := *p.Scaling
+		s, scaling := *p.Scaling, true
+		r.Scaling = &scaling
 		r.RawMin, r.RawMax, r.EuMin, r.EuMax = &s.RawMin, &s.RawMax, &s.EuMin, &s.EuMax
 		clamp := true
 		if s.Clamp != nil {
