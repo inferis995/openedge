@@ -19,6 +19,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // I3XHandler exposes OpenEdge data via the CESMII i3X Access API standard.
@@ -916,7 +917,7 @@ func (h *I3XHandler) ListAlarmHistory(c *gin.Context) {
 	var q string
 	var args []interface{}
 	if orgFilter != nil {
-		q = baseSelect + ` WHERE s.org_id = $1 ORDER BY e.trigger_time DESC LIMIT $2 OFFSET $3`
+		q = baseSelect + ` WHERE s.org_id = $1 AND ` + plantscope.From(c).Areas("a.id") + ` ORDER BY e.trigger_time DESC LIMIT $2 OFFSET $3`
 		args = []interface{}{*orgFilter, limit, offset}
 	} else {
 		q = baseSelect + ` ORDER BY e.trigger_time DESC LIMIT $1 OFFSET $2`

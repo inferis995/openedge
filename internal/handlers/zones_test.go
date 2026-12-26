@@ -20,9 +20,8 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
-// zonesDB is a schema of its own on OPENEDGE_TEST_DSN with two
-// organizations, a site each, and the time zone migration.
-func zonesDB(t *testing.T) *sql.DB {
+// ownSchema is an empty schema on OPENEDGE_TEST_DSN, gone after the test.
+func ownSchema(t *testing.T, name string) *sql.DB {
 	t.Helper()
 	dsn := os.Getenv("OPENEDGE_TEST_DSN")
 	if dsn == "" {
@@ -33,7 +32,7 @@ func zonesDB(t *testing.T) *sql.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	schema := fmt.Sprintf("zones_test_%d", time.Now().UnixNano())
+	schema := fmt.Sprintf("%s_test_%d", name, time.Now().UnixNano())
 	if _, cerr := admin.ExecContext(ctx, `CREATE SCHEMA `+schema); cerr != nil {
 		t.Fatal(cerr)
 	}
@@ -50,6 +49,14 @@ func zonesDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
+	return d
+}
+
+// zonesDB has two organizations, a site each, and the time zone migration.
+func zonesDB(t *testing.T) *sql.DB {
+	t.Helper()
+	d := ownSchema(t, "zones")
+	ctx := context.Background()
 	for _, q := range []string{
 		`CREATE TABLE organizations (id SERIAL PRIMARY KEY, name TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
 			theme_color TEXT DEFAULT '', mfa_required BOOLEAN NOT NULL DEFAULT false)`,

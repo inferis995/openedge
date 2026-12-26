@@ -170,6 +170,14 @@ func tokenVersionCurrent(ctx context.Context, claims jwt.MapClaims) bool {
 	return current == int(tv)
 }
 
+// SessionFollower answers, for the session that made this request, whether it
+// still stands: for a connection that outlives the request (the WebSocket).
+func SessionFollower(c *gin.Context) func(context.Context) bool {
+	claims, _ := c.Get(UserKey)
+	m, ok := claims.(jwt.MapClaims)
+	return func(ctx context.Context) bool { return ok && tokenVersionCurrent(ctx, m) }
+}
+
 // The write scope. Declared here rather than imported from handlers because
 // this package is what enforces it, and the enforcement must not depend on the
 // package being enforced.

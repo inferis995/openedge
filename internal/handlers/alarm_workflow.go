@@ -16,6 +16,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // AlarmWorkflow is the alarm management of the platform (internal/alarms/
@@ -73,7 +74,7 @@ func (h *AlarmWorkflowHandler) Console(c *gin.Context) {
 	if !ok {
 		return
 	}
-	f := workflow.Filter{Query: c.Query("q"), IncludeHidden: c.Query("include_hidden") == "true"}
+	f := workflow.Filter{Query: c.Query("q"), IncludeHidden: c.Query("include_hidden") == "true", Plant: plantscope.From(c)}
 	for _, st := range strings.Split(c.Query("state"), ",") {
 		st = strings.ToUpper(strings.TrimSpace(st))
 		if st == "" {
@@ -456,7 +457,7 @@ func (h *AlarmWorkflowHandler) KPI(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "from must be before to, at most a year apart"})
 		return
 	}
-	var f workflow.KPIFilter
+	f := workflow.KPIFilter{Plant: plantscope.From(c)}
 	f.SiteID, _ = strconv.Atoi(c.Query("site_id"))
 	f.AreaID, _ = strconv.Atoi(c.Query("area_id"))
 	r, err := h.flow.KPI(c.Request.Context(), org, from, to, f)

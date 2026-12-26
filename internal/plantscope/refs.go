@@ -256,8 +256,8 @@ func (w walker) prune(v any, rows *Kind, out *refs) (any, bool) {
 	case []any:
 		kept := v[:0]
 		for _, e := range v {
-			if e, ok := w.prune(e, rows, out); ok {
-				kept = append(kept, e)
+			if cut, ok := w.prune(e, rows, out); ok {
+				kept = append(kept, cut)
 			}
 		}
 		return kept, true

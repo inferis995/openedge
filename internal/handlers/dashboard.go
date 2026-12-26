@@ -201,7 +201,7 @@ func (h *DashboardHandler) Overview(c *gin.Context) {
 		resp.Maintenance = h.currentMaintenance(sc)
 	}
 	if h.OEE != nil && on(modules.OEE) {
-		o := h.OEE.overviewFor(ctx, sc.orgPtr())
+		o := h.OEE.overviewFor(ctx, sc.orgPtr(), sc.plant)
 		resp.OEE = &o
 	}
 	c.JSON(http.StatusOK, resp)
@@ -416,7 +416,7 @@ func (h *DashboardHandler) operations(sc dashScope) OperationsBlock {
 	}
 
 	// Conteggio attività operatori ultime 24h — recipe_runs, audit_logs(tag.write), audit_logs(login).
-	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM recipe_runs WHERE triggered_at > NOW() - INTERVAL '24 hours' AND ` + sc.orgCol("org_id")).Scan(&out.RecipeLoads24h)
+	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM recipe_runs WHERE triggered_at > NOW() - INTERVAL '24 hours' AND ` + sc.orgCol("org_id") + ` AND ` + sc.recipes("recipe_id")).Scan(&out.RecipeLoads24h)
 	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_logs WHERE action = 'tag.write' AND created_at > NOW() - INTERVAL '24 hours' AND ` + sc.users("user_id")).Scan(&out.Writes24h)
 	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_logs WHERE action = 'login' AND success = true AND created_at > NOW() - INTERVAL '24 hours' AND ` + sc.users("user_id")).Scan(&out.Logins24h)
 	return out
@@ -453,7 +453,7 @@ func (h *DashboardHandler) activity(sc dashScope) []ActivityEvent {
 	rows2, err := h.db.Query(`
 		SELECT triggered_at, COALESCE(triggered_username,''),
 		       COALESCE((SELECT name FROM recipes WHERE id = recipe_id), '?'), status
-		FROM recipe_runs WHERE ` + sc.orgCol("org_id") + ` ORDER BY triggered_at DESC LIMIT 5`)
+		FROM recipe_runs WHERE ` + sc.orgCol("org_id") + ` AND ` + sc.recipes("recipe_id") + ` ORDER BY triggered_at DESC LIMIT 5`)
 	if err == nil {
 		defer rows2.Close()
 		for rows2.Next() {
@@ -550,8 +550,9 @@ func (h *DashboardHandler) kpis(sc dashScope) []KPIWidget {
 	out = append(out, kpi("writes_24h", "Write PLC (24h)", float64(cur24w), "", float64(prev24w), "up"))
 
 	// KPI #4 — Caricamenti ricette nelle 24h.
-	cur24r := h.countSince(`recipe_runs`, sc.orgCol("org_id"), "24 hours", 0)
-	prev24r := h.countSince(`recipe_runs`, sc.orgCol("org_id"), "24 hours", 24)
+	loads := sc.orgCol("org_id") + " AND " + sc.recipes("recipe_id")
+	cur24r := h.countSince(`recipe_runs`, loads, "24 hours", 0)
+	prev24r := h.countSince(`recipe_runs`, loads, "24 hours", 24)
 	out = append(out, kpi("recipe_loads_24h", "Ricette caricate (24h)", float64(cur24r), "", float64(prev24r), "up"))
 
 	// KPI #5 — Login operatori nelle 24h.

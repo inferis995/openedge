@@ -20,6 +20,9 @@ import (
 // contextKey is where the Guard leaves the Scope for the handlers.
 const contextKey = "plant_scope"
 
+// reloadKey is where it leaves the way to read the limits again.
+const reloadKey = "plant_scope_reload"
+
 // Refused is the error code of what a limited account may not do; the web
 // application and the command line key on it.
 const Refused = "plant_scope"
@@ -34,6 +37,17 @@ func From(c *gin.Context) *Scope {
 	v, _ := c.Get(contextKey)
 	s, _ := v.(*Scope)
 	return s
+}
+
+// Reloader reads the limits of the account making this request again, later:
+// for a connection that stays open.
+func Reloader(c *gin.Context) func(context.Context) (*Scope, error) {
+	if v, ok := c.Get(reloadKey); ok {
+		if f, ok := v.(func(context.Context) (*Scope, error)); ok {
+			return f
+		}
+	}
+	return func(context.Context) (*Scope, error) { return From(c), nil }
 }
 
 // With sets the limits a handler will find with From. For tests, and for
@@ -60,6 +74,7 @@ func Guard(db DB, userID func(*gin.Context) (int, bool)) gin.HandlerFunc {
 			return
 		}
 		c.Set(contextKey, s)
+		c.Set(reloadKey, func(ctx context.Context) (*Scope, error) { return Load(ctx, db, id) })
 		if !s.Limited() {
 			c.Next()
 			return
@@ -95,7 +110,9 @@ func (s *Scope) guard(c *gin.Context) {
 		// What the address names and is not the account's does not exist for
 		// it, as another organization's does not.
 		if out, err = s.outside(ctx, named, false); err == nil && !out.empty() {
-			if s.objectOf(rule, named, out) {
+			// Everything it names, that is: a recipe that writes here and
+			// there exists, and saying it does not would mislead.
+			if named.size() == out.size() {
 				c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "not found"})
 				return
 			}
@@ -109,6 +126,9 @@ func (s *Scope) guard(c *gin.Context) {
 	switch {
 	case errors.Is(err, errTooLarge):
 		c.AbortWithStatusJSON(http.StatusRequestEntityTooLarge, gin.H{"error": "request too large"})
+		return
+	case errors.Is(err, errRepeated):
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	case err != nil:
 		log.Printf("[plantscope] %s %s: %v", c.Request.Method, c.FullPath(), err)
@@ -124,11 +144,6 @@ func (s *Scope) guard(c *gin.Context) {
 	}
 	s.answer(c, rule)
 }
-
-// objectOf reports whether everything named is outside: a tag of another
-// area, an alarm of another area. A recipe that writes here and there is
-// partly the account's, and saying it is not found would mislead.
-func (s *Scope) objectOf(_ *Route, named, out *refs) bool { return named.size() == out.size() }
 
 // narrowed checks the parameter a route needs to answer for a part only.
 func (s *Scope) narrowed(c *gin.Context, rule *Route) bool {
@@ -248,7 +263,10 @@ func addList(r *refs, k Kind, v string) {
 	}
 }
 
-var errTooLarge = errors.New("request too large")
+var (
+	errTooLarge = errors.New("request too large")
+	errRepeated = errors.New("the same field appears twice in an object of the request")
+)
 
 // readBody reads the body the way a handler will, whatever Content-Type the
 // caller wrote on it, and puts it back. A body that is not JSON names nothing
@@ -281,7 +299,57 @@ func readBody(c *gin.Context) (doc any, form url.Values, err error) {
 	if derr := d.Decode(&doc); derr != nil {
 		return nil, form, nil //nolint:nilerr // not JSON: the handler says so, if it wanted JSON
 	}
+	if repeatsKey(raw) {
+		return nil, nil, errRepeated
+	}
 	return doc, form, nil
+}
+
+// repeatsKey reports whether an object of a JSON document has the same key
+// twice. The second one replaces the first in what was decoded above, and is
+// merged with it in a handler's struct or map: what the first one names would
+// reach the handler and not the Guard.
+func repeatsKey(raw []byte) bool {
+	type level struct {
+		keys map[string]struct{} // nil in a list
+		key  bool                // the next string is a key
+	}
+	var stack []level
+	d := json.NewDecoder(bytes.NewReader(raw))
+	for {
+		t, err := d.Token()
+		if err != nil {
+			return false
+		}
+		if delim, ok := t.(json.Delim); ok && (delim == '}' || delim == ']') {
+			stack = stack[:len(stack)-1]
+		} else {
+			if s, isKey := t.(string); isKey && len(stack) > 0 && stack[len(stack)-1].key {
+				top := &stack[len(stack)-1]
+				if _, twice := top.keys[s]; twice {
+					return true
+				}
+				top.keys[s] = struct{}{}
+				top.key = false
+				continue
+			}
+			switch t {
+			case json.Delim('{'):
+				stack = append(stack, level{keys: map[string]struct{}{}, key: true})
+				continue
+			case json.Delim('['):
+				stack = append(stack, level{})
+				continue
+			}
+		}
+		// A value ended: what comes next in an object is a key.
+		if len(stack) == 0 {
+			return false
+		}
+		if top := &stack[len(stack)-1]; top.keys != nil {
+			top.key = true
+		}
+	}
 }
 
 // answer runs the handler and takes out of what it says what is not the
@@ -405,7 +473,13 @@ func (w *heldWriter) Write(b []byte) (int, error) {
 	return w.body.Write(b)
 }
 
-func (w *heldWriter) WriteString(s string) (int, error) { return w.Write([]byte(s)) }
+func (w *heldWriter) WriteString(s string) (int, error) {
+	w.decide()
+	if w.passing {
+		return w.ResponseWriter.WriteString(s)
+	}
+	return w.body.WriteString(s)
+}
 
 func (w *heldWriter) Status() int { return w.status }
 

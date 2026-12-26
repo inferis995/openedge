@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +49,8 @@ func testDB(t *testing.T) *sql.DB {
 	for _, q := range []string{
 		`CREATE TABLE organizations (id SERIAL PRIMARY KEY, name TEXT)`,
 		`CREATE TABLE users (id SERIAL PRIMARY KEY, username TEXT, role TEXT, org_id INT)`,
+		`CREATE TABLE user_sites (user_id INT, site_id INT)`,
+		`CREATE TABLE user_areas (user_id INT, area_id INT)`,
 		`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT, name TEXT)`,
 		`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`,
 		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT)`,
@@ -224,6 +227,52 @@ func TestDeliverToTheUsersOfAnEscalation(t *testing.T) {
 	}
 	if rep.Sent != 1 || !got["/push/admin-a"] || got["/push/op-a"] || got["/push/op-b"] {
 		t.Fatalf("report %+v, received %v: want admin-a only", rep, got)
+	}
+}
+
+// Who is limited to some sites or areas is told of the alarms of those, also
+// when an escalation names them.
+func TestDeliverWithinTheUsersOwnAreas(t *testing.T) {
+	d := testDB(t)
+	s, f := newTestService(t, d)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO areas (id, site_id, name) VALUES (30, 1, 'other')`,
+		`INSERT INTO sites (id, org_id, name) VALUES (30, 1, 'other')`,
+		`INSERT INTO users (id, username, role, org_id) VALUES (11, 'site', 'user', 1), (12, 'other-site', 'user', 1),
+			(13, 'area', 'user', 1), (14, 'other-area', 'user', 1), (15, 'neither', 'user', 1)`,
+		`INSERT INTO user_sites VALUES (11, 1), (12, 30), (15, 30)`,
+		`INSERT INTO user_areas VALUES (13, 1), (14, 30), (15, 1)`,
+	} {
+		if _, err := d.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for uid, name := range map[int]string{1: "everything", 11: "site", 12: "other-site", 13: "area", 14: "other-area", 15: "neither"} {
+		if _, err := s.Subscribe(ctx, uid, f.subscription(t, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		alert Alert
+		want  string
+	}{
+		{Alert{AlarmID: 1, TagAlias: "ta", Severity: "critical", Status: "ACTIVE"}, "/push/area /push/everything /push/site"},
+		{Alert{AlarmID: 1, TagAlias: "ta", Severity: "critical", Status: "ACTIVE", UserIDs: []int{13, 14}}, "/push/area"},
+		{Alert{OrgID: 1, TagAlias: "about no place", Severity: "critical", Status: "ACTIVE"}, "/push/everything"},
+	} {
+		before := len(f.received())
+		if _, err := s.Deliver(ctx, &tc.alert); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, r := range f.received()[before:] {
+			got = append(got, r.path)
+		}
+		slices.Sort(got)
+		if strings.Join(got, " ") != tc.want {
+			t.Errorf("%+v went to %v, want %s", tc.alert, got, tc.want)
+		}
 	}
 }
 

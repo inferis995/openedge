@@ -9,20 +9,22 @@ import (
 	"strings"
 )
 
-// Some requests name nothing of the plant themselves but something that does:
-// a recipe writes to its tags, a sequence commands its machine, an
-// acknowledgement closes the alarm of a tag. These are the queries that read
-// such an object by its id as a JSON document, whose references are then
-// looked at like those of a request (refs.go).
+// Documents are the queries that read as JSON the stored objects a request
+// may act through. Some requests name nothing of the plant themselves but
+// something that does: a recipe writes to its tags, a sequence commands its
+// machine, an acknowledgement closes the alarm of a tag. The references of the
+// document are then looked at like those of a request (refs.go).
 //
 // The things of the plant themselves (tags, gateways, areas, sites) need no
-// document: they are the reference.
-var documents = map[string]string{
+// document: they are the reference. Exported for the test that runs each one
+// on the whole schema (internal/db).
+var Documents = map[string]string{
 	"alarm_events":           `SELECT to_jsonb(x) FROM (SELECT tag_id FROM alarm_events WHERE id = $1) x`,
 	"alarm_shelves":          `SELECT to_jsonb(x) FROM (SELECT tag_id FROM alarm_shelves WHERE id = $1) x`,
 	"assets":                 `SELECT to_jsonb(x) FROM (SELECT area_id, state_tag_id FROM assets WHERE id = $1) x`,
 	"oee_profiles":           `SELECT to_jsonb(x) FROM oee_profiles x WHERE id = $1`,
 	"oee_alert_rules":        `SELECT to_jsonb(p) FROM oee_alert_rules r JOIN oee_profiles p ON p.id = r.profile_id WHERE r.id = $1`,
+	"downtime_detectors":     `SELECT to_jsonb(x) FROM (SELECT d.run_tag_id, a.state_tag_id, a.area_id FROM downtime_detectors d JOIN assets a ON a.id = d.asset_id WHERE d.id = $1) x`,
 	"custom_kpis":            `SELECT to_jsonb(x) FROM custom_kpis x WHERE id = $1`,
 	"recipes":                `SELECT jsonb_agg(to_jsonb(x)) FROM recipe_values x WHERE recipe_id = $1`,
 	"sequences":              `SELECT definition FROM sequences WHERE id = $1`,
@@ -52,7 +54,7 @@ func (s *Scope) addObject(ctx context.Context, table string, id int, r *refs) er
 		r.add(k, id)
 		return nil
 	}
-	query, ok := documents[table]
+	query, ok := Documents[table]
 	if !ok {
 		return fmt.Errorf("plantscope: no way to read %q", table)
 	}
@@ -79,5 +81,6 @@ func decode(raw string) (any, error) {
 	d := json.NewDecoder(strings.NewReader(raw))
 	d.UseNumber()
 	var v any
-	return v, d.Decode(&v)
+	err := d.Decode(&v)
+	return v, err
 }

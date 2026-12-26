@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // Site represents a site in the system
@@ -135,26 +135,9 @@ func (h *SitesHandler) List(c *gin.Context) {
 		return
 	}
 
-	userID, hasUserID := middleware.GetUserID(c)
-	var rows *sql.Rows
-	var err error
-
-	if !middleware.IsGlobalAdmin(c) && hasUserID {
-		// Respect user's site scope: if user_sites is empty → all sites; else → only allowed sites
-		rows, err = h.db.QueryContext(c.Request.Context(), `
-			SELECT id, org_id, name, created_at, COALESCE(timezone,'') FROM sites
-			WHERE org_id = $1
-			AND (
-				NOT EXISTS (SELECT 1 FROM user_sites WHERE user_id = $2)
-				OR id IN (SELECT site_id FROM user_sites WHERE user_id = $2)
-			)
-			ORDER BY id`, orgID, userID)
-	} else {
-		rows, err = h.db.QueryContext(c.Request.Context(),
-			"SELECT id, org_id, name, created_at, COALESCE(timezone,'') FROM sites WHERE org_id = $1 ORDER BY id",
-			orgID,
-		)
-	}
+	rows, err := h.db.QueryContext(c.Request.Context(),
+		"SELECT id, org_id, name, created_at, COALESCE(timezone,'') FROM sites WHERE org_id = $1 AND "+plantscope.From(c).Sites("id")+" ORDER BY id", // #nosec G202 -- the account's own ids, integers read from the database
+		orgID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query sites"})
 		return
@@ -225,14 +208,9 @@ func (h *SitesHandler) Get(c *gin.Context) {
 		return
 	}
 
-	// Site scope check for non-global-admin users
-	if !middleware.IsGlobalAdmin(c) {
-		if userID, ok := middleware.GetUserID(c); ok {
-			if !h.userCanAccessSite(userID, site.ID) {
-				c.JSON(http.StatusForbidden, gin.H{"error": "Access denied to this site"})
-				return
-			}
-		}
+	if !plantscope.From(c).Site(site.ID) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Site not found"})
+		return
 	}
 
 	c.JSON(http.StatusOK, site)
@@ -456,21 +434,6 @@ func (h *SitesHandler) Update(c *gin.Context) {
 	refreshOrgMQTTRoles(c.Request.Context(), h.db, h.dynsecClient, orgID)
 
 	c.JSON(http.StatusOK, site)
-}
-
-// userCanAccessSite returns true if the user has access to the given site.
-// If the user has no entries in user_sites, they have access to all org sites.
-func (h *SitesHandler) userCanAccessSite(userID, siteID int) bool {
-	var count int
-	err := h.db.QueryRowContext(context.Background(),
-		`SELECT COUNT(*) FROM user_sites WHERE user_id = $1`, userID).Scan(&count)
-	if err != nil || count == 0 {
-		return true // no restriction
-	}
-	var allowed int
-	err = h.db.QueryRowContext(context.Background(),
-		`SELECT COUNT(*) FROM user_sites WHERE user_id = $1 AND site_id = $2`, userID, siteID).Scan(&allowed)
-	return err == nil && allowed > 0
 }
 
 // Helper to get all gateway IDs for a site
