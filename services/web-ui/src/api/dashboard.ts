@@ -342,7 +342,8 @@ export const oeeApi = {
     },
     /** Downloads a file whose headings and times are in the language given, on the plant's clock. */
     exportCSV: async (type: 'history' | 'by-shift' | 'losses' | 'profiles', params: OEEPeriod & { profile_id?: number; lang?: string }): Promise<void> => {
-        const r = await api.get<Blob>(`/oee/export/${type}.csv`, { params, responseType: 'blob', timeout: 60_000 });
+        const file = `${type}.csv`;
+        const r = await api.get<Blob>(`/oee/export/${file}`, { params, responseType: 'blob', timeout: 60_000 });
         const name = /filename="?([^";]+)"?/.exec(String(r.headers['content-disposition'] ?? ''))?.[1];
         saveBlob(r.data, name ?? `oee_${type}.csv`);
     },

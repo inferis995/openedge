@@ -18,10 +18,8 @@ func (oneCalc) Load(context.Context) ([]calc.Definition, []calc.RuleDef, map[int
 	return []calc.Definition{{TagID: 100, OrgID: 1, Expression: "level * 2", Trigger: calc.OnChange, Enabled: true, UpdatedAt: time.Unix(1, 0)}},
 		nil, map[int]*calc.TagSet{1: set}, nil
 }
-func (oneCalc) RuleStates(context.Context) (map[int]calc.RuleState, error) { return nil, nil }
-func (oneCalc) History(context.Context, int, int64, int64, int) ([]calc.Sample, error) {
-	return nil, nil
-}
+func (oneCalc) RuleStates(context.Context) (map[int]calc.RuleState, error)             { return nil, nil }
+func (oneCalc) Samples(context.Context, int, int64, int64, func(calc.Sample)) error    { return nil }
 func (oneCalc) SaveStatus(context.Context, []calc.CalcStatus, []calc.RuleStatus) error { return nil }
 func (oneCalc) RecordTransition(context.Context, *calc.RuleEvent) (int64, error)       { return 0, nil }
 
