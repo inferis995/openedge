@@ -8,7 +8,7 @@ import type { TFunction } from 'i18next';
 const OBJECTS: Record<string, string> = {
     alarm: 'nav.alarms', alarms: 'nav.alarms', 'alarm.escalation_policy': 'nav.alarm_escalation', 'alarms.escalation-policies': 'nav.alarm_escalation',
     'alarm.oncall_schedule': 'nav.alarm_escalation', 'alarm.oncall_override': 'nav.alarm_escalation', 'tags.alarms': 'nav.alarms',
-    airport: 'nav.section.airport', areas: 'nav.areas', article: 'nav.articles', assessment: 'auditPage.obj.assessment',
+    areas: 'nav.areas', article: 'nav.articles', assessment: 'auditPage.obj.assessment',
     'automation.calendar': 'auditPage.obj.calendar', 'automation.scene': 'auditPage.obj.scene', 'automation.schedule': 'auditPage.obj.schedule',
     backup: 'settings.item.backup', 'system.backup': 'settings.item.backup',
     batch: 'auditPage.obj.batch', batches: 'auditPage.obj.batch', 'batch.recipe': 'auditPage.obj.master_recipe', 'batch-recipes': 'auditPage.obj.master_recipe',
@@ -25,7 +25,7 @@ const OBJECTS: Record<string, string> = {
     'ot-assets': 'auditPage.obj.ot_asset', ot_asset: 'auditPage.obj.ot_asset', ot_zone: 'auditPage.obj.ot_zone', ot_conduit: 'auditPage.obj.ot_zone',
     ot_ids: 'auditPage.obj.ot_ids', ot_risk: 'auditPage.obj.ot_risk', protocol_servers: 'protocolServers.nav', pv: 'nav.pv',
     quality: 'auditPage.obj.quality', 'quality.nc': 'auditPage.obj.nc', 'quality.capa': 'auditPage.obj.capa', 'quality.characteristics': 'nav.spc',
-    recipe: 'nav.recipes', recipes: 'nav.recipes', report: 'nav.reports', reports: 'nav.reports', rule: 'nav.rules', rules: 'nav.rules',
+    resources: 'nav.resources', recipe: 'nav.recipes', recipes: 'nav.recipes', report: 'nav.reports', reports: 'nav.reports', rule: 'nav.rules', rules: 'nav.rules',
     scheduling: 'auditPage.obj.scheduling', sequence: 'auditPage.obj.sequence', settings: 'nav.settings', siem: 'siem.nav.settings', shiftlog: 'auditPage.obj.shiftlog', shifts: 'nav.shifts',
     sites: 'nav.sites', soe: 'auditPage.obj.soe', 'special-systems': 'auditPage.obj.special_systems', special_systems: 'auditPage.obj.special_systems',
     synoptics: 'nav.synoptics', system: 'auditPage.obj.system', tag: 'nav.tags', tags: 'nav.tags',

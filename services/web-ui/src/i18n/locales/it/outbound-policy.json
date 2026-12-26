@@ -3,7 +3,7 @@
     "title": "Connessioni in uscita",
     "description": "Dove la piattaforma può collegarsi per conto di un'organizzazione. Il server stesso e i servizi interni del cloud sono sempre rifiutati.",
     "outbound_block_private": "Connettori e webhook: rifiuta le reti private",
-    "outbound_block_private_hint": "ERP, piano voli, webhook, Slack, Teams, InfluxDB. Lascia spento se l'ERP è nella rete dello stabilimento; accendi su un server condiviso tra organizzazioni.",
+    "outbound_block_private_hint": "ERP, prenotazioni, webhook, Slack, Teams, InfluxDB. Lascia spento se l'ERP è nella rete dello stabilimento; accendi su un server condiviso tra organizzazioni.",
     "mqtt_forward_block_private": "Inoltri MQTT: rifiuta le reti private",
     "mqtt_forward_block_private_hint": "Gli inoltri delle organizzazioni verso altri broker.",
     "saved_at_once": "Si salva appena cambia. Vale su ogni server entro un minuto.",

@@ -129,9 +129,6 @@
       "mes_interconnection": "Interconnessione 4.0",
       "mes_energy_savings": "Risparmio energetico 5.0",
       "fdd_faults": "Guasti HVAC per costo",
-      "airport_kpis": "Aeroporto: KPI",
-      "airport_chargeback": "Aeroporto: addebito PCA e 400 Hz",
-      "airport_hvac_savings": "Aeroporto: risparmio clima gate",
       "cmms_summary": "Manutenzione: ordini, MTBF, MTTR",
       "custom_records": "Elenco con campi personalizzati",
       "alarm_kpi": "KPI del sistema allarmi",
@@ -155,7 +152,10 @@
       "ot_zones_conduits": "Zone e condotti",
       "pv_performance": "Resa fotovoltaica",
       "quality_8d": "Rapporto 8D",
-      "quality_nc_summary": "Riepilogo non conformità"
+      "quality_nc_summary": "Riepilogo non conformità",
+      "resource_kpis": "Risorse: KPI",
+      "resource_charges": "Risorse: servizi per cliente",
+      "resource_savings": "Risorse: risparmio"
     },
     "agg": {
       "avg": "Media",
@@ -254,9 +254,25 @@
     "from_example": "Parti da un esempio",
     "from_example_desc": "L'esempio si apre nell'editor: scegli i tag e salvalo come tuo modello.",
     "run_emails": "Invia anche a",
-    "covers": {"day_previous": "Ieri", "day_current": "Oggi", "week_previous": "Settimana scorsa", "week_current": "Settimana in corso", "month_previous": "Mese scorso", "month_current": "Mese in corso"},
-    "when": {"daily": "Ogni giorno alle {{time}}", "weekly": "Ogni {{day}} alle {{time}}", "monthly": "Il giorno {{day}} di ogni mese alle {{time}}"},
-    "outcome": {"ok": "Riuscito", "queued": "In coda", "retrying": "Nuovo tentativo", "failed": "Non riuscito"},
+    "covers": {
+      "day_previous": "Ieri",
+      "day_current": "Oggi",
+      "week_previous": "Settimana scorsa",
+      "week_current": "Settimana in corso",
+      "month_previous": "Mese scorso",
+      "month_current": "Mese in corso"
+    },
+    "when": {
+      "daily": "Ogni giorno alle {{time}}",
+      "weekly": "Ogni {{day}} alle {{time}}",
+      "monthly": "Il giorno {{day}} di ogni mese alle {{time}}"
+    },
+    "outcome": {
+      "ok": "Riuscito",
+      "queued": "In coda",
+      "retrying": "Nuovo tentativo",
+      "failed": "Non riuscito"
+    },
     "catalog": {}
   }
 }

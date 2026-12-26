@@ -6,7 +6,39 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
 	hs "github.com/ralph/industrial-edge-middleware/internal/engineering/haystack"
+	"github.com/ralph/industrial-edge-middleware/internal/equipment"
 )
+
+// haystack_roles.json has the markers of every template and of every role,
+// so an export never leaves a unit or a point without its meaning; and a
+// role read back within its template is the same role.
+func TestEveryTemplateAndRoleHasMarkers(t *testing.T) {
+	m := NewMapping(nil)
+	for i := range equipment.Templates {
+		tpl := &equipment.Templates[i]
+		if ms := m.Entries["equip:"+tpl.ID]; len(ms) == 0 || !ValidMarkers(ms) {
+			t.Errorf("template %s: markers %v", tpl.ID, ms)
+		}
+		for j := range tpl.Roles {
+			if ms := m.RoleMarkers(tpl.ID, tpl.Roles[j].ID); len(ms) == 0 || !ValidMarkers(ms) {
+				t.Errorf("role %s.%s: markers %v", tpl.ID, tpl.Roles[j].ID, ms)
+			}
+		}
+	}
+	bay, ok := equipment.Find("serviced_bay")
+	if !ok {
+		t.Fatal("no serviced_bay")
+	}
+	for i := range bay.Roles {
+		set := map[string]bool{}
+		for _, x := range m.PointMarkers(bay.ID, bay.Roles[i].ID, bay.Roles[i].Command, nil) {
+			set[x] = true
+		}
+		if got := m.RoleFor(bay.ID, set); got != bay.Roles[i].ID {
+			t.Errorf("role %s read back as %q", bay.Roles[i].ID, got)
+		}
+	}
+}
 
 func TestExpand(t *testing.T) {
 	vars := map[string]string{"name": "AHU01", "device": "1001", "offset": "40", "n": "7", "empty": ""}

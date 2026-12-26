@@ -31,7 +31,15 @@
     "severity_field": "Severity",
     "machine": "Machine",
     "order": "Order",
-    "lot": "Lot",
+    "lot": {
+      "quarantine": "Put in quarantine",
+      "quarantine_q": "Put lot {{code}} in quarantine?",
+      "quarantine_hint": "Its non-conformity opens, if the organization wants it and none is open already.",
+      "release": "Release",
+      "held_by_nc": "The non-conformity's disposition releases it.",
+      "quality_releases": "Quality releases it.",
+      "failed": "Lot state not changed"
+    },
     "lot_code": "Lot code",
     "lot_placeholder": "The lot named here goes to quarantine.",
     "article": "Article",
@@ -177,15 +185,6 @@
       "title_one": "Quality: {{count}} open non-conformity",
       "title_other": "Quality: {{count}} open non-conformities",
       "report": "Report a non-conformity"
-    },
-    "lot": {
-      "quarantine": "Put in quarantine",
-      "quarantine_q": "Put lot {{code}} in quarantine?",
-      "quarantine_hint": "Its non-conformity opens, if the organization wants it and none is open already.",
-      "release": "Release",
-      "held_by_nc": "The non-conformity's disposition releases it.",
-      "quality_releases": "Quality releases it.",
-      "failed": "Lot state not changed"
     },
     "kpi": {
       "open": "Open",

@@ -121,6 +121,15 @@ func autoParseValue(s string) interface{} {
 	return s
 }
 
+// untilArg is the end of an override: a time as given, or how long from now
+// (2h).
+func untilArg(s string) string {
+	if d, err := time.ParseDuration(s); err == nil {
+		return time.Now().Add(d).Format(time.RFC3339)
+	}
+	return s
+}
+
 var autoOverrideCmd = &cobra.Command{
 	Use:   "override <schedule-id> [value]",
 	Short: "Force a value (--minutes, --until-next or --until), or --cancel to go back to the program",
@@ -141,11 +150,7 @@ var autoOverrideCmd = &cobra.Command{
 		body := map[string]interface{}{"value": autoParseValue(args[1]), "reason": autoReason}
 		switch {
 		case autoUntil != "":
-			if d, err := time.ParseDuration(autoUntil); err == nil {
-				body["until"] = time.Now().Add(d).Format(time.RFC3339)
-			} else {
-				body["until"] = autoUntil
-			}
+			body["until"] = untilArg(autoUntil)
 		case autoMinutes > 0:
 			body["minutes"] = autoMinutes
 		default:

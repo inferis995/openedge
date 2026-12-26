@@ -232,7 +232,7 @@
       "notes": "Note",
       "held_lot": "Il lotto è fermo: articolo, tipo e quantità li cambia solo la qualità.",
       "total_quantity": "Quantità ricevuta o prodotta in tutto",
-      "unknown_quantity": "Compreso quello già consumato. Con 0 la quantità è ignota e i consumi non vengono controllati.",
+      "unknown_quantity": "Conta anche quello che è già stato consumato, che viene tolto da sé. Quantità 0 vuol dire che non si sa quanta ce n'è: i consumi non vengono controllati.",
       "refused": {
         "lot_not_found": "Nessun lotto con questo codice: controllalo, oppure indica che è un lotto nuovo.",
         "lot_not_available": "Il lotto non è disponibile: è in quarantena, bloccato o già consumato.",

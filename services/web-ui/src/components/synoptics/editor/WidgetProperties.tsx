@@ -6,7 +6,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import type { TagWithHierarchy } from '@/types/trend';
 import { PLANT_HEX, defaultColor } from '../plantColors';
 import { WIDGET_CATALOG } from '../widgetCatalog';
-import { CheckField, ChoiceField, ColorField, FileButton, NumberField, Pair, PropertyField, PropertySection, Swatch, TextField } from './fields';
+import { CheckField, ChoiceField, ColorField, FileButton, NumberField, NumberListField, Pair, PropertyField, PropertySection, Swatch, TextField } from './fields';
 import { HtmlProperties } from './HtmlProperties';
 import { TagPicker } from './TagPicker';
 
@@ -15,7 +15,7 @@ type Config = NonNullable<SynopticWidget['config']>;
 
 const isOneOf = (type: Type, ...types: Type[]) => types.includes(type);
 /** On or off: the state comes from the value of the tag. */
-const isBinary = (type: Type) => isOneOf(type, 'indicator', 'pump', 'valve', 'motor', 'button', 'fan', 'conveyor', 'mixer', 'compressor', 'heater');
+const isBinary = (type: Type) => isOneOf(type, 'indicator', 'pump', 'valve', 'motor', 'button', 'fan', 'conveyor', 'mixer', 'compressor', 'heater', 'lighting');
 const hasRange = (type: Type) => isOneOf(type, 'gauge', 'tank', 'silo', 'bargraph');
 const hasColor = (type: Type) => isBinary(type) || isOneOf(type, 'label', 'pipe', 'bargraph', 'clock');
 
@@ -103,6 +103,14 @@ export function WidgetProperties({ widget, tags, areaId, pages, gridStep, onBind
                         </Pair>
                     )}
                     {isBinary(type) && <NumberField label={tr('on_value')} value={c.onValue ?? 1} onChange={(v) => onConfig({ onValue: v })} />}
+                    {isOneOf(type, 'lighting', 'conveyor') && (
+                        <Pair>
+                            <NumberListField label={tr('warn_values')} value={c.warnValues} placeholder={type === 'lighting' ? '2' : undefined}
+                                onChange={(v) => onConfig({ warnValues: v })} />
+                            <NumberListField label={tr('fault_values')} value={c.faultValues} placeholder={type === 'lighting' ? '3' : undefined}
+                                onChange={(v) => onConfig({ faultValues: v })} />
+                        </Pair>
+                    )}
                     {type === 'value' && (
                         <>
                             {tag('tagSecondary', tr('secondary_tag'))}
@@ -177,7 +185,8 @@ export function WidgetProperties({ widget, tags, areaId, pages, gridStep, onBind
                         <div>{check('showPercentage', 'show_pct')}{check('showValue', 'show_eu_value')}</div>
                     </>
                 )}
-                {isOneOf(type, 'pump', 'motor') && check('showStatus', 'show_status')}
+                {isOneOf(type, 'pump', 'motor', 'fan', 'conveyor', 'mixer', 'compressor', 'heater', 'lighting', 'filter', 'recovery', 'humidifier', 'chiller', 'boiler')
+                    && check('showStatus', 'show_status')}
                 {type === 'pump' && choice('spinSpeed', 'spin_speed', 'normal', [['slow', 'speed_slow'], ['normal', 'speed_normal'], ['fast', 'speed_fast']])}
                 {type === 'valve' && choice('valveType', 'valve_type', 'butterfly', [['butterfly', 'valve_butterfly'], ['gate', 'valve_gate'], ['ball', 'valve_ball']])}
                 {type === 'coil' && choice('coilType', 'coil_type', 'heating', [['heating', 'coil_heating'], ['cooling', 'coil_cooling']])}

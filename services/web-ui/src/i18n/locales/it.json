@@ -114,7 +114,6 @@
       "production": "Produzione",
       "cmms": "Manutenzione",
       "buildings": "Edifici",
-      "airport": "Aeroporto",
       "compliance": "Compliance",
       "monitoring": "Monitoraggio",
       "reports": "Report e analisi"
@@ -176,9 +175,6 @@
       "cmms_mobile": "Gli interventi assegnati a me, dal telefono",
       "fdd": "Guasti degli impianti HVAC ordinati per costo energetico",
       "fdd_equipment": "UTA, ventilconvettori, VAV, gruppi frigo e caldaie sotto diagnosi",
-      "airport": "Piano voli dall'AODB, KPI, AGL e BHS",
-      "airport_gates": "Climatizzazione dei gate guidata dai voli",
-      "airport_chargeback": "Addebito di PCA e 400 Hz alle compagnie, risparmio",
       "haccp": "Punti critici di controllo, deviazioni e azioni correttive",
       "haccp_reading": "Registra una lettura a mano dal telefono",
       "audit_trail": "Registro a prova di manomissione con verifica della catena",
@@ -187,7 +183,10 @@
       "validation_pack": "Modello IQ/OQ per il gruppo di convalida",
       "settings": "Organizzazione, utenti, moduli, notifiche, sicurezza, integrazioni, sistema",
       "custom_fields": "I campi che la tua azienda aggiunge a ordini, lotti, macchine e altri record",
-      "articles": "Anagrafica articoli con i campi personalizzati"
+      "articles": "Anagrafica articoli con i campi personalizzati",
+      "resources": "Ciò che si prenota: pronto prima dell'uso, spento dopo; stato, piano e forzature",
+      "resource_bookings": "Le prenotazioni di un giorno o di una settimana, a mano o da un altro sistema",
+      "resource_charges": "Servizi addebitati ai clienti, risparmio e utilizzo delle risorse"
     },
     "mqtt_reconnecting": "Connessione ai dati in tempo reale persa: riconnessione in corso…",
     "setup": "Primi passi",
@@ -216,9 +215,6 @@
     "cmms_mobile": "I miei interventi",
     "fdd": "Guasti HVAC",
     "fdd_equipment": "Apparecchi e regole",
-    "airport": "Voli",
-    "airport_gates": "Gate e climatizzazione",
-    "airport_chargeback": "PCA e 400 Hz",
     "haccp": "HACCP",
     "haccp_reading": "Letture HACCP",
     "audit_trail": "Audit trail",
@@ -227,7 +223,10 @@
     "validation_pack": "Pacchetto di convalida",
     "settings": "Impostazioni",
     "custom_fields": "Campi personalizzati",
-    "articles": "Articoli"
+    "articles": "Articoli",
+    "resources": "Risorse",
+    "resource_bookings": "Prenotazioni",
+    "resource_charges": "Addebiti e risparmio"
   },
   "system": {
     "title": "Impostazioni",

@@ -150,7 +150,7 @@ var occAnalyticsCmd = &cobra.Command{
 var specialCmd = &cobra.Command{
 	Use:     "special-systems",
 	Aliases: []string{"special"},
-	Short:   "Special systems (fire, intrusion, access, CCTV, elevators, emergency lighting): dashboard, systems, events",
+	Short:   "Special systems (fire, intrusion, access, CCTV, elevators, emergency lighting, others): dashboard, systems, events",
 }
 
 var ssDashboardCmd = &cobra.Command{
@@ -264,7 +264,7 @@ func tenantsOccupancySpecialTools() []mcpTool {
 			InputSchema: jsonSchema(map[string]interface{}{"site_id": propInt("Site"), "space_id": propInt("One space"),
 				"from": propStr("From, RFC 3339 or YYYY-MM-DD"), "to": propStr("To, RFC 3339 or YYYY-MM-DD")})},
 		{Name: "get_special_systems_dashboard", Description: "Special systems (module special_systems: fire detection, intrusion, access " +
-			"control, CCTV, elevators, emergency lighting) of a site: points in alarm or fault (most urgent first, fire before intrusion " +
+			"control, CCTV, elevators, emergency lighting, others) of a site: points in alarm or fault (most urgent first, fire before intrusion " +
 			"before faults) with their camera, points disabled, isolated or in test, each system's worst state and counts, recent " +
 			"events. Read-only supervision: the certified panel stays in charge.",
 			InputSchema: jsonSchema(map[string]interface{}{"site_id": propInt("Only this site")})},

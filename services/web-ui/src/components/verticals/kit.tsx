@@ -1,5 +1,5 @@
 // The pieces the vertical pages (production, energy, utility, buildings,
-// airport, maintenance, compliance) and the mobile pages share: a KPI tile
+// maintenance, compliance) and the mobile pages share: a KPI tile
 // with its unit, period and formula, a help bubble, the connection banner.
 import type { IconType } from '@/components/icons';
 import type { ReactNode } from 'react';

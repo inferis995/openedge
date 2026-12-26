@@ -8,7 +8,7 @@ import (
 )
 
 // UnitPrice is what one kWh of electricity costs at a moment, by the
-// organization's tariffs: what other packs (HVAC fault costs, the airport's
+// organization's tariffs: what other packs (HVAC fault costs, the booked resources'
 // savings) price their estimates with when this pack is on.
 type UnitPrice struct {
 	EURPerKWh float64 `json:"eur_kwh"`

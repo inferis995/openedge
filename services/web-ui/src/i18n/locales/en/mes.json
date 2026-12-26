@@ -232,7 +232,7 @@
       "notes": "Notes",
       "held_lot": "The lot is held: only quality changes its item, kind and quantity.",
       "total_quantity": "Quantity received or made in all",
-      "unknown_quantity": "Including what is already consumed. With 0 the quantity is unknown and consumption is not checked.",
+      "unknown_quantity": "It includes what was consumed already, which is taken off by itself. Quantity 0 means that nobody knows how much there is: consumption is not checked.",
       "refused": {
         "lot_not_found": "No lot with this code: check it, or say it is a new lot.",
         "lot_not_available": "The lot is not available: in quarantine, blocked or used up.",

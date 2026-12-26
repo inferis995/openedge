@@ -168,12 +168,12 @@ Le **variabili** spiegano il consumo, un valore al giorno:
 | `tag` | l'aggregato giornaliero di un tag (`delta` di un contapezzi, `integral`, `avg`, `sum`, `max`, `min`, `last`) |
 | `hdd` | gradi giorno di riscaldamento: max(0, base − temperatura esterna media), base 18 °C per impostazione predefinita (impostazioni, o per variabile) |
 | `cdd` | gradi giorno di raffrescamento: max(0, media − base), base 22 °C per impostazione predefinita |
-| `manual` | inserito a mano (`PUT /api/energy/variables/:id/values`); un valore resta in vigore fino al successivo (m², posti letto, passeggeri) |
+| `manual` | inserito a mano (`PUT /api/energy/variables/:id/values`); un valore resta in vigore fino al successivo (m², posti letto, visitatori, passeggeri) |
 
 Un **EnPI** è l'energia di un insieme di contatori divisa per una variabile
-(kWh/pezzo, kWh/m², kWh/passeggero, kWh/GG) — o la sola energia senza
-variabile — giorno per giorno e sul periodo, e rispetto alla sua baseline
-quando ne ha una (`improvement_pct`).
+(kWh/pezzo, kWh/m², kWh/visitatore, kWh/passeggero, kWh/GG) — o la sola
+energia senza variabile — giorno per giorno e sul periodo, e rispetto alla sua
+baseline quando ne ha una (`improvement_pct`).
 
 Una **baseline** è una regressione lineare dell'energia giornaliera di un
 insieme di contatori sulle sue variabili (nessuna: la media; una o più: OLS

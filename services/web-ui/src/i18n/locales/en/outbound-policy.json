@@ -3,7 +3,7 @@
     "title": "Outbound connections",
     "description": "Where the platform may connect on behalf of an organization. The server itself and the cloud's internal services are always refused.",
     "outbound_block_private": "Connectors and webhooks: refuse private networks",
-    "outbound_block_private_hint": "ERP, flight plan, webhooks, Slack, Teams, InfluxDB. Leave it off when the ERP is on the plant network; turn it on where organizations share a server.",
+    "outbound_block_private_hint": "ERP, bookings, webhooks, Slack, Teams, InfluxDB. Leave it off when the ERP is on the plant network; turn it on where organizations share a server.",
     "mqtt_forward_block_private": "MQTT forwards: refuse private networks",
     "mqtt_forward_block_private_hint": "The organizations' forwards to other brokers.",
     "saved_at_once": "Saved as soon as it changes. Every server applies it within a minute.",

@@ -2,7 +2,7 @@
     "ss": {
         "nav": {
             "dashboard": "Sistemi speciali",
-            "dashboard_hint": "Incendio, intrusione, accessi, TVCC, ascensori, emergenza: allarmi, guasti, esclusioni",
+            "dashboard_hint": "Incendio, intrusione, accessi, TVCC, ascensori, emergenza, altri impianti: allarmi, guasti, esclusioni",
             "config": "Configura sistemi speciali",
             "config_hint": "Sistemi, punti, eventi in arrivo, telecamere e comandi"
         },
@@ -14,7 +14,8 @@
             "access": "Controllo accessi",
             "cctv": "Videosorveglianza",
             "elevator": "Ascensori",
-            "emergency_lighting": "Illuminazione di emergenza"
+            "emergency_lighting": "Illuminazione di emergenza",
+            "other": "Altro impianto"
         },
         "no_systems": "Nessun sistema speciale",
         "no_systems_hint": "Aggiungi la centrale incendio, l'antintrusione, i varchi o le lampade di emergenza: qui ne vedrai allarmi, guasti ed esclusioni.",

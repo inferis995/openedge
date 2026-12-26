@@ -9,7 +9,7 @@
     "replan": "Ripianifica da adesso",
     "rerun": "Ricalcola",
     "rerun_done": "Piano ricalcolato: le fasi bloccate sono rimaste dove erano",
-    "run": "Calcola il piano",
+    "run": "Lavorazione",
     "running": "Calcolo…",
     "created": "Piano calcolato: {{n}} fasi pianificate",
     "publish": "Pubblica piano",
@@ -98,7 +98,6 @@
     "start": "Inizio",
     "end": "Fine",
     "setup": "Attrezzaggio",
-    "run": "Lavorazione",
     "transfer": "Tempo di attesa/trasferimento",
     "due": "Consegna",
     "release": "Disponibile dal",
@@ -232,10 +231,11 @@
       "counters_set_one": "{{count}} contatore",
       "counters_set_other": "{{count}} contatori",
       "counters_of": "Contatori di {{machine}}",
-      "counters_help": "Con quali contatori si contano le fasi spostate su questa macchina o senza contatori propri. Se mancano, i pezzi si inseriscono a mano.",
+      "counters_help": "Con cosa conta una fase che il piano sposta su questa macchina, o che non ha contatori suoi: quelli del ciclo valgono sulla macchina del ciclo, quelli dell'ordine sulla macchina dell'ordine. Senza, i pezzi si inseriscono a mano.",
       "work_center_ph": "Es. Piegatura",
       "counter_max_hint": "0 se il contatore non torna a zero.",
-      "help_more": "Il calendario viene dai turni nel fuso del sito, meno festivi, manutenzioni e blocchi. Le macchine dello stesso centro di lavoro sono alternative per le fasi di quel centro."
+      "help_more": "Il calendario viene dai turni nel fuso del sito, meno festivi, manutenzioni e blocchi. Le macchine dello stesso centro di lavoro sono alternative per le fasi di quel centro.",
+      "counter_max": "Valore massimo del contatore (0 = nessuno)"
     },
     "matrix": {
       "help": "Quanto dura l'attrezzaggio passando da una famiglia di articoli a un'altra.",
@@ -314,7 +314,10 @@
       "material_help": "Avvisa quando i componenti non bastano; il piano si calcola lo stesso."
     },
     "calculate": "Calcola piano",
-    "severity": {"error": "Conflitto", "warning": "Avviso"},
+    "severity": {
+      "error": "Conflitto",
+      "warning": "Avviso"
+    },
     "count_errors_one": "{{count}} conflitto",
     "count_errors_other": "{{count}} conflitti",
     "count_warnings_one": "{{count}} avviso",

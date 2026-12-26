@@ -1,10 +1,11 @@
-# Advanced buildings (docs/modules/BUILDINGS.md, docs/modules/AIRPORT.md, docs/modules/CMMS.md),
+# Advanced buildings (docs/modules/BUILDINGS.md, docs/modules/RESOURCES.md, docs/modules/CMMS.md),
 # read by run.sh after the MES: its helpers (api, rapi, aapi, check, json,
 # pub, wait_for…) and its plant.
 #
 # bldsim.py is a BACnet device (BACpypes3) holding an air handling unit run
-# by a model, two gates with their bridge HVAC, PCA and 400 Hz, an AGL
-# circuit and a BHS line. Through a second BACnet gateway the run checks:
+# by a model, two bays that are booked with their climate command and their
+# air and power supplies, a lighting circuit and a conveyor line. Through a
+# second BACnet gateway the run checks:
 #
 #   - FDD: the unit's rules, scaled down in time, stay quiet through a normal
 #     operation window, then each of five injected faults (simultaneous
@@ -15,16 +16,18 @@
 #   - CMMS: a fault opens a work order that the technician (an operator,
 #     not an administrator) takes from the mobile API: started, checklist,
 #     labor, a photo (one too large refused), completed with notes;
-#   - Airport: a synthetic day of flights (an arrival and departure turned on
-#     one gate, a delayed arrival and a cancelled departure on the other)
-#     pre-conditions each gate within the lead time and shuts it down after,
-#     through BACnet writes at the gateway's priority, audited; a manual
-#     override; PCA and 400 Hz billed to the right flights and airlines; an
-#     AGL fault as an alarm; the KPIs;
+#   - Resources: the bookings read from another system's CSV (two one after
+#     the other in one bay, a late one and a cancelled one in the other)
+#     prepare each bay within the lead time and shut it down after, through
+#     BACnet writes at the gateway's priority, audited; an override by hand;
+#     air and power charged to the right bookings and customers; savings and
+#     KPIs; bookings by hand and pushed with an API key;
+#   - special systems: a fault of a system of the kind "other" (the lighting
+#     circuit) as an alarm;
 #   - the reports, CLI and MCP; modules off (403, "switched off") and another
 #     organization kept out.
 
-echo "== Advanced buildings: FDD, CMMS, airport"
+echo "== Advanced buildings: FDD, CMMS, resources"
 "$BACNET_PY" -I test/acceptance/bldsim.py --address 127.0.0.1:47811 --instance 3001 --control 18085 > "$WORK/bldsim.log" 2>&1 &
 PIDS+=($!)
 bsim() { curl -s "http://127.0.0.1:18085/$1" > /dev/null; }
@@ -41,7 +44,7 @@ for _ in $(seq 60); do
 	[ "$(python3 -c "import json; d=json.load(open('$WORK/last.json')); print((d.get('discovery') or {}).get('status', ''))")" == done ] && break
 	sleep 1
 done
-check "the building and apron controller imported" 200 "$(api POST "/gateways/$BMS2/bacnet/import" '{"devices":[3001]}')"
+check "the building's controller imported" 200 "$(api POST "/gateways/$BMS2/bacnet/import" '{"devices":[3001]}')"
 t2() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $BMS2 AND code = '3001/$1'"; }
 T_TSU=$(t2 AI:1); T_TOA=$(t2 AI:2); T_TRA=$(t2 AI:3); T_TMI=$(t2 AI:4); T_DP=$(t2 AI:5); T_FB=$(t2 AI:6)
 T_SP=$(t2 AV:1); T_HV=$(t2 AV:2); T_CV=$(t2 AV:3); T_DMP=$(t2 AV:4); T_FAN=$(t2 BI:1); T_OCC=$(t2 BV:1)
@@ -209,134 +212,226 @@ api GET "/cmms/kpis?from=$(date -u -d '-1 hour' +%Y-%m-%dT%H:%M:%SZ)" > /dev/nul
 check "KPIs: the repair in MTTR, the backlog" "1 True 2" \
 	"$(json '["reliability"][0]["failures"]') $(python3 -c "import json; k=json.load(open('$WORK/last.json')); print(k['reliability'][0]['mttr_hours'] is not None)") $(json '["backlog"]["open"]')"
 
-echo "== Airport: a synthetic day of flights drives the gates' HVAC"
-api PUT /airport/settings '{"timezone":"Europe/Rome","lead_min":0.25,"lag_min":0.1,"arrival_dwell_min":0.2,"boarding_min":0.2,"merge_gap_min":0,"price_eur_kwh":0.2,"pca_rate_per_hour":30,"gpu_rate_per_hour":20,"currency":"EUR"}' > /dev/null
-check "gate G1 (release when done) and G2 (written off)" "201 201" \
-	"$(api POST /airport/gates "{\"code\":\"G1\",\"hvac_tag_id\":$(t2 BV:11),\"hvac_on_value\":1,\"off_mode\":\"release\",\"hvac_kw\":30,\"pca_run_tag_id\":$(t2 BI:11),\"pca_power_tag_id\":$(t2 AI:21),\"gpu_run_tag_id\":$(t2 BI:21),\"gpu_power_tag_id\":$(t2 AI:31),\"avail_tag_id\":$(t2 BI:31)}") \
-$(api POST /airport/gates "{\"code\":\"G2\",\"hvac_tag_id\":$(t2 BV:12),\"hvac_on_value\":1,\"hvac_off_value\":0,\"off_mode\":\"write\",\"hvac_kw\":30,\"pca_run_tag_id\":$(t2 BI:12),\"pca_power_tag_id\":$(t2 AI:22),\"gpu_run_tag_id\":$(t2 BI:22),\"gpu_power_tag_id\":$(t2 AI:32),\"avail_tag_id\":$(t2 BI:32)}")"
-G2=$(json '["id"]')
-api GET /airport/gates > /dev/null
-G1=$(python3 -c "import json; print(next(g['id'] for g in json.load(open('$WORK/last.json')) if g['code']=='G1'))")
+echo "== Resources: the bookings prepare two bays, charge their services and give them back"
+check "an operator cannot change the settings" 403 "$(aapi PUT /resources/settings '{"timezone":"Europe/Rome"}')"
+check "the settings: 15 s before a booking, 6 s after" "200 0.25 0.1" \
+	"$(api PUT /resources/settings '{"timezone":"Europe/Rome","lead_min":0.25,"lag_min":0.1,"default_min":60,"merge_gap_min":0,"price_kwh":0.2,"currency":"EUR"}') $(json '["lead_min"]') $(json '["lag_min"]')"
+# Rates high enough that seconds of use cost euros.
+check "a service charged by the hour, its energy at the organization's price" "201 ARIA None" \
+	"$(api POST /resources/services '{"code":"aria","name":"Aria climatizzata","rate_per_hour":360}') $(json '["code"]') $(json '["price_kwh"]')"
+S_AIR=$(json '["id"]')
+check "a service charged by its energy, at a price of its own" "201 CORRENTE 10" \
+	"$(api POST /resources/services '{"code":"corrente","name":"Corrente","price_kwh":10}') $(json '["code"]') $(json '["price_kwh"]')"
+S_PWR=$(json '["id"]')
+bay() { # bay NUMBER OFF_MODE: a bay with its points, open all day (the fixed hours it would keep without bookings)
+	echo "{\"code\":\"BAIA$1\",\"name\":\"Baia di carico $1\",\"kind\":\"baia\",\"site_id\":1,\"command_tag_id\":$(t2 "BV:1$1"),\"on_value\":1,\"off_value\":0,
+		\"off_mode\":\"$2\",\"power_kw\":30,\"fixed_start\":\"00:00\",\"fixed_end\":\"00:00\",\"avail_tag_id\":$(t2 "BI:3$1"),\"services\":[
+		{\"service_id\":$S_AIR,\"run_tag_id\":$(t2 "BI:1$1"),\"power_tag_id\":$(t2 "AI:2$1")},
+		{\"service_id\":$S_PWR,\"run_tag_id\":$(t2 "BI:2$1"),\"power_tag_id\":$(t2 "AI:3$1")}]}"
+}
+check "BAIA1, released when done" "201 ARIA CORRENTE" "$(api POST /resources "$(bay 1 release)") $(json '["services"][0]["code"]') $(json '["services"][1]["code"]')"
+BAY1=$(json '["id"]')
+check "BAIA2, written off" 201 "$(api POST /resources "$(bay 2 write)")"
+BAY2=$(json '["id"]')
+check "with no days given, its fixed hours are every day's" "[0, 1, 2, 3, 4, 5, 6]" "$(json '["fixed_days"]')"
+check "a second resource on BAIA1's point refused, whose it is told" "400 True" \
+	"$(api POST /resources "{\"code\":\"BAIA9\",\"command_tag_id\":$(t2 BV:11)}") $(python3 -c "import json; print('BAIA1' in json.load(open('$WORK/last.json'))['error'])")"
 # Both off before the day starts (the executor writes the state it wants).
-gate_state() { api GET /airport/gates > /dev/null; python3 -c "import json; print(next(g['hvac_state'] for g in json.load(open('$WORK/last.json')) if g['code']=='$1'))"; }
-is_off() { [ "$(gate_state "$1")" = off ] && echo 1; }
-wait_for 20 is_off G1
-wait_for 20 is_off G2
+bay_get() { # bay_get CODE EXPRESSION: of the resource (x) as the list shows it
+	api GET /resources > /dev/null
+	python3 -c "import json; x = next(r for r in json.load(open('$WORK/last.json')) if r['code'] == '$1'); print($2)"
+}
+bay_is() { [ "$(bay_get "$1" 'x["state"]')" = "$2" ] && echo 1; }
+wait_for 20 bay_is BAIA1 off
+wait_for 20 bay_is BAIA2 off
+check "a connector for the yard's CSV, with its own columns" 201 \
+	"$(api POST /resources/connectors '{"name":"Piazzale","kind":"csv","config":{"delimiter":";"},"mapping":{"external_id":"Pratica","resource":"Banchina","customer":"Cliente","start":"Inizio","end":"Fine","estimated_start":"Stimato","people":"Persone","status":"Stato"}}')"
+CONN=$(json '["id"]')
 T0=$(( $(date +%s) + 30 ))
 iso() { python3 -c "import datetime; print(datetime.datetime.fromtimestamp($1, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))"; }
-api POST /airport/connectors '{"name":"AODB","kind":"csv","config":{"delimiter":";"},"mapping":{"flight":"Volo","direction":"AD","scheduled":"Prevista","estimated":"Stimata","gate":"Gate","passengers":"Pax","status":"Stato"}}' > /dev/null
-AODB=$(json '["id"]')
-plan_csv() { # the day: AZ100 lands on G1 at T0, AZ101 leaves G1 at T0+40, FR200 on G2 at T0+10 (then estimated at T0+30), XX1 cancelled
-	printf 'Volo;AD;Prevista;Stimata;Gate;Pax;Stato\n'
-	printf 'AZ100;A;%s;;G1;150;\n' "$(iso "$T0")"
-	printf 'AZ101;D;%s;;G1;160;\n' "$(iso $((T0 + 40)))"
-	printf 'FR200;A;%s;%s;G2;180;\n' "$(iso $((T0 + 10)))" "${1:-}"
-	printf 'XX1;D;%s;;G2;90;CNL\n' "$(iso $((T0 - 5)))"
+until_t0() { while [ "$(date +%s)" -lt $((T0 + $1)) ]; do sleep 0.5; done; }
+# TS reads the times of the JSON answers.
+TS='import json, datetime; ts = lambda s: datetime.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()'
+yard_csv() { # the day: P100 and P101 one after the other in BAIA1, P200 in BAIA2 (then estimated 20 s late), P300 cancelled
+	printf 'Pratica;Banchina;Cliente;Inizio;Fine;Stimato;Persone;Stato\n'
+	printf 'P100;baia1;Rossi Trasporti;%s;%s;;4;\n' "$(iso "$T0")" "$(iso $((T0 + 18)))"
+	printf 'P101;baia1;Bianchi Freddo;%s;%s;;6;\n' "$(iso $((T0 + 22)))" "$(iso $((T0 + 40)))"
+	printf 'P200;baia2;Verdi Logistica;%s;%s;%s;8;\n' "$(iso $((T0 + 10)))" "$(iso $((T0 + 22)))" "${1:-}"
+	printf 'P300;baia2;Rossi Trasporti;%s;%s;;3;ANNULLATA\n' "$(iso $((T0 - 5)))" "$(iso $((T0 + 10)))"
 }
-plan_csv > "$WORK/aodb1.csv"
-plan_csv "$(iso $((T0 + 30)))" > "$WORK/aodb2.csv"
-aodb() { curl -s -o "$WORK/last.json" -w '%{http_code}' -X POST "$API/airport/connectors/$AODB/import" -H "Authorization: Bearer $TOKEN" \
+yard_csv > "$WORK/yard1.csv"
+yard_csv "$(iso $((T0 + 30)))" > "$WORK/yard2.csv"
+yard() { curl -s -o "$WORK/last.json" -w '%{http_code}' -X POST "$API/resources/connectors/$CONN/import" -H "Authorization: Bearer $TOKEN" \
 	-H 'X-Organization-ID: 2' -H 'Content-Type: text/csv' --data-binary "@$1"; }
-check "the AODB plan imported" "200 4" "$(aodb "$WORK/aodb1.csv") $(json '["created"]')"
-check "the same plan again changes nothing (idempotent)" "200 0 4" "$(aodb "$WORK/aodb1.csv") $(json '["created"]') $(json '["unchanged"]')"
-check "FR200 delayed by 20 s: one flight updated" "200 1" "$(aodb "$WORK/aodb2.csv") $(json '["updated"]')"
-check "rival: our flights are not on its board" "200 0" \
-	"$(rapi GET /airport/flights) $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))")"
-# The windows: G1 [T0-15, T0+46] (the turn), G2 [T0+15, T0+48] (the delay).
-api GET "/airport/gates/$G1/plan" > /dev/null
-check "G1's window covers the turn, from the lead time" "1 $((T0 - 15)) $((T0 + 46))" \
-	"$(python3 -c "
-import json, datetime
+check "the bookings imported" "200 4 0" "$(yard "$WORK/yard1.csv") $(json '["created"]') $(json '["errors"]')"
+check "the same file again changes nothing (idempotent)" "200 0 4" "$(yard "$WORK/yard1.csv") $(json '["created"]') $(json '["unchanged"]')"
+check "P200 estimated 20 s late: one booking updated" "200 1 3" "$(yard "$WORK/yard2.csv") $(json '["updated"]') $(json '["unchanged"]')"
+tr ';' ',' < "$WORK/yard1.csv" > "$WORK/yard-comma.csv"
+check "the file with another separator refused, the columns it has told" "400 True" \
+	"$(yard "$WORK/yard-comma.csv") $(python3 -c "import json; e = json.load(open('$WORK/last.json'))['error']; print('no column \"Pratica\"' in e and 'Pratica,Banchina' in e)")"
+check "rival: neither our resources nor our bookings are on its pages" "200 [] 200 [] 200 []" \
+	"$(rapi GET /resources) $(json '') $(rapi GET /resources/bookings) $(json '') $(rapi GET /resources/customers) $(json '')"
+check "the customers to choose from, the last to book first" "200 ['Verdi Logistica', 'Bianchi Freddo', 'Rossi Trasporti']" \
+	"$(aapi GET /resources/customers) $(json '')"
+check "the bookings of a resource and a customer" "200 ['P100'] connector:Piazzale" \
+	"$(api GET '/resources/bookings?resource=baia1&customer=rossi%20trasporti') $(python3 -c "import json; print([b['external_id'] for b in json.load(open('$WORK/last.json'))])") $(json '[0]["source"]')"
+P100=$(json '[0]["id"]')
+# The windows: BAIA1 [T0-15, T0+46] (both its bookings), BAIA2 [T0+15, T0+48]
+# (as late as it is estimated: its end moves with its start).
+api GET "/resources/$BAY1/plan" > /dev/null
+check "BAIA1's one window covers its two bookings, from the lead time to the lag" "1 2 $((T0 - 15)) $((T0 + 46))" \
+	"$(python3 -c "$TS
 w = json.load(open('$WORK/last.json'))['windows']
-ts = lambda s: int(datetime.datetime.fromisoformat(s.replace('Z', '+00:00')).timestamp())
-w = [x for x in w if ts(x['end']) > $T0 - 600]
-print(len(w), ts(w[0]['start']), ts(w[0]['end']))")"
-# The PCA on G1 during the turn, the 400 Hz on G2 after FR200 lands.
-while [ "$(date +%s)" -lt $((T0 + 2)) ]; do sleep 0.5; done
+print(len(w), len(w[0]['bookings']), int(ts(w[0]['start'])), int(ts(w[0]['end'])))")"
+api GET "/resources/$BAY2/plan" > /dev/null
+check "BAIA2's follows the estimate, the cancelled booking told but not counted" "$((T0 + 15)) $((T0 + 48)) ['P300', 'P200'] 1" \
+	"$(python3 -c "$TS
+p = json.load(open('$WORK/last.json')); w = p['windows'][0]
+print(int(ts(w['start'])), int(ts(w['end'])), [b['external_id'] for b in p['bookings']], len(w['bookings']))")"
+# The air at BAIA1 from P100 into P101 (it is P101's from halfway between the
+# two, T0+20), the power at BAIA2 once P200 is there.
+until_t0 2
 bsim "set?type=binary-input&instance=11&value=active"; bsim "set?type=analog-input&instance=21&value=50"
-while [ "$(date +%s)" -lt $((T0 + 20)) ]; do sleep 0.5; done
+until_t0 30
 bsim "set?type=binary-input&instance=11&value=inactive"; bsim "set?type=analog-input&instance=21&value=0"
-while [ "$(date +%s)" -lt $((T0 + 32)) ]; do sleep 0.5; done
+until_t0 32
 bsim "set?type=binary-input&instance=22&value=active"; bsim "set?type=analog-input&instance=32&value=30"
-check "G1's bridge HVAC on at priority 10 during its turn" "active active" "$(bstate2 's["gates"]["G1"]["priority"].get("10"), s["gates"]["G1"]["present_value"]')"
-while [ "$(date +%s)" -lt $((T0 + 42)) ]; do sleep 0.5; done
+check "BAIA1's climate on at priority 10 during its bookings" "active active" "$(bstate2 's["bays"]["BAY1"]["priority"].get("10"), s["bays"]["BAY1"]["present_value"]')"
+check "BAIA1 is on: not deleted with its climate running" 400 "$(api DELETE "/resources/$BAY1")"
+until_t0 42
 bsim "set?type=binary-input&instance=22&value=inactive"; bsim "set?type=analog-input&instance=32&value=0"
-while [ "$(date +%s)" -lt $((T0 + 52)) ]; do sleep 0.5; done
-check "G1 released after the departure: back to its relinquish default" "{} inactive" \
-	"$(bstate2 's["gates"]["G1"]["priority"], s["gates"]["G1"]["present_value"]')"
-check "G2 written off after its delayed arrival" "inactive inactive" "$(bstate2 's["gates"]["G2"]["priority"].get("10"), s["gates"]["G2"]["present_value"]')"
-api GET "/airport/actions?from=$(iso $((T0 - 60)))" > /dev/null
-check "each gate on within the lead time (±3 s) and off after its window" "True True True True" \
-	"$(python3 -c "
-import json, datetime
+until_t0 52
+check "BAIA1 released after them: back to its relinquish default" "{} inactive" \
+	"$(bstate2 's["bays"]["BAY1"]["priority"], s["bays"]["BAY1"]["present_value"]')"
+check "BAIA2 written off after its late booking" "inactive inactive" "$(bstate2 's["bays"]["BAY2"]["priority"].get("10"), s["bays"]["BAY2"]["present_value"]')"
+api GET "/resources/actions?from=$(iso $((T0 - 60)))" > /dev/null
+check "each bay on within the lead time (±3 s) and off after its window" "True True True True" \
+	"$(python3 -c "$TS
 a = json.load(open('$WORK/last.json'))
-ts = lambda s: datetime.datetime.fromisoformat(s.replace('Z', '+00:00')).timestamp()
-def first(g, act): return next(ts(x['at']) for x in a if x['gate'] == g and x['action'] == act and x['ok'] and ts(x['at']) > $T0 - 20)
-g1on, g1off, g2on, g2off = first('G1','on'), first('G1','off'), first('G2','on'), first('G2','off')
-print($T0 - 16 <= g1on <= $T0 - 12, $T0 + 46 <= g1off <= $T0 + 49, $T0 + 14 <= g2on <= $T0 + 18, $T0 + 48 <= g2off <= $T0 + 51)")"
-check "G2 not started for the delayed arrival's old time, nor for the cancelled flight" 0 \
-	"$(python3 -c "
-import json, datetime
+def first(r, act): return next(ts(x['at']) for x in a if x['resource'] == r and x['action'] == act and x['ok'] and ts(x['at']) > $T0 - 20)
+on1, off1, on2, off2 = first('BAIA1','on'), first('BAIA1','off'), first('BAIA2','on'), first('BAIA2','off')
+print($T0 - 16 <= on1 <= $T0 - 12, $T0 + 46 <= off1 <= $T0 + 49, $T0 + 14 <= on2 <= $T0 + 18, $T0 + 48 <= off2 <= $T0 + 51)")"
+check "BAIA2 not started for the late booking's old time, nor for the cancelled one" 0 \
+	"$(python3 -c "$TS
 a = json.load(open('$WORK/last.json'))
-ts = lambda s: datetime.datetime.fromisoformat(s.replace('Z', '+00:00')).timestamp()
-print(sum(1 for x in a if x['gate'] == 'G2' and x['action'] == 'on' and $T0 - 20 < ts(x['at']) < $T0 + 13))")"
-check "the writes audited as the airport's, at the gateway" "True True" \
+print(sum(1 for x in a if x['resource'] == 'BAIA2' and x['action'] == 'on' and $T0 - 20 < ts(x['at']) < $T0 + 13))")"
+check "the command names the booking that called for it" "booking $P100" \
+	"$(python3 -c "import json; x = next(x for x in json.load(open('$WORK/last.json')) if x['resource'] == 'BAIA1' and x['action'] == 'on'); print(x['reason'], x['booking_id'])")"
+check "the writes audited as the module's, at the gateway" "True True" \
 	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FILTER (WHERE action = 'tag.write') >= 2, count(*) FILTER (WHERE action = 'tag.release') >= 1
-		FROM audit_logs WHERE username = 'airport:org-2' AND success" | tr '|' ' ' | sed 's/t/True/g; s/f/False/g')"
-check "manual override: G2 on by hand for 4 s" "200 on" \
-	"$(api PUT "/airport/gates/$G2/mode" "{\"mode\":\"on\",\"until\":\"$(iso $(($(date +%s) + 4)))\"}") $(json '["mode"]')"
-is_on() { [ "$(gate_state "$1")" = on ] && echo 1; }
-wait_for 10 is_on G2
-check "the override reached the device" active "$(bstate2 's["gates"]["G2"]["present_value"]')"
-wait_for 15 is_off G2
-check "the override expired: back to the flights, off" "inactive auto" "$(bstate2 's["gates"]["G2"]["present_value"]') $(api GET /airport/gates > /dev/null; python3 -c "import json; print(next(g['mode'] for g in json.load(open('$WORK/last.json')) if g['code']=='G2'))")"
-check "rival: our gate's override refused" 404 "$(rapi PUT "/airport/gates/$G2/mode" '{"mode":"on"}')"
-# Compliance: G2's HVAC tag among the GxP tags (signed writes). Nobody signs
-# the flight-driven commands: a gate on such a tag is refused, a command to
-# it refused and audited, the device left alone.
-G2TAG=$(t2 BV:12)
-check "Compliance: G2's HVAC tag needs signed writes" 200 \
-	"$(api PUT /compliance/signature-actions/tag.write "{\"required\":true,\"tag_ids\":[$G2TAG]}")"
-check "a gate on a tag with signed writes refused" 400 "$(api POST /airport/gates "{\"code\":\"G9\",\"hvac_tag_id\":$G2TAG,\"hvac_on_value\":1}")"
-api PUT "/airport/gates/$G2/mode" "{\"mode\":\"on\",\"until\":\"$(iso $(($(date +%s) + 3)))\"}" > /dev/null
-refused_g2() { [ "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE username = 'airport:org-2' AND action = 'tag.write'
-	AND NOT success AND details->>'tag_id' = '$G2TAG' AND details->>'error' LIKE '%electronic signature%'")" -ge 1 ] && echo 1; }
-wait_for 10 refused_g2
-check "the override's command refused and audited, the device untouched" "1 inactive" "$(refused_g2) $(bstate2 's["gates"]["G2"]["present_value"]')"
-check "the gate's log shows the refused command" True \
-	"$(api GET "/airport/actions?from=$(iso $(($(date +%s) - 30)))" > /dev/null; python3 -c "
-import json; print(any(x['gate'] == 'G2' and not x['ok'] and 'electronic signature' in x['detail'] for x in json.load(open('$WORK/last.json'))))")"
+		FROM audit_logs WHERE username = 'resources:org-2' AND success" | tr '|' ' ' | sed 's/t/True/g; s/f/False/g')"
+check "BAIA2 on by hand for 4 s, by an operator" "200 on operatore" \
+	"$(aapi PUT "/resources/$BAY2/mode" "{\"mode\":\"on\",\"until\":\"$(iso $(($(date +%s) + 4)))\"}") $(json '["mode"]') $(json '["mode_by"]')"
+wait_for 10 bay_is BAIA2 on
+check "the override reached the device" active "$(bstate2 's["bays"]["BAY2"]["present_value"]')"
+wait_for 15 bay_is BAIA2 off
+check "the override expired: back to the bookings, off" "inactive auto" "$(bstate2 's["bays"]["BAY2"]["present_value"]') $(bay_get BAIA2 'x["mode"]')"
+check "rival: our bay's override refused" 404 "$(rapi PUT "/resources/$BAY2/mode" '{"mode":"on"}')"
+# Compliance: BAIA2's command tag among the GxP tags (signed writes). Nobody
+# signs the commands sent for the bookings: a resource on such a tag is
+# refused, a command to it refused and audited, the device left alone.
+BAY2TAG=$(t2 BV:12)
+check "Compliance: BAIA2's command tag needs signed writes" 200 \
+	"$(api PUT /compliance/signature-actions/tag.write "{\"required\":true,\"tag_ids\":[$BAY2TAG]}")"
+check "a resource on a tag with signed writes refused" 400 "$(api POST /resources "{\"code\":\"BAIA9\",\"command_tag_id\":$BAY2TAG}")"
+api PUT "/resources/$BAY2/mode" "{\"mode\":\"on\",\"until\":\"$(iso $(($(date +%s) + 4)))\"}" > /dev/null
+refused_bay2() { # the refused commands in the resource's log and how often they were tried
+	api GET "/resources/actions?resource_id=$BAY2&from=$(iso $(($(date +%s) - 30)))" > /dev/null
+	python3 -c "
+import json; f = [x for x in json.load(open('$WORK/last.json')) if not x['ok'] and 'electronic signature' in x['detail']]
+print(len(f), sum(x['attempts'] for x in f) >= 2)"
+}
+refused_again() { [ "$(refused_bay2)" = "1 True" ] && echo 1; }
+wait_for 10 refused_again
+check "the override's command refused, tried again: one line in the resource's log" "1 True" "$(refused_bay2)"
+check "one in the audit log too, the device untouched" "1 inactive" \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE username = 'resources:org-2' AND action = 'tag.write'
+		AND NOT success AND details->>'tag_id' = '$BAY2TAG' AND details->>'error' LIKE '%electronic signature%'") $(bstate2 's["bays"]["BAY2"]["present_value"]')"
+api PUT "/resources/$BAY2/mode" '{"mode":"auto"}' > /dev/null
 api PUT /compliance/signature-actions/tag.write '{"required":false}' > /dev/null
-api PUT "/airport/gates/$G2/mode" '{"mode":"auto"}' > /dev/null
 sleep 3
-api GET "/airport/chargeback?from=$(iso $((T0 - 120)))&to=$(iso $((T0 + 120)))" > /dev/null
-check "PCA billed to AZ101 (the turn's departure), 400 Hz to FR200" "AZ101 pca FR200 gpu" \
-	"$(python3 -c "import json; s=json.load(open('$WORK/last.json'))['sessions']; print(' '.join(x['flight'] + ' ' + x['kind'] for x in s))")"
-check "the bill per airline: about 18 s at 50 kW and 10 s at 30 kW" "AZ True FR True" \
+PERIOD="from=$(iso $((T0 - 120)))&to=$(iso $((T0 + 120)))"
+api GET "/resources/charges?$PERIOD" > /dev/null
+check "the air split between P100 and P101, the power charged to P200" "ARIA P100 ARIA P101 CORRENTE P200" \
+	"$(python3 -c "import json; print(' '.join(x['service'] + ' ' + x['booking'] for x in json.load(open('$WORK/last.json'))['sessions']))")"
+check "per customer and service: about 18 s and 10 s at 50 kW, 10 s at 30 kW" "['ARIA'] True ['ARIA'] True ['CORRENTE'] True 3" \
 	"$(python3 -c "
-import json; b={x['airline']: x for x in json.load(open('$WORK/last.json'))['by_airline']}
-print('AZ', 0.18 < b['AZ']['pca_kwh'] < 0.32, 'FR', 0.05 < b['FR']['gpu_kwh'] < 0.13)")"
-api GET "/airport/savings?from=$(iso $((T0 - 120)))&to=$(iso $((T0 + 120)))" > /dev/null
-check "the savings come from the commands sent" "commands commands" "$(json '["gates"][0]["basis"]') $(json '["gates"][1]["basis"]')"
-api GET "/airport/kpis?from=$(iso $((T0 - 120)))&to=$(iso $((T0 + 120)))" > /dev/null
-check "KPIs: the movements and passengers of the day (the cancelled flight left out)" "3 490 100.0" \
-	"$(json '["movements"]') $(json '["passengers"]') $(json '["availability_mean"]+0.0')"
-# AGL: a circuit fault is an alarm; nothing is ever commanded.
-check "an AGL circuit with its fault state" 201 \
-	"$(api POST /airport/systems "{\"kind\":\"agl\",\"name\":\"RWY 16\",\"state_tag_id\":$(t2 MSV:10),\"fault_values\":[3],\"state_texts\":{\"1\":\"In servizio\",\"3\":\"Guasto circuito\"},\"severity\":\"critical\"}")"
-agl_alarm() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT status FROM alarm_events WHERE alarm_type = 'agl' ORDER BY id DESC LIMIT 1"; }
+import json; b = {c['customer']: c for c in json.load(open('$WORK/last.json'))['by_customer']}
+for who, low, high in (('Rossi Trasporti', 0.18, 0.32), ('Bianchi Freddo', 0.08, 0.22), ('Verdi Logistica', 0.05, 0.13)):
+	print([l['service'] for l in b[who]['lines']], low < b[who]['kwh'] < high, end=' ')
+print(len(b))")"
+check "each at its rates: the hours and the energy of the air, the energy of the power; the total adds up" "True True True True" \
+	"$(python3 -c "$TS
+d = json.load(open('$WORK/last.json')); b = {c['customer']: c for c in d['by_customer']}
+air, power, s = b['Rossi Trasporti'], b['Verdi Logistica'], d['sessions'][0]
+near = lambda x, y: abs(x - y) < 0.011
+print(near(air['time_cost'], (ts(s['end']) - ts(s['start'])) / 3600 * 360), near(air['energy_cost'], air['kwh'] * d['price_kwh']),
+      power['time_cost'] == 0 and near(power['energy_cost'], power['kwh'] * 10), abs(d['total'] - sum(c['total'] for c in b.values())) < 0.02)")"
+api GET "/resources/savings?$PERIOD" > /dev/null
+check "the savings: what the commands ran (about 61 s, and 33 s and the override) against all day" "commands commands True True True" \
+	"$(python3 -c "
+import json; d = json.load(open('$WORK/last.json')); a, b = d['resources']
+print(a['basis'], b['basis'], 0.015 <= a['run_hours'] <= 0.019, 0.008 <= b['run_hours'] <= 0.014,
+      all(x['saved_hours'] > 0 and abs(x['saved_kwh'] - 30 * x['saved_hours']) < 0.02 for x in (a, b)))")"
+api GET "/resources/kpis?$PERIOD" > /dev/null
+check "KPIs: the day's bookings and people (the cancelled one apart), the bays available, 36 s and 12 s booked of 240" "3 1 18 100.0 15.0 5.0" \
+	"$(json '["bookings"]') $(json '["cancelled"]') $(json '["people"]') $(json '["availability_mean"]+0.0') $(json '["utilization"]["BAIA1"]+0.0') $(json '["utilization"]["BAIA2"]+0.0')"
+
+# By hand, two hours ahead: any member of the organization books.
+check "a booking by hand: new, nothing else in its time" "201 True [] manual" \
+	"$(aapi POST /resources/bookings "{\"resource\":\"baia1\",\"title\":\"Carico urgente\",\"customer\":\"Rossi Trasporti\",\"start\":\"$(iso $((T0 + 7200)))\",\"end\":\"$(iso $((T0 + 9000)))\"}") $(json '["new"]') $(json '["overlaps"]') $(json '["source"]')"
+check "BAIA1's next window is its, the lead time before" "off $((T0 + 7185))" \
+	"$(bay_get BAIA1 'x["desired"]') $(python3 -c "$TS
+print(next(int(ts(r['next']['start'])) for r in json.load(open('$WORK/last.json')) if r['code'] == 'BAIA1'))")"
+check "another in the same time: saved, the overlap told" "201 ['Carico urgente']" \
+	"$(aapi POST /resources/bookings "{\"resource\":\"BAIA1\",\"title\":\"Scarico\",\"customer\":\"Verdi Logistica\",\"people\":2,\"start\":\"$(iso $((T0 + 8100)))\",\"end\":\"$(iso $((T0 + 9900)))\"}") $(python3 -c "import json; print([b['title'] for b in json.load(open('$WORK/last.json'))['overlaps']])")"
+HAND=$(json '["id"]')
+check "changed by its id: null empties a field, the others stay" "200 $HAND False  3 Scarico $((T0 + 8100))" \
+	"$(aapi PUT "/resources/bookings/$HAND" '{"customer":null,"people":3}') $(json '["id"]') $(json '["new"]') $(json '["customer"]') $(json '["people"]') $(json '["title"]') $(python3 -c "$TS
+print(int(ts(json.load(open('$WORK/last.json'))['start'])))")"
+check "a field nobody knows refused" 400 "$(aapi PUT "/resources/bookings/$HAND" '{"color":"rosso"}')"
+check "rival: our booking is not found" 404 "$(rapi PUT "/resources/bookings/$HAND" '{"cancelled":true}')"
+check "cancelled: it overlaps nothing any more" "200 True []" "$(aapi PUT "/resources/bookings/$HAND" '{"cancelled":true}') $(json '["cancelled"]') $(json '["overlaps"]')"
+
+# The system that keeps the bookings sends them with an organization's API key.
+ingest() { # ingest KEY PATH BODY (or @FILE)
+	curl -s -o "$WORK/last.json" -w '%{http_code}' -X POST "$API/resources/ingest/$2" ${1:+-H "X-API-Key: $1"} --data-binary "$3"
+}
+check "an API key for the bookings' system, one of the rival's" "201 201" \
+	"$(api POST /organizations/2/api-keys '{"name":"Piazzale"}'; json '["key"]' > "$WORK/res-key") $(rapi POST "/organizations/$RIVAL/api-keys" '{"name":"Rival"}')"
+RES_KEY=$(cat "$WORK/res-key"); RIVAL_KEY=$(json '["key"]')
+PUSHED="[{\"external_id\":\"YMS-1\",\"resource\":\"BAIA2\",\"customer\":\"Verdi Logistica\",\"start\":\"$(iso $((T0 + 10800)))\",\"end\":\"$(iso $((T0 + 12600)))\"},{\"external_id\":\"YMS-2\",\"resource\":\"BAIA2\",\"start\":\"$(iso $((T0 + 14400)))\"}]"
+check "two bookings pushed with the key, then the same ones" "200 2 200 2" \
+	"$(ingest "$RES_KEY" bookings "$PUSHED") $(json '["created"]') $(ingest "$RES_KEY" bookings "$PUSHED") $(json '["unchanged"]')"
+check "a booking of a resource nobody has: saved, its code told" "200 1 ['BAIA7']" \
+	"$(ingest "$RES_KEY" bookings "[{\"external_id\":\"YMS-3\",\"resource\":\"baia7\",\"start\":\"$(iso $((T0 + 14400)))\"}]") $(json '["created"]') $(json '["unknown_resources"]')"
+check "without the key, or with a wrong one: refused" "401 401" "$(ingest '' bookings "$PUSHED") $(ingest oe_00000000_0 bookings "$PUSHED")"
+check "the yard's own file pushed, read with the connector's columns" "200 4 0" \
+	"$(ingest "$RES_KEY" "connectors/$CONN" "@$WORK/yard2.csv") $(json '["unchanged"]') $(json '["errors"]')"
+check "the rival's key does not reach our connector" 404 "$(ingest "$RIVAL_KEY" "connectors/$CONN" "@$WORK/yard2.csv")"
+
+echo "== Special systems: a system of another kind, its fault an alarm"
+api POST /special-systems/systems '{"kind":"other","name":"Impianti di piazzale","site_id":1,"enabled":true}' > /dev/null
+SYS=$(json '["id"]')
+T_LIGHT=$(t2 MSV:10)
+check "a lighting circuit and a conveyor among its points" "200 200" \
+	"$(api POST /special-systems/points "{\"system_id\":$SYS,\"kind\":\"device\",\"name\":\"Luci C1\",\"tag_id\":$T_LIGHT,\"state_map\":[{\"match\":\"1\",\"state\":\"normal\",\"text\":\"In servizio\"},{\"match\":\"3\",\"state\":\"fault\",\"text\":\"Guasto circuito\"}]}") \
+$(api POST /special-systems/points "{\"system_id\":$SYS,\"kind\":\"device\",\"name\":\"Nastro L1\",\"tag_id\":$(t2 MSV:11),\"state_map\":[{\"match\":\"1\",\"state\":\"normal\",\"text\":\"In marcia\"},{\"match\":\"3\",\"state\":\"fault\",\"text\":\"Inceppamento\"}]}")"
+sys_states() { api GET "/special-systems/points?system_id=$SYS" > /dev/null; python3 -c "import json; print(' '.join(p['state'] for p in json.load(open('$WORK/last.json'))))"; }
+sys_is() { [ "$(sys_states)" = "$1" ] && echo 1; }
+wait_for 20 sys_is "normal normal"
 bsim "set?type=multi-state-value&instance=10&value=3"
-agl_is() { [ "$(agl_alarm)" = "$1" ] && echo 1; }
-wait_for 20 agl_is ACTIVE
-check "the AGL fault is an ISA-18.2 alarm" "ACTIVE critical" "$(agl_alarm) $(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT severity FROM alarm_events WHERE alarm_type = 'agl' ORDER BY id DESC LIMIT 1")"
+wait_for 20 sys_is "fault normal"
+sys_alarm() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT status, severity, message LIKE '%Luci C1%Guasto circuito%' FROM alarm_events WHERE alarm_type = 'special_other' AND tag_id = $T_LIGHT" | tr '|' ' '; }
+check "the circuit's fault is an ISA-18.2 alarm, the conveyor keeps running" "fault normal ACTIVE low t" "$(sys_states) $(sys_alarm)"
 bsim "set?type=multi-state-value&instance=10&value=1"
-wait_for 20 agl_is CLEARED
-check "back in service, the alarm clears" CLEARED "$(agl_alarm)"
+wait_for 20 sys_is "normal normal"
+check "back in service, the alarm clears" "normal normal CLEARED low t" "$(sys_states) $(sys_alarm)"
 
 echo "== Advanced buildings: reports, CLI, MCP, modules off"
 api GET /reports/meta > /dev/null
 cp "$WORK/last.json" "$WORK/meta.json"
-for tpl in fdd-faults-by-cost airport-monthly cmms-monthly; do
+for tpl in fdd-faults-by-cost resources-monthly cmms-monthly; do
 	python3 -c "
 import json, datetime
 d = json.load(open('$WORK/meta.json'))['shipped_templates']['$tpl']
@@ -351,29 +446,36 @@ print(json.dumps({'definition': d, 'period': period, 'format': 'pdf'}))" > "$WOR
 done
 pdftext() { "$BACNET_PY" -c "import pypdf; print(' '.join(p.extract_text() for p in pypdf.PdfReader('$WORK/bld-$1.pdf').pages))" 2> /dev/null; }
 check "report: the faults by cost, the filter among them" True "$(pdftext fdd-faults-by-cost | python3 -c "import sys; t=sys.stdin.read(); print('UTA 02' in t and 'Filtro intasato' in t)")"
-check "report: the airport month, AZ and FR billed" True "$(pdftext airport-monthly | python3 -c "import sys; t=sys.stdin.read(); print('AZ' in t and 'FR' in t and 'G1' in t)")"
+# The rows of the table (a cell too long for its column is cut).
+check "report: the resources' month, each customer charged for the service used" True \
+	"$(pdftext resources-monthly | python3 -c "
+import re, sys; t = ' '.join(sys.stdin.read().split())
+print(all(re.search(p, t) for p in ('Rossi Trasporti Aria clim[^ ]* 1 ', 'Bianchi Freddo Aria clim[^ ]* 1 ', 'Verdi Logistica Corrente 1 ', 'BAIA1 .*BAIA2 ')))")"
 check "report: the maintenance month, the asset's reliability" True "$(pdftext cmms-monthly | python3 -c "import sys; t=sys.stdin.read(); print('UTA 02' in t)")"
 check "CLI: openedge fdd faults" 1 "$("$WORK/cli" fdd faults 2>&1 | grep -c 'Filtro intasato')"
 check "CLI: openedge cmms work-orders" 1 "$("$WORK/cli" cmms work-orders 2>&1 | grep -c 'FDD: Filtro intasato')"
-check "CLI: openedge airport flights" 1 "$("$WORK/cli" airport flights --from "$(iso $((T0 - 120)))" 2>&1 | grep -c '^FR200 ')"
+check "CLI: openedge resources list" 2 "$("$WORK/cli" resources list 2>&1 | grep -cE '^[0-9]+ +BAIA[12] ')"
+check "CLI: openedge resources bookings list, of one resource" "1 0" \
+	"$("$WORK/cli" resources bookings list --resource baia2 --from "$(iso $((T0 - 120)))" > "$WORK/cli-res.log" 2>&1; grep -c 'P200' "$WORK/cli-res.log") $(grep -c 'P100' "$WORK/cli-res.log")"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_fdd_faults","arguments":{"equipment_id":'"$EQ"'}}}' \
-	'{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_airport_chargeback","arguments":{"from":"'"$(iso $((T0 - 120)))"'"}}}' \
+	'{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_bookings","arguments":{"resource":"BAIA1","from":"'"$(iso $((T0 - 120)))"'"}}}' \
+	'{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_resource_charges","arguments":{"from":"'"$(iso $((T0 - 120)))"'"}}}' \
 	| timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-bld.out" 2> "$WORK/mcp-bld.log"
-check "MCP: list_fdd_faults and get_airport_chargeback" "1 1" \
-	"$(grep '"id":2' "$WORK/mcp-bld.out" | grep -c 'damper_stuck') $(grep '"id":3' "$WORK/mcp-bld.out" | grep -c 'AZ101')"
-check "rival: our fault, work order and gate plan are not found" "404 404 404" \
-	"$(rapi GET "/fdd/faults/$FILTER_FAULT") $(rapi GET "/cmms/work-orders/$WO") $(rapi GET "/airport/gates/$G1/plan")"
-check "the global admin switches fdd, airport and cmms off for the rival" "200 ['cmms', 'fdd', 'engineering', 'airport']" \
-	"$(api PUT "/organizations/$RIVAL/modules" '{"disable":["fdd","airport","cmms"]}') $(json '["disabled"]')"
-check "rival: the three APIs answer 403 module_disabled" "403 module_disabled 403 403" \
-	"$(rapi GET /fdd/faults) $(json '["code"]') $(rapi GET /airport/flights) $(rapi GET /cmms/work-orders)"
+check "MCP: list_fdd_faults, list_bookings and get_resource_charges" "1 1 1" \
+	"$(grep '"id":2' "$WORK/mcp-bld.out" | grep -c 'damper_stuck') $(grep '"id":3' "$WORK/mcp-bld.out" | grep -c 'P101') $(grep '"id":4' "$WORK/mcp-bld.out" | grep -c 'Rossi Trasporti')"
+check "rival: our fault, work order and resource's plan are not found" "404 404 404" \
+	"$(rapi GET "/fdd/faults/$FILTER_FAULT") $(rapi GET "/cmms/work-orders/$WO") $(rapi GET "/resources/$BAY1/plan")"
+check "the global admin switches fdd, resources and cmms off for the rival" "200 ['cmms', 'fdd', 'engineering', 'resources']" \
+	"$(api PUT "/organizations/$RIVAL/modules" '{"disable":["fdd","resources","cmms"]}') $(json '["disabled"]')"
+check "rival: the three APIs answer 403 module_disabled, its API key too" "403 module_disabled 403 module_disabled 403 403" \
+	"$(rapi GET /fdd/faults) $(json '["code"]') $(rapi GET /resources/bookings) $(json '["code"]') $(rapi GET /cmms/work-orders) $(ingest "$RIVAL_KEY" bookings '[]')"
 OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL "$WORK/cli" fdd faults > "$WORK/cli-bld-off.log" 2>&1
 check "CLI: openedge fdd says the module is switched off, once" 1 "$(grep -c 'is switched off for this organization' "$WORK/cli-bld-off.log")"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_work_orders","arguments":{}}}' \
 	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-bld-off.out" 2> /dev/null
 check "MCP: list_work_orders says the module is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/mcp-bld-off.out")"
-check "our organization keeps the three" "200 200 200" "$(aapi GET /fdd/faults) $(aapi GET /airport/flights) $(aapi GET /cmms/work-orders)"
-api PUT "/organizations/$RIVAL/modules" '{"enable":["fdd","airport","cmms"]}' > /dev/null
+check "our organization keeps the three" "200 200 200" "$(aapi GET /fdd/faults) $(aapi GET /resources/bookings) $(aapi GET /cmms/work-orders)"
+api PUT "/organizations/$RIVAL/modules" '{"enable":["fdd","resources","cmms"]}' > /dev/null
 kill "$BLD_SUB" 2> /dev/null

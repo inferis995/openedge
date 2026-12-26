@@ -177,7 +177,9 @@
     "shortcuts": "Maiusc e clic per selezionare più componenti, frecce per spostarli",
     "image_choose": "Scegli un'immagine",
     "image_replace": "Sostituisci l'immagine",
-    "image_remove": "Togli l'immagine"
+    "image_remove": "Togli l'immagine",
+    "warn_values": "Valori di avviso",
+    "fault_values": "Valori di guasto"
   },
   "synopticsPage": {
     "all": "Tutti i sinottici",
@@ -246,8 +248,6 @@
     "type_busbar": "Sbarra",
     "type_line": "Linea",
     "type_meter": "Misura",
-    "type_agl": "AGL (luci di pista)",
-    "type_bhs": "BHS (nastro bagagli)",
     "release": "Rilascia comando",
     "running": "In marcia",
     "stopped": "Fermo",
@@ -256,7 +256,8 @@
     "setpoint_short": "Richiesto {{value}}",
     "new_value": "Nuovo valore di {{name}}",
     "send": "Invia al PLC",
-    "sent": "Comando inviato"
+    "sent": "Comando inviato",
+    "type_lighting": "Circuito di illuminazione"
   },
   "dashboardPage": {
     "dur_dh": "{{d}}g {{h}}h",

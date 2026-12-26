@@ -129,9 +129,6 @@
       "mes_interconnection": "4.0 interconnection",
       "mes_energy_savings": "5.0 energy savings",
       "fdd_faults": "HVAC faults by cost",
-      "airport_kpis": "Airport: KPIs",
-      "airport_chargeback": "Airport: PCA and 400 Hz chargeback",
-      "airport_hvac_savings": "Airport: gate HVAC savings",
       "cmms_summary": "Maintenance: work orders, MTBF, MTTR",
       "custom_records": "List with custom fields",
       "alarm_kpi": "Alarm system KPIs",
@@ -155,7 +152,10 @@
       "ot_zones_conduits": "Zones and conduits",
       "pv_performance": "Photovoltaic performance",
       "quality_8d": "8D report",
-      "quality_nc_summary": "Nonconformity summary"
+      "quality_nc_summary": "Nonconformity summary",
+      "resource_kpis": "Resources: KPIs",
+      "resource_charges": "Resources: services per customer",
+      "resource_savings": "Resources: savings"
     },
     "agg": {
       "avg": "Average",
@@ -254,9 +254,25 @@
     "from_example": "Start from an example",
     "from_example_desc": "The example opens in the editor: choose the tags and save it as your template.",
     "run_emails": "Also send to",
-    "covers": {"day_previous": "Yesterday", "day_current": "Today", "week_previous": "Last week", "week_current": "This week", "month_previous": "Last month", "month_current": "This month"},
-    "when": {"daily": "Every day at {{time}}", "weekly": "Every {{day}} at {{time}}", "monthly": "On day {{day}} of each month at {{time}}"},
-    "outcome": {"ok": "Succeeded", "queued": "Queued", "retrying": "Retrying", "failed": "Failed"},
+    "covers": {
+      "day_previous": "Yesterday",
+      "day_current": "Today",
+      "week_previous": "Last week",
+      "week_current": "This week",
+      "month_previous": "Last month",
+      "month_current": "This month"
+    },
+    "when": {
+      "daily": "Every day at {{time}}",
+      "weekly": "Every {{day}} at {{time}}",
+      "monthly": "On day {{day}} of each month at {{time}}"
+    },
+    "outcome": {
+      "ok": "Succeeded",
+      "queued": "Queued",
+      "retrying": "Retrying",
+      "failed": "Failed"
+    },
     "catalog": {}
   }
 }

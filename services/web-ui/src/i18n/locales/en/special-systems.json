@@ -2,7 +2,7 @@
     "ss": {
         "nav": {
             "dashboard": "Special systems",
-            "dashboard_hint": "Fire, intrusion, access, CCTV, elevators, emergency: alarms, faults, exclusions",
+            "dashboard_hint": "Fire, intrusion, access, CCTV, elevators, emergency, other systems: alarms, faults, exclusions",
             "config": "Configure special systems",
             "config_hint": "Systems, points, incoming events, cameras and commands"
         },
@@ -14,7 +14,8 @@
             "access": "Access control",
             "cctv": "CCTV",
             "elevator": "Elevators",
-            "emergency_lighting": "Emergency lighting"
+            "emergency_lighting": "Emergency lighting",
+            "other": "Other system"
         },
         "no_systems": "No special systems",
         "no_systems_hint": "Add the fire panel, the intrusion alarm, the access gates or the emergency lights: their alarms, faults and exclusions show here.",

@@ -87,6 +87,27 @@ export function NumberField({ label, value, onChange, optional, onLeave, min, ma
     );
 }
 
+/** Numbers separated by commas. An empty field is `undefined`: the symbol's own default. */
+export function NumberListField({ label, value, placeholder, onChange }: {
+    label: string; value: number[] | undefined; placeholder?: string; onChange: (values: number[] | undefined) => void;
+}) {
+    const id = useId();
+    // The text as typed: a comma just typed is not a value yet.
+    const [draft, setDraft] = useState<string | null>(null);
+    return (
+        <PropertyField label={label} htmlFor={id}>
+            <Input id={id} className={cn(CONTROL, 'tabular-nums')} placeholder={placeholder}
+                value={draft ?? (Array.isArray(value) ? value.join(', ') : '')}
+                onChange={(e) => {
+                    setDraft(e.target.value);
+                    const values = e.target.value.split(/[\s,;]+/).filter(Boolean).map(Number).filter(Number.isFinite);
+                    onChange(values.length ? values : undefined);
+                }}
+                onBlur={() => setDraft(null)} />
+        </PropertyField>
+    );
+}
+
 export function ChoiceField({ label, value, onChange, options }: {
     label: string; value: string; onChange: (value: string) => void; options: { value: string; label: string }[];
 }) {

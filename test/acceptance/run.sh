@@ -196,7 +196,7 @@ env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" 
 	OPENEDGE_INITIAL_ADMIN_PASSWORD="$ADMIN_PASS" PORT=18081 FORECAST_ENABLED=false OPENEDGE_PUBLIC_URL=http://127.0.0.1:18081 \
 	OPENEDGE_PUSH_ALLOWED_ENDPOINTS=http://127.0.0.1:18094/ OPENEDGE_ENERGY_PEAK_TICK_SECONDS=2 \
 	OPENEDGE_OUTBOUND_ALLOW=127.0.0.1:18093,127.0.0.1:18084,127.0.0.1:18071,127.0.0.1:18072 OPENEDGE_NIS2_TICK=2s OPENEDGE_SIEM_TICK=500ms \
-	OPENEDGE_AIRPORT_TICK=1s OPENEDGE_AIRPORT_SYSTEMS_TICK=1s OPENEDGE_AIRPORT_AODB_TICK=3s OPENEDGE_FDD_SUMMARY_INTERVAL=3s \
+	OPENEDGE_RESOURCES_TICK=1s OPENEDGE_RESOURCES_PULL_TICK=3s OPENEDGE_FDD_SUMMARY_INTERVAL=3s \
 	OPENEDGE_CMMS_PLAN_INTERVAL=3s OPENEDGE_FDD_LEARN_INTERVAL=1h \
 	OPENEDGE_QUALITY_DUE_TICK=2s OPENEDGE_LABOR_TICK=1s OPENEDGE_SCHED_STATUS_TTL=0 OPENEDGE_OEE_OVERVIEW_TTL=0 \
 	OPENEDGE_HACCP_TICK_SECONDS=2 OPENEDGE_AUDIT_ANCHOR_DIR="$WORK/anchors" \
@@ -743,7 +743,7 @@ aapi() { # as the acceptance organization's operator
 		-H 'Content-Type: application/json' -H 'X-Organization-ID: 2' ${3:+-d "$3"}
 }
 mod_state() { python3 -c "import json; m={x['key']: x['enabled'] for x in json.load(open('$WORK/last.json'))['modules']}; print(' '.join(str(m[k]) for k in '$1'.split()))"; }
-check "the catalog, for any signed-in user" "200 buildings equipment schedules fdd sequences building_automation engineering occupancy special_systems" \
+check "the catalog, for any signed-in user" "200 buildings equipment schedules fdd sequences building_automation engineering occupancy resources special_systems" \
 	"$(rapi GET /modules/catalog) $(python3 -c "import json; d=json.load(open('$WORK/last.json')); print('buildings', ' '.join(m['key'] for m in d['modules'] if m['pack']=='buildings'))")"
 check "a new organization has every module on" "True True True" "$(rapi GET "/organizations/$RIVAL/modules" > /dev/null; mod_state 'equipment schedules oee')"
 check "an organization's admin cannot switch its modules" 403 "$(rapi PUT "/organizations/$RIVAL/modules" '{"disable":["equipment"]}')"

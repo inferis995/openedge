@@ -31,7 +31,7 @@ export const WIDGET_CATALOG: WidgetCatalogEntry[] = [
     { type: 'compressor', group: 'machines', label: 'synopticWidget.type_compressor', needsTag: true, defaultW: 70, defaultH: 80 },
     { type: 'heater', group: 'machines', label: 'synopticWidget.type_heater', needsTag: true, defaultW: 80, defaultH: 70 },
     { type: 'silo', group: 'machines', label: 'synopticWidget.type_silo', needsTag: true, defaultW: 80, defaultH: 120 },
-    // Building services: air handling units and plant rooms.
+    // Building services: air handling units, plant rooms, lighting.
     { type: 'damper', group: 'hvac', label: 'synopticWidget.type_damper', needsTag: true, defaultW: 70, defaultH: 70 },
     { type: 'filter', group: 'hvac', label: 'synopticWidget.type_filter', needsTag: true, defaultW: 50, defaultH: 80 },
     { type: 'coil', group: 'hvac', label: 'synopticWidget.type_coil', needsTag: true, defaultW: 60, defaultH: 80 },
@@ -40,6 +40,7 @@ export const WIDGET_CATALOG: WidgetCatalogEntry[] = [
     { type: 'chiller', group: 'hvac', label: 'synopticWidget.type_chiller', needsTag: true, defaultW: 100, defaultH: 80 },
     { type: 'boiler', group: 'hvac', label: 'synopticWidget.type_boiler', needsTag: true, defaultW: 70, defaultH: 90 },
     { type: 'duct', group: 'hvac', label: 'synopticWidget.type_duct', needsTag: false, defaultW: 160, defaultH: 40 },
+    { type: 'lighting', group: 'hvac', label: 'synopticWidget.type_lighting', needsTag: true, defaultW: 80, defaultH: 80 },
     // Single-line diagram (IEC 60617): coloured by the state of their tag.
     { type: 'breaker', group: 'electrical', label: 'synopticWidget.type_breaker', needsTag: true, defaultW: 40, defaultH: 70 },
     { type: 'disconnector', group: 'electrical', label: 'synopticWidget.type_disconnector', needsTag: true, defaultW: 40, defaultH: 70 },
@@ -47,9 +48,6 @@ export const WIDGET_CATALOG: WidgetCatalogEntry[] = [
     { type: 'busbar', group: 'electrical', label: 'synopticWidget.type_busbar', needsTag: true, defaultW: 240, defaultH: 16 },
     { type: 'line', group: 'electrical', label: 'synopticWidget.type_line', needsTag: true, defaultW: 160, defaultH: 16 },
     { type: 'meter', group: 'electrical', label: 'synopticWidget.type_meter', needsTag: true, defaultW: 64, defaultH: 64 },
-    // Airport (read only)
-    { type: 'agl', group: 'machines', label: 'synopticWidget.type_agl', needsTag: true, defaultW: 80, defaultH: 80 },
-    { type: 'bhs', group: 'machines', label: 'synopticWidget.type_bhs', needsTag: true, defaultW: 200, defaultH: 60 },
     { type: 'button', group: 'values', label: 'synopticWidget.type_button', needsTag: true, defaultW: 90, defaultH: 44 },
     { type: 'html', group: 'page', label: 'synopticWidget.type_html', needsTag: false, defaultW: 480, defaultH: 300 },
     { type: 'setpoint', group: 'values', label: 'synopticWidget.type_setpoint', needsTag: true, defaultW: 110, defaultH: 70 },

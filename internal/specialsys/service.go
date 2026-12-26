@@ -13,7 +13,8 @@ import (
 
 // Kind names for the alarms' messages.
 var kindIt = map[string]string{KindFire: "Rivelazione incendi", KindIntrusion: "Antintrusione", KindAccess: "Controllo accessi",
-	KindCCTV: "TVCC", KindElevator: "Ascensori", KindEmergencyLighting: "Illuminazione di emergenza"}
+	KindCCTV: "TVCC", KindElevator: "Ascensori", KindEmergencyLighting: "Illuminazione di emergenza",
+	KindOther: "Altro impianto"}
 
 var stateIt = map[string]string{StateNormal: "normale", StateAlarm: "ALLARME", StateFault: "GUASTO", StateDisabled: "escluso",
 	StateTest: "in prova", StateIsolated: "isolato", StateUnknown: "sconosciuto"}

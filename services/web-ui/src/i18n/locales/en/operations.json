@@ -177,7 +177,9 @@
     "shortcuts": "Shift and click to select several components, arrows to move them",
     "image_choose": "Choose a picture",
     "image_replace": "Replace the picture",
-    "image_remove": "Remove the picture"
+    "image_remove": "Remove the picture",
+    "warn_values": "Warning values",
+    "fault_values": "Fault values"
   },
   "synopticsPage": {
     "all": "All synoptics",
@@ -246,8 +248,6 @@
     "type_busbar": "Busbar",
     "type_line": "Line",
     "type_meter": "Meter",
-    "type_agl": "AGL (airfield lighting)",
-    "type_bhs": "BHS (baggage belt)",
     "release": "Release command",
     "running": "Running",
     "stopped": "Stopped",
@@ -256,7 +256,8 @@
     "setpoint_short": "Set to {{value}}",
     "new_value": "New value of {{name}}",
     "send": "Send to the PLC",
-    "sent": "Command sent"
+    "sent": "Command sent",
+    "type_lighting": "Lighting circuit"
   },
   "dashboardPage": {
     "dur_dh": "{{d}}d {{h}}h",

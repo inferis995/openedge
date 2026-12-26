@@ -6,8 +6,8 @@ import { useTranslation } from 'react-i18next';
 import HtmlWidget, { type HtmlBinding, type HtmlCommand, type HtmlCommandResult, type HtmlRequest, type HtmlRequestResult, valueLabel } from './HtmlWidget';
 import { BoilerSymbol, ChillerSymbol, CoilSymbol, DamperSymbol, DuctSymbol, FilterSymbol, HumidifierSymbol, RecoverySymbol } from './HvacSymbols';
 import { BreakerSymbol, BusbarSymbol, DisconnectorSymbol, LineSymbol, MeterSymbol, TransformerSymbol } from './ElectricalSymbols';
-import { AglSymbol, BhsSymbol } from './AirportSymbols';
-import { AIRPORT_COLORS, airportState } from '@/lib/airportState';
+import { LightingSymbol, StateMark } from './SystemSymbols';
+import { SYSTEM_COLORS, systemState } from '@/lib/systemState';
 import { ELECTRICAL_COLORS, electricalState } from '@/lib/electricalState';
 import {
     CompressorSymbol, ConveyorSymbol, FanSymbol, GaugeSymbol, HeaterSymbol, MixerSymbol, MotorSymbol, PipeSymbol,
@@ -622,13 +622,12 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
         case 'pump':
         case 'motor':
         case 'fan':
-        case 'conveyor':
         case 'mixer':
         case 'compressor':
         case 'heater': {
             const on = preview ? true : !badQuality && isOn(n, cfg);
             const color = resolveBinaryColor(on, cfg, alarm);
-            const Machine = { motor: MotorSymbol, fan: FanSymbol, conveyor: ConveyorSymbol, mixer: MixerSymbol, compressor: CompressorSymbol, heater: HeaterSymbol, pump: PumpSymbol }[widget.type];
+            const Machine = { motor: MotorSymbol, fan: FanSymbol, mixer: MixerSymbol, compressor: CompressorSymbol, heater: HeaterSymbol, pump: PumpSymbol }[widget.type];
             return (
                 <div className={cn('w-full h-full flex flex-col', blinkClass)}>
                     <div className="flex-1 min-h-0"><Machine on={on} color={color} spinSpeed={cfg.spinSpeed as string | undefined} /></div>
@@ -716,20 +715,30 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                 </div>
             );
         }
-        case 'agl':
-        case 'bhs': {
-            // Airport systems: the state of the tag, never a command.
-            const state = preview ? 'ok' : airportState(live?.value, live?.quality, cfg.faultValues, cfg.warnValues);
-            const Sym = widget.type === 'agl' ? AglSymbol : BhsSymbol;
-            const text = widget.tagId != null ? valueLabel(valueLabels?.get(widget.tagId), live?.value) : null;
+        case 'lighting':
+        case 'conveyor': {
+            // A conveyor's tag can also be a run bit or a speed, where 2 and 3
+            // are no state: its warning and fault values count only when given.
+            const isConveyor = widget.type === 'conveyor';
+            const usual = isConveyor ? [] : undefined;
+            const state = preview ? 'ok' : systemState(n, live?.quality, cfg.faultValues ?? usual, cfg.warnValues ?? usual);
+            const on = preview || ((state === 'ok' || state === 'warning') && isOn(n, cfg));
+            const color = state === 'ok' || alarm ? resolveBinaryColor(on, cfg, alarm) : SYSTEM_COLORS[state];
+            const System = isConveyor ? ConveyorSymbol : LightingSymbol;
+            const plain = isConveyor ? (on ? 'running' : 'stopped') : (on ? 'on' : 'off');
+            // The state's name where the tag has one; a bad reading names none.
+            const text = state === 'unknown' ? null
+                : (widget.tagId != null ? valueLabel(valueLabels?.get(widget.tagId), live?.value) : null)
+                ?? (cfg.showStatus && state === 'ok' ? t(`synopticWidget.${plain}`) : null);
             return (
-                <div className={cn('w-full h-full flex flex-col', blinkClass)} title={widget.label}>
-                    <div className="flex-1 min-h-0"><Sym state={state} color={AIRPORT_COLORS[state]} /></div>
-                    {(widget.label || text) && (
-                        <span className="text-xs text-center truncate" style={{ color: AIRPORT_COLORS[state] }}>
-                            {[widget.label, text].filter(Boolean).join(', ')}
-                        </span>
-                    )}
+                <div className={cn('w-full h-full flex flex-col', blinkClass)} data-state={state}>
+                    <div className="relative flex-1 min-h-0">
+                        <System on={on} color={color} />
+                        {/* On the lamps' light, not on a lamp. */}
+                        <StateMark state={state} className={isConveyor ? 'top-0 right-0' : 'bottom-0 inset-x-0 mx-auto'} />
+                    </div>
+                    <Caption name={widget.label} state={text}
+                        color={alarm || state === 'fault' ? PLANT.alarmText : state === 'warning' ? PLANT.warningText : undefined} />
                 </div>
             );
         }

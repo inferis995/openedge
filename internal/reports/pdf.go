@@ -437,7 +437,7 @@ func (p *pdfWriter) table(t *Table) {
 	if len(t.Columns) > 8 {
 		size = 7
 	}
-	widths := columnWidths(cw, t)
+	widths := p.fittedWidths(columnWidths(cw, t), t, size)
 	numeric := numericColumns(t)
 	rowH := size + 6
 	p.font(true, size)

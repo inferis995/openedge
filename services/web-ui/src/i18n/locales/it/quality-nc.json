@@ -31,7 +31,15 @@
     "severity_field": "Gravità",
     "machine": "Macchina",
     "order": "Ordine",
-    "lot": "Lotto",
+    "lot": {
+      "quarantine": "Metti in quarantena",
+      "quarantine_q": "Mettere in quarantena il lotto {{code}}?",
+      "quarantine_hint": "Si apre la sua non conformità, se l'organizzazione lo vuole e non ce n'è già una aperta.",
+      "release": "Rilascia",
+      "held_by_nc": "Lo rilascia la disposizione della non conformità.",
+      "quality_releases": "Lo rilascia la qualità.",
+      "failed": "Stato del lotto non cambiato"
+    },
     "lot_code": "Codice lotto",
     "lot_placeholder": "Il lotto indicato va in quarantena.",
     "article": "Articolo",
@@ -177,15 +185,6 @@
       "title_one": "Qualità: {{count}} non conformità aperta",
       "title_other": "Qualità: {{count}} non conformità aperte",
       "report": "Segnala una non conformità"
-    },
-    "lot": {
-      "quarantine": "Metti in quarantena",
-      "quarantine_q": "Mettere in quarantena il lotto {{code}}?",
-      "quarantine_hint": "Si apre la sua non conformità, se l'organizzazione lo vuole e non ce n'è già una aperta.",
-      "release": "Rilascia",
-      "held_by_nc": "Lo rilascia la disposizione della non conformità.",
-      "quality_releases": "Lo rilascia la qualità.",
-      "failed": "Stato del lotto non cambiato"
     },
     "kpi": {
       "open": "Aperte",
