@@ -917,7 +917,7 @@ func (m *Manager) syncGateways() error {
 	// know about, if only to stop its container.
 	query := `
 		SELECT g.id, g.area_id, g.name, g.driver_type, g.connection_config, g.scan_rate_ms, g.enabled,
-		       COALESCE(s.org_id, 0), g.edge_agent_id
+		       COALESCE(s.org_id, 0), g.edge_agent_id, COALESCE(g.health_status, '')
 		FROM gateways g
 		LEFT JOIN areas a ON a.id = g.area_id
 		LEFT JOIN sites s ON s.id = a.site_id
@@ -932,12 +932,14 @@ func (m *Manager) syncGateways() error {
 
 	var gateways []models.Gateway
 	orgs := map[int]int{}
-	known := map[int]bool{} // every gateway there is, whoever polls it
+	health := map[int]string{} // what core-api last heard of each
+	known := map[int]bool{}    // every gateway there is, whoever polls it
 	for rows.Next() {
 		var g models.Gateway
 		var connConfigBytes []byte
 		var orgOf int
 		var agent sql.NullInt64
+		var heard string
 
 		err := rows.Scan(
 			&g.ID,
@@ -949,11 +951,13 @@ func (m *Manager) syncGateways() error {
 			&g.Enabled,
 			&orgOf,
 			&agent,
+			&heard,
 		)
 		if err != nil {
 			return fmt.Errorf("failed to scan gateway: %w", err)
 		}
 		known[g.ID] = true
+		health[g.ID] = heard
 		// The gateways of calculated tags have no driver: engine-historian
 		// evaluates them (internal/calc). Left out here they are never started,
 		// never reported in error, and stopped if an older version started one.
@@ -1108,6 +1112,9 @@ func (m *Manager) syncGateways() error {
 					continue
 				}
 				log.Printf("[DRIVER-MANAGER] Stopped container for gateway %d (%s)", gateway.ID, gateway.Name)
+			} else if staleError(state, health[gateway.ID]) {
+				m.publishGatewayStatus(gateway.ID, "offline", "")
+				delete(m.gatewayStates, gateway.ID)
 			}
 		}
 	}
@@ -1132,6 +1139,16 @@ func (m *Manager) syncGateways() error {
 	m.cleanSpools(known)
 
 	return nil
+}
+
+// staleError reports whether a disabled gateway is still said to be in error.
+// Its driver never started, so there is no container whose stop would say
+// "offline", and the broker keeps the last status for good: the gateway would
+// stay in error, and engine-historian would draw a gap in its tags' history
+// every time it starts. state is nil when this manager never tried to start it
+// (the status is from before it started, or from before a restore).
+func staleError(state *GatewayState, health string) bool {
+	return health == "error" || (state != nil && !state.Running && state.LastError != "")
 }
 
 // isContainerRunning checks if a container is actually running
