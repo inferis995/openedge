@@ -154,6 +154,9 @@ type counted struct {
 	whole, before      *history.Meter
 	nearStart, nearEnd bool
 	bands              []history.Meter
+	// readTo is the last reading of a counter that was not read near the end;
+	// zero when it was, or when it was not read in the period at all.
+	readTo time.Time
 }
 
 func (sv *Service) counted(ctx context.Context, st *history.Store, c *calc, m *BillingMeter, tag *history.Tag) (*counted, error) {
@@ -286,7 +289,11 @@ func (sv *Service) counterResult(ctx context.Context, st *history.Store, c *calc
 	if d.whole == nil {
 		return nil, notes, nil
 	}
-	return c.byBand(m.Utility, func(i int) float64 { return d.bands[i].Increase }), notes, nil
+	bands := c.byBand(m.Utility, func(i int) float64 { return d.bands[i].Increase })
+	if !d.readTo.IsZero() {
+		notes = append(notes, d.rest(c, m.Utility, bands, res))
+	}
+	return bands, notes, nil
 }
 
 // ends puts in res the registers at the two ends of the period, those that
@@ -320,9 +327,56 @@ func (d *counted) ends(c *calc, res *MeterResult) []string {
 			res.End = shown(r)
 		case !r.At.Before(c.upTo.Add(-ReadingWindow)):
 			res.End = shown(r)
+		case r.At.After(d.from):
+			res.End, d.readTo = shown(r), r.At
 		}
 	}
 	return notes
+}
+
+// rest adds to what a counter counted up to its last reading an estimate of the
+// days from there to the end of the period, at the daily average of the ones
+// before, and to the bands their share of it by the hours each has left.
+func (d *counted) rest(c *calc, utility string, bands map[string]float64, res *MeterResult) string {
+	const day = 24 * time.Hour
+	res.Estimated = true
+	missing, last := c.upTo.Sub(d.readTo), d.readTo.In(c.loc).Format("02/01/2006 15:04")
+	known := time.Duration(d.whole.CoveredMs())*time.Millisecond - missing
+	quantity, days := res.Quantity, known
+	if before := d.before; before != nil && !math.IsNaN(before.Increase) {
+		quantity, days = quantity+before.Increase, days+time.Duration(before.CoveredMs())*time.Millisecond
+	}
+	if days < enoughDays*day {
+		res.Coverage = c.covered(max(0, known.Milliseconds()))
+		return fmt.Sprintf(word(c.req.Lang, "nessuna lettura dopo il %s: si conta fino a lì", "no reading after %s: counted up to there"), last)
+	}
+	more := EstimateFromAverage(quantity, days.Hours()/24, missing.Hours()/24)
+	var left []reports.Interval
+	for _, x := range c.intervals[utility] {
+		if x.From, x.To = later(x.From, d.readTo), earlier(x.To, c.upTo); x.To.After(x.From) {
+			left = append(left, x)
+		}
+	}
+	for band, share := range TimeShares(left) {
+		bands[band] += more * share
+	}
+	res.Method, res.Quantity, res.Coverage = ConsEstimate, res.Quantity+more, nil
+	return fmt.Sprintf(word(c.req.Lang, "letto fino al %s: i giorni che mancano sono stimati con la media giornaliera dei %.0f giorni prima",
+		"read up to %s: the days missing are estimated at the daily average of the %.0f days before"), last, days.Hours()/24)
+}
+
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+func earlier(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }
 
 // estimate is the daily average of the days before the period, times the days

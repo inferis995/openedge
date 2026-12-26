@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/inventory"
 )
 
@@ -290,21 +291,36 @@ func (r *Report) buildTopTags(ctx context.Context, db *sql.DB, orgID int, from, 
 }
 
 func (r *Report) buildHistory(ctx context.Context, db *sql.DB, orgID int, from, to time.Time) error {
-	// A row of bad quality says that the value was lost: it is not a sample.
-	err := db.QueryRowContext(ctx, `
-		SELECT COUNT(*), COUNT(DISTINCT h.tag_id)
-		FROM tag_history h
-		JOIN tags t ON t.id = h.tag_id
+	rows, err := db.QueryContext(ctx, `
+		SELECT t.id
+		FROM tags t
 		JOIN gateways g ON g.id = t.gateway_id
 		JOIN areas a ON a.id = g.area_id
 		JOIN sites s ON s.id = a.site_id
 		JOIN organizations o ON o.id = s.org_id
-		WHERE ($1 = 0 OR o.id = $1)
-		  AND h.time >= $2 AND h.time < $3
-		  AND h.quality < 2 AND (h.value IS NOT NULL OR h.text_value IS NOT NULL)`,
-		orgID, from, to).Scan(&r.History.Samples, &r.History.Tags)
+		WHERE ($1 = 0 OR o.id = $1)`, orgID)
+	if err != nil {
+		return fmt.Errorf("reading the tags: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []int
+	for rows.Next() {
+		var id int
+		if err = rows.Scan(&id); err != nil {
+			return fmt.Errorf("reading a tag: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err = rows.Err(); err != nil {
+		return fmt.Errorf("reading the tags: %w", err)
+	}
+	recorded, err := history.New(db).Recorded(ctx, ids, from, to)
 	if err != nil {
 		return fmt.Errorf("reading the historian: %w", err)
+	}
+	r.History.Tags = len(recorded)
+	for _, x := range recorded {
+		r.History.Samples += x.Count
 	}
 	return nil
 }

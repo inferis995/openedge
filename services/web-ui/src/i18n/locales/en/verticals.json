@@ -44,7 +44,11 @@
                 "scope1": "Scope 1: direct emissions of the fuels burnt on site (gas, diesel).",
                 "scope2_location": "Scope 2 location-based: purchased electricity × the national grid's average factor.",
                 "scope2_market": "Scope 2 market-based: purchased electricity × the supplier's factor (zero with guarantees of origin)."
-            }
+            },
+            "partial": "The meters have data for {{value}} of the time: consumption, costs and emissions are of that part.",
+            "partial_days": "Days with incomplete data are lighter.",
+            "skipped_days_one": "{{count}} day left out: its energy or a variable is not known.",
+            "skipped_days_other": "{{count}} days left out: their energy or a variable is not known."
         },
         "cal": {
             "calendar_name": "Calendar name",
@@ -190,6 +194,8 @@
         "last_24h": "last 24 hours",
         "water": {
             "no_leak": "No leak",
+            "no_threshold": "No threshold",
+            "no_verdict": "No night evaluated",
             "delete_confirm": "Delete district {{name}}? Its history stays in the tags.",
             "mnf": "Minimum night flow",
             "night_of": "night of {{night}}",
@@ -208,7 +214,11 @@
                 "loss": "Losses (non-revenue water) = input − output.",
                 "loss_pct": "Losses % = (input − output) / input × 100. Above 25 % red, above 15 % amber.",
                 "mnf": "MNF (minimum night flow) = the lowest net flow in the night window, when consumption is almost nil: what remains is leakage."
-            }
+            },
+            "partial": "All the meters are known for {{value}} of the period: the balance is of that part.",
+            "unknown": "There is no moment of the period in which all the meters are known: no balance can be made.",
+            "night_part": "{{known}} of {{all}} intervals",
+            "night_short": "Not enough data"
         },
         "pv": {
             "delete_confirm": "Delete plant {{name}}? Its history stays in the tags.",
@@ -226,7 +236,8 @@
                 "yield": "Specific yield = energy / peak power: compares plants of different size.",
                 "irradiation": "Solar energy that reached 1 m² of modules in the period (irradiance summed over time).",
                 "availability": "Availability = hours producing / hours with irradiance above the threshold."
-            }
+            },
+            "partial": "Energy and irradiance are known together for {{value}} of the period: the PR is of that part."
         },
         "remote": {
             "empty_hint": "Sites with at least one gateway appear here: add a gateway to an area of a site.",
@@ -449,6 +460,7 @@
         },
         "reviews": {
             "empty_hint": "The periodic access review opens by itself when due, or now with \"Open a review now\"."
-        }
+        },
+        "data_for": "data for {{value}} of the time"
     }
 }

@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { utilityApi, type Plant } from '@/api/utility';
+import { coverageText, isPartial } from '@/lib/coverage';
 import { errorMessage, prVerdict } from '@/lib/waterForm';
 import { confirmAction } from '@/lib/confirm';
 import { PageHeader } from '@/components/ui/page-header';
@@ -41,9 +42,9 @@ function PlantCard({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
         onSuccess: () => qc.invalidateQueries({ queryKey: ['pv-plants'] }),
         onError: e => toast.error(errorMessage(e)),
     });
-    const n = (v: number | undefined, dec = 1) => (v === undefined ? '—' : v.toLocaleString(i18n.language, { maximumFractionDigits: dec }));
+    const n = (v: number | null | undefined, dec = 1) => (v === null || v === undefined ? '—' : v.toLocaleString(i18n.language, { maximumFractionDigits: dec }));
     const total = perf.data?.performance;
-    const pr = prVerdict(total?.performance_ratio ?? 0);
+    const pr = prVerdict(total?.performance_ratio, i18n.language);
     const periodLabel = t(`utility.pv.period.${period}`);
     return (
         <Card>
@@ -73,6 +74,9 @@ function PlantCard({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
                         <KpiTile label={t('utility.pv.irradiation')} value={n(total?.irradiation_kwh_m2, 2)} unit="kWh/m²" period={periodLabel} help={t('vx.pv.kpi.irradiation')} />
                         <KpiTile label={t('utility.pv.availability')} value={n(total?.availability_pct)} unit="%" period={periodLabel} help={t('vx.pv.kpi.availability')} />
                     </div>
+                    {isPartial(total?.coverage) && total.coverage > 0 && (
+                        <p className="mt-2 text-sm text-status-warning">{t('vx.pv.partial', { value: coverageText(total.coverage, i18n.language) })}</p>
+                    )}
                     <div className="overflow-x-auto">
                         <Table>
                             <TableHeader>
@@ -95,7 +99,7 @@ function PlantCard({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
                                         <TableCell className="text-right tabular-nums">{n(d.energy_kwh)}</TableCell>
                                         <TableCell className="text-right tabular-nums">{n(d.irradiation_kwh_m2, 2)}</TableCell>
                                         <TableCell className="text-right tabular-nums">{n(d.specific_yield_kwh_kwp, 2)}</TableCell>
-                                        <TableCell className={cn('text-right font-medium tabular-nums', TONE[prVerdict(d.performance_ratio).tone])}>{prVerdict(d.performance_ratio).pct}</TableCell>
+                                        <TableCell className={cn('text-right font-medium tabular-nums', TONE[prVerdict(d.performance_ratio).tone])}>{prVerdict(d.performance_ratio, i18n.language).pct}</TableCell>
                                         <TableCell className="text-right tabular-nums">{n(d.availability_pct)}</TableCell>
                                     </TableRow>
                                 ))}

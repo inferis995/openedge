@@ -20,7 +20,7 @@ describe('the profile of a meter', () => {
         vi.mocked(energyApi.meters).mockResolvedValue([{ id: 4, name: 'generale', kind: 'general', carrier: 'electricity', mode: 'counter', parent_id: null, site_id: 1, enabled: true }] as never);
         // Half past midnight of Christmas in Rome is still the 24th in Greenwich.
         const profile = vi.mocked(energyApi.profile).mockResolvedValue({
-            day: '2026-12-25', timezone: 'Europe/Rome', points: [{ start: '2026-12-24T23:00:00Z', quantity: 2, average_kw: 8 }, { start: '2026-12-24T23:15:00Z', quantity: 2, average_kw: 8 }],
+            day: '2026-12-25', timezone: 'Europe/Rome', points: [{ start: '2026-12-24T23:00:00Z', quantity: 2, average_kw: 8, known_s: 900 }, { start: '2026-12-24T23:15:00Z', quantity: 2, average_kw: 8, known_s: 900 }],
         });
         render(
             <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>

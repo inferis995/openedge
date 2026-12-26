@@ -46,7 +46,14 @@ export interface Conversion {
     co2_market: number;
 }
 
-export interface Amount extends Conversion {
+/** For how much of the time gone by a figure is known, 0 to 1; null when there was nothing to measure. */
+export interface Coverage {
+    known_hours: number;
+    period_hours: number;
+    coverage: number | null;
+}
+
+export interface Amount extends Conversion, Coverage {
     cost: number;
     by_band?: Record<string, number>;
     cost_by_band?: Record<string, number>;
@@ -71,7 +78,7 @@ export interface Balance {
     totals: Amount;
 }
 
-export interface DayCarrier {
+export interface DayCarrier extends Coverage {
     day: string;
     carrier: CarrierKey;
     quantity: number;
@@ -175,9 +182,11 @@ export interface CusumReport {
     expected: number;
     savings: number;
     savings_pct: number | null;
+    /** Days left out: their energy, or a variable, is not known. */
+    skipped_days: number;
 }
 
-export interface EnPIPoint {
+export interface EnPIPoint extends Coverage {
     day: string;
     energy: number;
     variable?: number;
@@ -185,7 +194,7 @@ export interface EnPIPoint {
     expected?: number;
 }
 
-export interface EnPIReport {
+export interface EnPIReport extends Coverage {
     enpi: EnPI;
     energy_unit: string;
     points: EnPIPoint[];
@@ -227,7 +236,7 @@ export interface Peak {
     exceeded: boolean;
 }
 
-export interface CO2Row {
+export interface CO2Row extends Coverage {
     site_id: number;
     site: string;
     carrier: CarrierKey;
@@ -242,7 +251,7 @@ export interface CO2Row {
     source: string;
 }
 
-export interface CO2Inventory {
+export interface CO2Inventory extends Coverage {
     rows: CO2Row[];
     scope1_t: number;
     scope2_location_t: number;
@@ -271,6 +280,7 @@ export interface ProfilePoint {
     start: string;
     quantity: number | null;
     average_kw: number | null;
+    known_s: number;
 }
 
 export interface Period {
@@ -406,6 +416,22 @@ export function bandTotals(roots: BalanceNode[], carrier: CarrierKey): Record<st
         for (const [k, v] of Object.entries(r.amount.by_band ?? {})) out[k] = (out[k] ?? 0) + v;
     }
     return out;
+}
+
+/** What the sub-meters do not account for, in % of their general meters, and for how much of the time all of them are known. */
+export function unmeteredShare(roots: BalanceNode[]): { pct: number | null; coverage: number | null } {
+    let total = 0;
+    let rest = 0;
+    let known = 0;
+    let hours = 0;
+    for (const r of roots) {
+        if (!r.unmetered) continue;
+        total += r.amount.kwh;
+        rest += r.unmetered.kwh;
+        known += r.unmetered.known_hours;
+        hours += r.unmetered.period_hours;
+    }
+    return { pct: total > 0 ? (rest / total) * 100 : null, coverage: hours > 0 ? known / hours : null };
 }
 
 /** Downloads a blob under a file name. */

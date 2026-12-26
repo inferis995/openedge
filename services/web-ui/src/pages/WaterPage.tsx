@@ -14,13 +14,36 @@ import { QueryState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
-import { utilityApi, type District } from '@/api/utility';
+import { utilityApi, type District, type Night } from '@/api/utility';
 import { tagsApi } from '@/api/tags';
+import { coverageText, isPartial } from '@/lib/coverage';
 import { errorMessage } from '@/lib/waterForm';
 import { confirmAction } from '@/lib/confirm';
 import { PageHeader } from '@/components/ui/page-header';
 import TagMultiPicker from '@/components/reports/TagMultiPicker';
 import { KpiTile } from '@/components/verticals/kit';
+
+/** A night known for less than half says nothing of the district, and raises no alarm. */
+const proves = (n: Night) => 2 * n.buckets >= n.buckets_expected;
+
+/** What a night says of the district, against its threshold. */
+function NightState({ n, threshold }: { n: Night; threshold: number | null }) {
+    const { t } = useTranslation();
+    if (!proves(n)) return <StatusBadge tone="neutral">{t('vx.water.night_short')}</StatusBadge>;
+    if (n.over_threshold) return <StatusBadge tone="critical">{t('utility.water.over')}</StatusBadge>;
+    if (threshold === null) return <StatusBadge tone="neutral">{t('vx.water.no_threshold')}</StatusBadge>;
+    return <StatusBadge tone="good">{t('vx.water.under')}</StatusBadge>;
+}
+
+/** "No leak" is the verdict of a night: without one, or without a threshold, nobody looked. */
+function DistrictState({ d, last }: { d: District; last: Night | undefined }) {
+    const { t } = useTranslation();
+    if (d.alarm_event_id) return <StatusBadge tone="critical" pulse>{t('utility.water.leak_alarm')}</StatusBadge>;
+    if (last?.over_threshold && proves(last)) return <StatusBadge tone="critical">{t('utility.water.over')}</StatusBadge>;
+    if (d.mnf_threshold_m3h === null) return <StatusBadge tone="neutral">{t('vx.water.no_threshold')}</StatusBadge>;
+    if (!last || !proves(last)) return <StatusBadge tone="neutral">{t('vx.water.no_verdict')}</StatusBadge>;
+    return <StatusBadge tone="good">{t('vx.water.no_leak')}</StatusBadge>;
+}
 
 function DistrictCard({ d, isAdmin }: { d: District; isAdmin: boolean }) {
     const { t, i18n } = useTranslation();
@@ -34,7 +57,7 @@ function DistrictCard({ d, isAdmin }: { d: District; isAdmin: boolean }) {
     const evaluate = useMutation({
         mutationFn: () => utilityApi.evaluate(d.id),
         onSuccess: r => {
-            toast.success(t('utility.water.evaluated', { mnf: r.flow?.mnf_m3h.toFixed(2) ?? '—', action: t(`utility.water.action.${r.action}`) }));
+            toast.success(t('utility.water.evaluated', { mnf: fmt(r.flow?.mnf_m3h, 2), action: t(`utility.water.action.${r.action}`) }));
             qc.invalidateQueries({ queryKey: ['water-nights', d.id] });
         },
         onError: e => toast.error(errorMessage(e)),
@@ -44,7 +67,7 @@ function DistrictCard({ d, isAdmin }: { d: District; isAdmin: boolean }) {
         onSuccess: () => qc.invalidateQueries({ queryKey: ['water-districts'] }),
         onError: e => toast.error(errorMessage(e)),
     });
-    const fmt = (v: number | undefined, dec = 1) => (v === undefined ? '—' : v.toLocaleString(i18n.language, { maximumFractionDigits: dec }));
+    const fmt = (v: number | null | undefined, dec = 1) => (v === null || v === undefined ? '—' : v.toLocaleString(i18n.language, { maximumFractionDigits: dec }));
     const hh = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
     const last = nights.data?.[0];
     const period24 = t('vx.last_24h');
@@ -53,7 +76,7 @@ function DistrictCard({ d, isAdmin }: { d: District; isAdmin: boolean }) {
             <CardHeader className="pb-2">
                 <CardTitle className="flex flex-wrap items-center gap-2 text-base">
                     {d.name}
-                    {d.alarm_event_id ? <StatusBadge tone="critical" pulse>{t('utility.water.leak_alarm')}</StatusBadge> : <StatusBadge tone="good">{t('vx.water.no_leak')}</StatusBadge>}
+                    {nights.isSuccess && <DistrictState d={d} last={last} />}
                     <span className="text-xs font-normal text-muted-foreground">
                         {t('utility.water.meters', { inputs: d.inputs.length, outputs: d.outputs.length })}
                         {' · '}{t('utility.water.night_window', { from: hh(d.night_start_min), to: hh(d.night_end_min) })}
@@ -84,6 +107,11 @@ function DistrictCard({ d, isAdmin }: { d: District; isAdmin: boolean }) {
                         <KpiTile label={t('vx.water.mnf')} value={fmt(last?.mnf_m3h, 2)} unit="m³/h" period={last ? t('vx.water.night_of', { night: last.night }) : undefined}
                             help={t('vx.water.kpi.mnf')} tone={last?.over_threshold ? 'critical' : undefined} />
                     </div>
+                    {isPartial(balance.data?.coverage) && (
+                        <p className="mt-2 text-sm text-status-warning">
+                            {balance.data.coverage > 0 ? t('vx.water.partial', { value: coverageText(balance.data.coverage, i18n.language) }) : t('vx.water.unknown')}
+                        </p>
+                    )}
                 </QueryState>
                 <div className="overflow-x-auto">
                     <Table>
@@ -103,10 +131,13 @@ function DistrictCard({ d, isAdmin }: { d: District; isAdmin: boolean }) {
                             {(nights.data ?? []).map(n => (
                                 <TableRow key={n.night}>
                                     <TableCell>{n.night}</TableCell>
-                                    <TableCell className="text-right tabular-nums">{fmt(n.mnf_m3h, 2)} m³/h</TableCell>
+                                    <TableCell className="text-right tabular-nums">
+                                        {fmt(n.mnf_m3h, 2)} m³/h
+                                        {n.buckets < n.buckets_expected && <span className="block text-xs text-muted-foreground">{t('vx.water.night_part', { known: n.buckets, all: n.buckets_expected })}</span>}
+                                    </TableCell>
                                     <TableCell className="text-xs">{n.at ? new Date(n.at).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) : '—'}</TableCell>
                                     <TableCell className="text-right tabular-nums">{fmt(n.avg_m3h, 2)} m³/h</TableCell>
-                                    <TableCell>{n.over_threshold ? <StatusBadge tone="critical">{t('utility.water.over')}</StatusBadge> : <StatusBadge tone="good">{t('vx.water.under')}</StatusBadge>}</TableCell>
+                                    <TableCell><NightState n={n} threshold={d.mnf_threshold_m3h} /></TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>

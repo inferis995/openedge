@@ -44,7 +44,11 @@
                 "scope1": "Scope 1: emissioni dirette dei combustibili bruciati in sito (gas, gasolio).",
                 "scope2_location": "Scope 2 location-based: elettricità acquistata × fattore medio della rete nazionale.",
                 "scope2_market": "Scope 2 market-based: elettricità acquistata × fattore del fornitore (zero con garanzie d'origine)."
-            }
+            },
+            "partial": "I contatori hanno dati per il {{value}} del tempo: consumi, costi ed emissioni sono di quella parte.",
+            "partial_days": "Più chiari i giorni con dati incompleti.",
+            "skipped_days_one": "{{count}} giorno escluso: non sono noti la sua energia o una variabile.",
+            "skipped_days_other": "{{count}} giorni esclusi: non sono note la loro energia o una variabile."
         },
         "cal": {
             "calendar_name": "Nome del calendario",
@@ -190,6 +194,8 @@
         "last_24h": "ultime 24 ore",
         "water": {
             "no_leak": "Nessuna perdita",
+            "no_threshold": "Senza soglia",
+            "no_verdict": "Nessuna notte valutata",
             "delete_confirm": "Eliminare il distretto {{name}}? Il suo storico resta nei tag.",
             "mnf": "Portata minima notturna",
             "night_of": "notte del {{night}}",
@@ -208,7 +214,11 @@
                 "loss": "Perdite (acqua non fatturata) = immesso − erogato.",
                 "loss_pct": "Perdite % = (immesso − erogato) / immesso × 100. Oltre il 25 % in rosso, oltre il 15 % in ambra.",
                 "mnf": "MNF (portata minima notturna) = la portata netta più bassa nella finestra notturna, quando i consumi sono quasi nulli: ciò che resta sono perdite."
-            }
+            },
+            "partial": "I contatori sono tutti noti per il {{value}} del periodo: il bilancio è di quella parte.",
+            "unknown": "Nel periodo non c'è un momento in cui tutti i contatori sono noti: il bilancio non si può fare.",
+            "night_part": "{{known}} intervalli su {{all}}",
+            "night_short": "Dati insufficienti"
         },
         "pv": {
             "delete_confirm": "Eliminare l'impianto {{name}}? Il suo storico resta nei tag.",
@@ -226,7 +236,8 @@
                 "yield": "Produzione specifica = energia / potenza di picco: confronta impianti di taglia diversa.",
                 "irradiation": "Energia solare arrivata su 1 m² di moduli nel periodo (somma dell'irraggiamento nel tempo).",
                 "availability": "Disponibilità = ore con produzione / ore con irraggiamento sopra la soglia."
-            }
+            },
+            "partial": "Energia e irraggiamento sono noti insieme per il {{value}} del periodo: il PR è di quella parte."
         },
         "remote": {
             "empty_hint": "Qui compaiono i siti con almeno un gateway: aggiungi un gateway a un'area di un sito.",
@@ -449,6 +460,7 @@
         },
         "reviews": {
             "empty_hint": "La revisione periodica degli accessi si apre da sola alla scadenza, o subito con «Apri una revisione ora»."
-        }
+        },
+        "data_for": "dati per il {{value}} del tempo"
     }
 }

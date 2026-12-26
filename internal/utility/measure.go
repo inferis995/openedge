@@ -48,11 +48,13 @@ func meters(ctx context.Context, h *history.Store, org int, ids []int, totalizer
 		if merr != nil {
 			return nil, merr
 		}
+		now := h.Now()
 		for i, t := range numeric {
-			ps := make([]part, len(windows))
+			ps, unread := make([]part, len(windows)), silent(counted[i], now)
 			for k := range ps {
-				if m := &counted[i][k]; m.CoveredMs() > 0 && !math.IsNaN(m.Increase) {
-					ps[k] = part{quantity: m.Increase, known: m.CoveredMs()}
+				m := &counted[i][k]
+				if ms := m.CoveredMs() - common(windows[k], unread); ms > 0 && !math.IsNaN(m.Increase) {
+					ps[k] = part{quantity: m.Increase, known: ms}
 				}
 			}
 			out[t.ID] = ps
@@ -73,6 +75,32 @@ func meters(ctx context.Context, h *history.Store, org int, ids []int, totalizer
 		out[t.ID] = ps
 	}
 	return out, nil
+}
+
+// silent is the time after a totalizer's last reading, up to now: what it
+// counted since will be in its next one. The windows are in time order. One
+// that has said nothing for as long as a night waits for it stands still.
+func silent(in []history.Meter, now time.Time) history.Window {
+	for i := len(in) - 1; i >= 0; i-- {
+		if last := in[i].End; last != nil {
+			if now.Sub(last.At) < waitForOne {
+				return history.Window{From: last.At, To: now}
+			}
+			break
+		}
+	}
+	return history.Window{}
+}
+
+// common is for how long two windows are the same time, in ms.
+func common(a, b history.Window) int64 {
+	if b.From.After(a.From) {
+		a.From = b.From
+	}
+	if b.To.Before(a.To) {
+		a.To = b.To
+	}
+	return max(0, a.To.Sub(a.From).Milliseconds())
 }
 
 // cut cuts a period in stretches of width, short enough to tell for how long

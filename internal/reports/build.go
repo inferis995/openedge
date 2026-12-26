@@ -165,6 +165,15 @@ func (d *Document) word(it, en string) string {
 	return it
 }
 
+// generated is when the document was made, by the clock its period is told in.
+func (d *Document) generated(layout string) string {
+	t := d.GeneratedAt
+	if loc, err := time.LoadLocation(d.Zone); err == nil && d.Zone != "" {
+		t = t.In(loc)
+	}
+	return t.Format(layout)
+}
+
 // AggregateLabel is the column heading of an aggregate.
 func AggregateLabel(agg, lang string) string {
 	it := map[string]string{AggAvg: "Media", AggMin: "Min", AggMax: "Max", AggLast: "Ultimo", AggSum: "Somma", AggCount: "Campioni", AggDelta: "Consumo", AggIntegral: "Integrale (·h)"}
@@ -178,6 +187,10 @@ func AggregateLabel(agg, lang string) string {
 	}
 	return agg
 }
+
+// unitOf is the unit of an aggregate of a tag: a count has none, an integral
+// is in the tag's unit times hours. The two are called as the historian's.
+func unitOf(agg, unit string) string { return history.Function(agg).Unit(unit) }
 
 // FormatNumber writes v with the given decimals and the language's
 // separators: 1.234,56 in Italian, 1,234.56 in English.
@@ -562,7 +575,7 @@ func (b *builder) chart(s *Section) *Chart {
 			}
 		}
 		ch.Series = append(ch.Series, cs)
-		if u := b.tags[id].Unit; u != "" {
+		if u := unitOf(s.Aggregate, b.tags[id].Unit); u != "" {
 			units[u] = true
 		}
 	}
@@ -580,7 +593,7 @@ func (b *builder) tiles(s *Section) []TileValue {
 		c := b.value(tl.TagID, tl.Aggregate, tl.Band, b.tagDecimals(tl.TagID, tl.Decimals))
 		unit := tl.Unit
 		if unit == "" {
-			unit = b.tags[tl.TagID].Unit
+			unit = unitOf(tl.Aggregate, b.tags[tl.TagID].Unit)
 		}
 		label := tl.Label
 		if label == "" {

@@ -18,8 +18,8 @@ export function errorMessage(e: unknown): string {
 }
 
 /** A performance ratio (0-1) as a percentage, with a verdict: >= 0.8 good, >= 0.7 fair, below poor. */
-export function prVerdict(pr: number): { pct: string; tone: 'good' | 'fair' | 'poor' | 'none' } {
-    if (!Number.isFinite(pr) || pr <= 0) return { pct: '—', tone: 'none' };
+export function prVerdict(pr: number | null | undefined, lang = 'it'): { pct: string; tone: 'good' | 'fair' | 'poor' | 'none' } {
+    if (pr === null || pr === undefined || !Number.isFinite(pr) || pr <= 0) return { pct: '—', tone: 'none' };
     const tone = pr >= 0.8 ? 'good' : pr >= 0.7 ? 'fair' : 'poor';
-    return { pct: (100 * pr).toFixed(1), tone };
+    return { pct: (100 * pr).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), tone };
 }

@@ -93,6 +93,8 @@ export interface MeterResult {
     replacements?: { at: string; old_final: number; new_initial: number }[];
     rollovers?: number;
     resets?: number;
+    /** The part of the period, 0 to 1, in which the history knows the consumption. */
+    coverage?: number;
     quantity: number;
     method: 'readings' | 'integral' | 'estimate' | 'missing';
     estimated: boolean;

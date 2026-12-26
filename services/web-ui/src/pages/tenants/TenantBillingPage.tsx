@@ -55,7 +55,7 @@ function StatementView({ st }: { st: Statement }) {
                                 <TableCell className="text-xs">{m.name}</TableCell>
                                 <TableCell className="text-right text-xs tabular-nums" title={m.start?.at}>{m.start ? num(m.start.value) : '—'}</TableCell>
                                 <TableCell className="text-right text-xs tabular-nums" title={m.end?.at}>{m.end ? num(m.end.value) : '—'}</TableCell>
-                                <TableCell className="text-right text-xs tabular-nums">{num(m.quantity)} {m.unit}</TableCell>
+                                <TableCell className="text-right text-xs tabular-nums">{m.method === 'missing' ? '—' : `${num(m.quantity)} ${m.unit}`}</TableCell>
                                 <TableCell className="text-xs">
                                     {m.estimated ? <StatusBadge tone="warning" dot={false}>{t(`tb.cons_${m.method}`)}</StatusBadge> : t(`tb.cons_${m.method}`)}
                                     {(m.replacements?.length ?? 0) > 0 && ` · ${t('tb.replacements', { n: m.replacements?.length })}`}

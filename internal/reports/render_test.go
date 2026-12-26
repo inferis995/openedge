@@ -3,6 +3,7 @@ package reports
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -230,6 +231,26 @@ func TestRenderPDFAndXLSX(t *testing.T) {
 	}
 }
 
+// The unit is the figure's, not the tag's: a number of readings has none, the
+// integral of a power is an energy, of a pump that runs the hours.
+func TestUnitOfTheAggregate(t *testing.T) {
+	b := &builder{doc: &Document{Language: "en"}, tags: map[int]TagInfo{1: {ID: 1, Unit: "kW"}, 2: {ID: 2}}}
+	for _, c := range []struct {
+		tag        int
+		agg, given string
+		want       string
+	}{
+		{1, AggAvg, "", "kW"}, {1, AggDelta, "", "kW"}, {1, AggCount, "", ""},
+		{1, AggIntegral, "", "kW·h"}, {1, AggIntegral, "kWh", "kWh"},
+		{2, AggIntegral, "", "h"}, {2, AggAvg, "", ""},
+	} {
+		tl := b.tiles(&Section{Tiles: []Tile{{TagID: c.tag, Aggregate: c.agg, Unit: c.given}}})
+		if tl[0].Unit != c.want {
+			t.Errorf("%s of tag %d, unit given %q: %q, want %q", c.agg, c.tag, c.given, tl[0].Unit, c.want)
+		}
+	}
+}
+
 // A period of which a part is not known says so: a column in the tables, a
 // note under them, one in the tiles. A complete one has none of it.
 func TestPartialPeriod(t *testing.T) {
@@ -331,6 +352,30 @@ func TestLongNumbersAreNotCut(t *testing.T) {
 		if !strings.Contains(text, s) {
 			t.Errorf("%s is not in the PDF:\n%s", s, text)
 		}
+	}
+}
+
+// The hour it was made is of the zone that is written next to it, whatever the
+// server's clock says.
+func TestGeneratedByTheClockOfTheDocument(t *testing.T) {
+	doc := &Document{Title: "x", Language: "it", Zone: "Europe/Rome", GeneratedAt: time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC)}
+	for _, hide := range []bool{false, true} {
+		doc.HidePeriod = hide
+		if text := pdfText(t, doc); !strings.Contains(text, "01/01/2027 00:30") {
+			t.Errorf("period hidden %v:\n%s", hide, text)
+		}
+	}
+	data, err := RenderXLSX(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := excelize.OpenReader(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if rows, _ := f.GetRows("Report"); !strings.Contains(fmt.Sprint(rows), "2027-01-01 00:30") {
+		t.Errorf("workbook %v", rows)
 	}
 }
 
