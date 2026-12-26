@@ -24,9 +24,10 @@ export function TagStorageDialog({ tag, defaultMaxS, retentionDays, mayChange, o
         historize: tag.historize, mode: tag.mode, deadband: tag.deadband, min_interval_ms: tag.min_interval_ms, max_interval_s: tag.max_interval_s, trend_line: tag.trend_line,
     });
     const save = useSaveStorage();
-    const draft = changesOf(tag, value);
+    // Of a tag that is not stored the other settings are out of sight: they stay as they are.
+    const draft = changesOf(tag, value.historize ? value : { historize: false });
     const changed = Object.keys(draft).length > 0;
-    const wrong = Object.keys(storageErrors(value)).length > 0;
+    const wrong = value.historize && Object.keys(storageErrors(value)).length > 0;
     return (
         <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
             <DialogContent className="max-w-2xl focus-visible:outline-none" onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}>
