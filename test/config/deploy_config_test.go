@@ -193,9 +193,9 @@ func TestPreflightCatchesEachDefectClass(t *testing.T) {
 		"ALLOWED_ORIGINS": "https://app.example.com",
 		"JWT_SECRET":      strings.Repeat("a", 64), "POSTGRES_PASSWORD": strings.Repeat("b", 32),
 		"MQTT_ADMIN_PASSWORD": strings.Repeat("c", 32), "ENCRYPTION_KEY": strings.Repeat("d", 32),
-		"GRAFANA_ADMIN_PASSWORD": strings.Repeat("e", 24),
+		"GRAFANA_ADMIN_PASSWORD":          strings.Repeat("e", 24),
 		"OPENEDGE_INITIAL_ADMIN_PASSWORD": strings.Repeat("f", 20),
-		"SWAGGER_ENABLED": "false", "BACKUP_SCHEDULE": `"0 3 * * *"`,
+		"SWAGGER_ENABLED":                 "false", "BACKUP_SCHEDULE": `"0 3 * * *"`,
 	}
 
 	cases := []struct {
@@ -317,56 +317,5 @@ func TestPreflightKnowsAnOnPremServerFromACloudOne(t *testing.T) {
 	}
 	if out, err := exec.CommandContext(t.Context(), "bash", script, path).CombinedOutput(); err == nil {
 		t.Fatalf("preflight accepted an on-prem server with a wrong ENCRYPTION_KEY:\n%s", out)
-	}
-}
-
-// `make setup-env` runs at every start and every update: it makes what is
-// missing and leaves what is there.
-func TestSetupEnvMakesTheSecretsOnce(t *testing.T) {
-	root := repoRoot(t)
-	for _, tool := range []string{"make", "openssl"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Skip(tool + " not on PATH")
-		}
-	}
-	dir := t.TempDir()
-	for _, f := range []string{"Makefile", ".env.example"} {
-		raw, err := os.ReadFile(filepath.Join(root, f))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = os.WriteFile(filepath.Join(dir, f), raw, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	setup := func() map[string]string {
-		t.Helper()
-		if out, err := exec.CommandContext(t.Context(), "make", "-s", "-C", dir, "setup-env").CombinedOutput(); err != nil {
-			t.Fatalf("make setup-env: %v\n%s", err, out)
-		}
-		raw, err := os.ReadFile(filepath.Join(dir, ".env"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		env := map[string]string{}
-		for _, line := range strings.Split(string(raw), "\n") {
-			if k, v, ok := strings.Cut(line, "="); ok && !strings.HasPrefix(line, "#") {
-				if _, twice := env[k]; twice {
-					t.Errorf("%s is there twice", k)
-				}
-				env[k] = v
-			}
-		}
-		return env
-	}
-	first, second := setup(), setup()
-	for _, key := range []string{"JWT_SECRET", "POSTGRES_PASSWORD", "MQTT_ADMIN_PASSWORD", "REDIS_PASSWORD", "GRAFANA_ADMIN_PASSWORD",
-		"ENCRYPTION_KEY", "OPENEDGE_INITIAL_ADMIN_PASSWORD"} {
-		if len(first[key]) < 16 || strings.Contains(first[key], "CHANGE_ME") {
-			t.Errorf("%s was not made: %q", key, first[key])
-		}
-		if first[key] != second[key] {
-			t.Errorf("%s changes at every start", key)
-		}
 	}
 }

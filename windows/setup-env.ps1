@@ -1,5 +1,5 @@
-# Creates .env from .env.example and generates its secrets: what `make setup-env`
-# does on Linux. Values already set are never changed, so it can run at every start.
+# Creates .env from .env.example and generates its secrets: what
+# scripts/setup-env.sh does on Linux. Values already set are never changed, so it can run at every start.
 #
 #   powershell -ExecutionPolicy Bypass -File windows\setup-env.ps1
 

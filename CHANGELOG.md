@@ -424,6 +424,12 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Added
 
+- **Servers without internet**: `make offline-bundle RELEASE=4.0.0` puts a
+  release in one file, images included, and `install.sh` inside it installs
+  OpenEdge, or updates the installation that is there with the usual backup,
+  checks and way back
+  ([docs/deploy/DEPLOYMENT.md](docs/deploy/DEPLOYMENT.md#su-un-server-senza-internet)).
+
 - **The server's own state from the command line and for agents.** `openedge
   system problems`, `system backups` (`--files`), `system backup-now`, `system
   schema` and `system notifications`; the same as the MCP tools

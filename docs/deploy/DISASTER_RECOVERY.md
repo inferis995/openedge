@@ -212,8 +212,10 @@ girava l'installazione (`docker-compose.vps.yml`, `docker-compose.ha.yml`), e
 sono suoi. Lì servono i backup automatici con copia su S3, e una copia delle variabili
 d'ambiente tenuta altrove (`ENCRYPTION_KEY` per prima).
 
-Senza internet: portare con l'archivio anche le immagini (`docker save` sul vecchio
-server, `docker load` sul nuovo) e usare `--no-build`.
+Senza internet: portare con l'archivio anche il
+[pacchetto](DEPLOYMENT.md#su-un-server-senza-internet) della versione installata, dal
+quale vengono le immagini (`gzip -dc images.tar.gz | docker load`) e i file, e usare
+`--no-build`.
 
 ### Se la `ENCRYPTION_KEY` è persa
 
@@ -259,6 +261,9 @@ Quando è necessario, lo script stampa il comando per ripristinare quello di pri
 Se i file dell'installazione sono stati modificati a mano, l'aggiornamento si rifiuta
 invece di cancellare le modifiche: vanno in `.env` o in
 `docker-compose.override.yml`, che non tocca mai.
+
+Un server senza internet si aggiorna con un pacchetto portato su un disco, con gli
+stessi controlli: [Su un server senza internet](DEPLOYMENT.md#su-un-server-senza-internet).
 
 ## La prova mensile
 

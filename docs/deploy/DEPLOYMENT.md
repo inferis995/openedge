@@ -150,6 +150,33 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 Da lì in poi `make update` passa al rilascio più recente. Senza accesso a GitHub, un
 registro interno si indica con `OPENEDGE_IMAGE_REGISTRY=registro.interno/openedge-`.
 
+### Su un server senza internet
+
+Le reti degli impianti spesso non arrivano a internet. Si prepara un file solo, con le
+immagini di un rilascio e tutto il resto, su un PC che ci arriva e che ha Docker:
+
+```bash
+make offline-bundle RELEASE=4.0.0                    # tutti i driver, HTTPS e monitoraggio
+make offline-bundle RELEASE=4.0.0 DRIVERS="modbus s7" WITH="forecast" OUTPUT=/media/chiavetta
+```
+
+Se sul PC c'è `cosign` controlla anche le firme delle immagini. Sul server serve solo
+Docker con il plugin compose (2.24.4 o più recente); `make`, git e internet no:
+
+```bash
+tar -xf openedge-4.0.0-offline-amd64.tar
+sudo openedge-4.0.0-offline-amd64/install.sh          # in /opt/openedge, o la cartella indicata
+```
+
+Controlla che la copia sia integra, carica le immagini, genera le password, avvia e
+mostra l'accesso. **Con il pacchetto di una versione più recente lo stesso comando
+aggiorna**: fa prima un backup e torna indietro da solo se la nuova versione non
+funziona, come `make update` ([Aggiornare e tornare indietro](DISASTER_RECOVERY.md#aggiornare-e-tornare-indietro)).
+
+Il file `.tar.sha256` accanto al pacchetto serve a chi lo riceve per altra via:
+`sha256sum -c openedge-4.0.0-offline-amd64.tar.sha256`. I pesi del modello Timestral
+si portano a parte ([Previsioni](../modules/FORECASTING.md#server-senza-internet)).
+
 ### Le immagini di PostgreSQL, Redis, Mosquitto e Caddy
 
 Hanno una versione precisa nei file compose e cambiano con gli aggiornamenti di

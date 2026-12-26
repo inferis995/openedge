@@ -93,47 +93,7 @@ cd "$INSTALL_DIR"
 # ── 5. Environment setup ──────────────────────────────────────────────────────
 step "Setting up environment"
 
-if [ ! -f .env ]; then
-  cp .env.cloud.example .env
-  info "Created .env from .env.cloud.example"
-fi
-
-# Auto-generate secrets if still placeholders.
-#
-# ENCRYPTION_KEY must be EXACTLY 32 bytes: at any other length core-api ignores
-# it and stores every tenant's broker password in cleartext, saying so once in a
-# log line. It was missing from this loop and from .env.cloud.example, so every
-# install made here came up that way.
-#
-# GRAFANA_ADMIN_PASSWORD was missing too, and its compose entry only refuses an
-# EMPTY value — so the placeholder satisfied it, and Grafana went onto the
-# public internet with a password published in this repository.
-for VAR in JWT_SECRET POSTGRES_PASSWORD MQTT_ADMIN_PASSWORD; do
-  if ! grep -q "^${VAR}=" .env || grep -q "^${VAR}=CHANGE_ME" .env; then
-    sed -i "s|^${VAR}=.*|${VAR}=$(openssl rand -hex 32)|" .env
-    info "Auto-generated $VAR"
-  fi
-done
-
-if ! grep -q "^REDIS_PASSWORD=." .env; then
-  grep -v "^REDIS_PASSWORD=" .env > .env.tmp && mv .env.tmp .env
-  printf 'REDIS_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> .env
-  info "Auto-generated REDIS_PASSWORD"
-fi
-
-if ! grep -q "^ENCRYPTION_KEY=" .env || grep -q "^ENCRYPTION_KEY=CHANGE_ME" .env; then
-  ENC_KEY=$(openssl rand -hex 16)   # 32 hex characters = 32 bytes
-  grep -v "^ENCRYPTION_KEY=" .env > .env.tmp && mv .env.tmp .env
-  printf 'ENCRYPTION_KEY=%s\n' "$ENC_KEY" >> .env
-  info "Auto-generated ENCRYPTION_KEY (AES-256, exactly 32 bytes)"
-fi
-
-if ! grep -q "^GRAFANA_ADMIN_PASSWORD=" .env || grep -q "^GRAFANA_ADMIN_PASSWORD=CHANGE_ME" .env; then
-  GF_PASS=$(openssl rand -base64 24 | tr -d '/+=')
-  grep -v "^GRAFANA_ADMIN_PASSWORD=" .env > .env.tmp && mv .env.tmp .env
-  printf 'GRAFANA_ADMIN_PASSWORD=%s\n' "$GF_PASS" >> .env
-  info "Auto-generated GRAFANA_ADMIN_PASSWORD (Grafana is internet-facing here)"
-fi
+./scripts/setup-env.sh .env.cloud.example
 
 # Prompt for domain and email if not set
 PUBLIC_HOST=$(grep "^PUBLIC_HOST=" .env | cut -d= -f2 || true)

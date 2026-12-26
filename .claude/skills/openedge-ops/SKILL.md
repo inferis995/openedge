@@ -588,7 +588,7 @@ OPENEDGE_INITIAL_ADMIN_PASSWORD=<password>
 OPENEDGE_PUBLIC_URL=https://app.tuazienda.com
 ```
 
-`make setup-env` (anche dentro `make start` e `make update`) genera con `openssl rand` JWT_SECRET, POSTGRES_PASSWORD, MQTT_ADMIN_PASSWORD, REDIS_PASSWORD, ENCRYPTION_KEY, GRAFANA_ADMIN_PASSWORD e OPENEDGE_INITIAL_ADMIN_PASSWORD, solo dove mancano.
+`make setup-env` (anche dentro `make start` e `make update`) (`scripts/setup-env.sh`) genera JWT_SECRET, POSTGRES_PASSWORD, MQTT_ADMIN_PASSWORD, REDIS_PASSWORD, ENCRYPTION_KEY, GRAFANA_ADMIN_PASSWORD e OPENEDGE_INITIAL_ADMIN_PASSWORD, solo dove mancano.
 
 Altre, da impostare solo quando servono:
 
@@ -984,6 +984,11 @@ Mai `:sha-…` o immagini del master in produzione: non sono firmate né su un c
 - **On-prem**: `make update-check` (cosa cambierebbe) → `make update`; indietro con
   `make update-rollback`. Con le immagini firmate invece di compilare:
   `OPENEDGE_IMAGE_TAG=X.Y.Z` in `.env` e l'overlay `docker-compose.ghcr.yml`.
+- **Server senza internet**: su un PC con internet e Docker
+  `make offline-bundle RELEASE=X.Y.Z [DRIVERS="modbus s7"] [WITH="forecast"]`, poi sul
+  server `tar -xf openedge-X.Y.Z-offline-amd64.tar` e `sudo openedge-X.Y.Z-offline-amd64/install.sh`:
+  installa, oppure aggiorna ciò che c'è con backup e ritorno automatico
+  (`docs/deploy/DEPLOYMENT.md`).
 - **Box edge**: OTA (sezione sotto). Un box è legato alla versione del server
   che ha generato il suo installer (`DRIVER_IMAGE_TAG`).
 - Prima di un salto di più versioni: leggere in CHANGELOG le sezioni
