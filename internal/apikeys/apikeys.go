@@ -27,10 +27,12 @@ const (
 	Occupancy = "occupancy"
 	// SpecialSystems: a fire, intrusion or access system that sends its events.
 	SpecialSystems = "special-systems"
+	// Resources: a system that sends the bookings of the resources.
+	Resources = "resources"
 )
 
 // Scopes are the valid ones.
-var Scopes = []string{Edge, Occupancy, SpecialSystems}
+var Scopes = []string{Edge, Occupancy, SpecialSystems, Resources}
 
 // Key is a key without its secret, which only its owner has.
 type Key struct {

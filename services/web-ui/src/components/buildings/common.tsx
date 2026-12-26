@@ -1,4 +1,4 @@
-// Shared pieces of the advanced buildings pages (FDD, airport, CMMS).
+// Shared pieces of the advanced buildings pages (FDD, CMMS).
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { WOPriority, WOStatus } from '@/api/buildings';

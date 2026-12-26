@@ -98,9 +98,9 @@ func TestStopsThePlant(t *testing.T) {
 		{"DELETE /api/interlocks/2/bypass", "", true},
 		{"DELETE /api/automation/schedules/4/override", "", true},
 		{"POST /api/automation/scenes/4/deactivate", "", true},
-		{"PUT /api/airport/gates/6/mode", `{"mode":"off"}`, true},
-		{"PUT /api/airport/gates/6/mode", `{"mode":"auto"}`, true},
-		{"PUT /api/airport/gates/6/mode", `{"mode":"on"}`, false},
+		{"PUT /api/resources/6/mode", `{"mode":"off"}`, true},
+		{"PUT /api/resources/6/mode", `{"mode":"auto"}`, true},
+		{"PUT /api/resources/6/mode", `{"mode":"on"}`, false},
 
 		{"POST /api/sequences/5/start", "", false},
 		{"POST /api/interlocks/2/bypass", "", false},

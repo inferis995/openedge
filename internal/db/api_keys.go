@@ -17,7 +17,7 @@ func MigrateAPIKeys(ctx context.Context, db Execer) {
 			ADD COLUMN IF NOT EXISTS created_by TEXT NOT NULL DEFAULT '',
 			ADD COLUMN IF NOT EXISTS warned_days INT`,
 		`UPDATE org_api_keys SET scopes = CASE WHEN edge_agent_id IS NULL
-			THEN ARRAY['edge','occupancy','special-systems'] ELSE ARRAY['edge'] END WHERE scopes IS NULL`,
+			THEN ARRAY['edge','occupancy','special-systems','resources'] ELSE ARRAY['edge'] END WHERE scopes IS NULL`,
 		`ALTER TABLE org_api_keys ALTER COLUMN scopes SET NOT NULL`,
 	} {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {

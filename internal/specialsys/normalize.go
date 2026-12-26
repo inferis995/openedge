@@ -136,11 +136,11 @@ func containsWord(s, word string) bool {
 
 // Severity is the alarm a state of a system raises ("" for none), in the
 // words of the alarm system (critical, high, medium, low: ISA-18.2
-// priorities 1 to 4). A fire alarm is critical; an intrusion high; a door
-// forced, a lift with someone trapped, failed emergency lighting medium; a
-// fault of the fire system, or a fire zone isolated or disabled, medium;
-// any other fault or exclusion low. A test and a normal state raise
-// nothing.
+// priorities 1 to 4). A fire alarm is critical; an intrusion high; any
+// other alarm (a door forced, a lift with someone trapped, failed emergency
+// lighting) medium; a fault of the fire system, or a fire zone isolated or
+// disabled, medium; any other fault or exclusion low. A test and a normal
+// state raise nothing.
 func Severity(kind, state string) string {
 	switch state {
 	case StateAlarm:

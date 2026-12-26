@@ -98,7 +98,7 @@ func init() {
 
 	var scopes []string
 	var expires string
-	create := &cobra.Command{Use: "create <name>", Short: "Make a key and print it, once: --scope occupancy|special-systems|edge, --expires 365d|2027-06-30|never",
+	create := &cobra.Command{Use: "create <name>", Short: "Make a key and print it, once: --scope occupancy|resources|special-systems|edge, --expires 365d|2027-06-30|never",
 		Args: cobra.ExactArgs(1),
 		Run: func(_ *cobra.Command, args []string) {
 			client := GetClient()
@@ -117,7 +117,7 @@ func init() {
 			_, _ = fmt.Fprintf(os.Stderr, "Key %d, %s, expires: %s. It is shown only now:\n", made.ID, strings.Join(made.Scopes, ", "), made.expiry())
 			fmt.Println(made.Key)
 		}}
-	create.Flags().StringSliceVar(&scopes, "scope", nil, "What it opens (repeatable): occupancy (a calendar's bookings), special-systems (a panel's events), edge (an edge box)")
+	create.Flags().StringSliceVar(&scopes, "scope", nil, "What it opens (repeatable): occupancy (a calendar's bookings), resources (the bookings of docks, laboratories…), special-systems (a panel's events), edge (an edge box)")
 	create.Flags().StringVar(&expires, "expires", "365d", "When it stops working: a number of days, a date or never")
 	_ = create.MarkFlagRequired("scope")
 

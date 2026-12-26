@@ -1,7 +1,7 @@
 import api from './client';
 
 /** What a key opens (internal/apikeys). */
-export const API_KEY_SCOPES = ['occupancy', 'special-systems', 'edge'] as const;
+export const API_KEY_SCOPES = ['occupancy', 'resources', 'special-systems', 'edge'] as const;
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 
 export interface ApiKey {

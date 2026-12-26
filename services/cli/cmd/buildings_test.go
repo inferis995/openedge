@@ -11,7 +11,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/services/cli/internal/api"
 )
 
-// The FDD, airport and CMMS tools call the right endpoints, and say that a
+// The FDD, resources and CMMS tools call the right endpoints, and say that a
 // switched-off module is switched off.
 func TestBuildingsTools(t *testing.T) {
 	var calls []string
@@ -23,9 +23,9 @@ func TestBuildingsTools(t *testing.T) {
 			b, _ := io.ReadAll(r.Body)
 			_ = json.Unmarshal(b, &lastBody)
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/airport/") {
+		if strings.HasPrefix(r.URL.Path, "/api/resources") {
 			w.WriteHeader(http.StatusForbidden)
-			_, _ = w.Write([]byte(`{"error":"module 'airport' (Airport) is disabled for this organization","code":"module_disabled","module":"airport"}`))
+			_, _ = w.Write([]byte(`{"error":"module 'resources' (Resources and bookings) is disabled for this organization","code":"module_disabled","module":"resources"}`))
 			return
 		}
 		_, _ = w.Write([]byte(`{}`))
@@ -54,12 +54,9 @@ func TestBuildingsTools(t *testing.T) {
 			t.Errorf("action body %v", lastBody)
 		}
 	}
-	_, err := s.executeTool("list_flights", map[string]interface{}{"gate": "B12"})
-	if err == nil || !strings.Contains(err.Error(), `module "airport" is switched off`) {
+	_, err := s.executeTool("list_bookings", map[string]interface{}{"resource": "B12"})
+	if err == nil || !strings.Contains(err.Error(), `module "resources" is switched off`) {
 		t.Fatalf("switched-off module: %v", err)
-	}
-	if _, err := s.executeTool("set_gate_hvac_mode", map[string]interface{}{"mode": "on"}); err == nil {
-		t.Error("a mode without the gate accepted")
 	}
 	names := map[string]bool{}
 	for _, tool := range buildingsTools() {

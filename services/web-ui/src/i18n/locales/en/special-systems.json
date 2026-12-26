@@ -2,7 +2,7 @@
     "ss": {
         "nav": {
             "dashboard": "Special systems",
-            "dashboard_hint": "Fire, intrusion, access, CCTV, elevators, emergency: alarms, faults, exclusions",
+            "dashboard_hint": "Fire, intrusion, access, CCTV, elevators, emergency, other systems: alarms, faults, exclusions",
             "config": "Configure special systems",
             "config_hint": "Systems, points, event mapping, cameras and commands"
         },
@@ -15,7 +15,8 @@
             "access": "Access control",
             "cctv": "CCTV / VMS",
             "elevator": "Elevators",
-            "emergency_lighting": "Emergency lighting"
+            "emergency_lighting": "Emergency lighting",
+            "other": "Other system"
         },
         "no_systems": "No special systems",
         "no_systems_hint": "Configure a system and its points (from tags or from events).",

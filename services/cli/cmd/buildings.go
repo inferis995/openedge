@@ -11,21 +11,20 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
-	"time"
 
 	"github.com/spf13/cobra"
 )
 
-// Advanced buildings: HVAC fault detection (openedge fdd), the Aeroporti
-// pack (openedge airport) and the CMMS (openedge cmms). A command of a
-// module the organization switched off fails with "module … is switched
-// off".
+// Advanced buildings: HVAC fault detection (openedge fdd), the booked
+// resources (openedge resources, in resources.go) and the CMMS (openedge
+// cmms). A command of a module the organization switched off fails with
+// "module … is switched off".
 
 var (
-	bldStatus, bldFrom, bldTo, bldGate, bldAirline, bldUntil, bldAssignee, bldNotes, bldTitle, bldPriority, bldTemplate, bldRoles string
-	bldEquipment, bldAsset, bldPart, bldAlarm                                                                                     int
-	bldMine, bldForce                                                                                                             bool
-	bldHours, bldQty, bldNominal, bldFan                                                                                          float64
+	bldStatus, bldFrom, bldTo, bldAssignee, bldNotes, bldTitle, bldPriority, bldTemplate, bldRoles string
+	bldEquipment, bldAsset, bldPart, bldAlarm                                                      int
+	bldMine, bldForce                                                                              bool
+	bldHours, bldQty, bldNominal, bldFan                                                           float64
 )
 
 // getPrint GETs a path and prints the JSON.
@@ -48,14 +47,31 @@ func postPrint(path string, body interface{}) error {
 	return nil
 }
 
-// bldPeriod is ?from=&to= from the flags.
-func bldPeriod() string {
-	q := url.Values{}
-	if bldFrom != "" {
-		q.Set("from", bldFrom)
+// putPrint PUTs a body and prints the JSON answer.
+func putPrint(path string, body interface{}) error {
+	raw, err := rawPut(path, body)
+	if err != nil {
+		return err
 	}
-	if bldTo != "" {
-		q.Set("to", bldTo)
+	fmt.Println(prettyJSON(raw))
+	return nil
+}
+
+// bldPeriodFlags gives a command its --from and --to.
+func bldPeriodFlags(c *cobra.Command) {
+	c.Flags().StringVar(&bldFrom, "from", "", "start, RFC 3339 or YYYY-MM-DD (midnight UTC)")
+	c.Flags().StringVar(&bldTo, "to", "", "end, RFC 3339 or YYYY-MM-DD (midnight UTC)")
+}
+
+// bldPeriod is ?from=&to= from the flags, with the other keys and values
+// given.
+func bldPeriod(more ...string) string {
+	q := url.Values{}
+	kv := append([]string{"from", bldFrom, "to", bldTo}, more...)
+	for i := 0; i+1 < len(kv); i += 2 {
+		if kv[i+1] != "" {
+			q.Set(kv[i], kv[i+1])
+		}
 	}
 	if len(q) == 0 {
 		return ""
@@ -211,138 +227,6 @@ var fddLearnCmd = &cobra.Command{
 	},
 }
 
-// ---- airport -----------------------------------------------------------------
-
-var airportCmd = &cobra.Command{Use: "airport", Short: "Airport: flights, gates' HVAC, PCA and 400 Hz chargeback, KPIs"}
-
-var airportFlightsCmd = &cobra.Command{
-	Use: "flights", Short: "The flight board (default from 3 hours ago to 24 hours ahead)",
-	RunE: func(cmd *cobra.Command, args []string) error {
-		q := url.Values{}
-		for k, v := range map[string]string{"from": bldFrom, "to": bldTo, "gate": bldGate, "airline": bldAirline} {
-			if v != "" {
-				q.Set(k, v)
-			}
-		}
-		raw, err := GetClient().RawGet("/api/airport/flights?" + q.Encode())
-		if err != nil {
-			return err
-		}
-		if flagJSON {
-			fmt.Println(prettyJSON(raw))
-			return nil
-		}
-		var list []struct {
-			Flight    string  `json:"flight"`
-			Direction string  `json:"direction"`
-			Gate      string  `json:"gate"`
-			Airline   string  `json:"airline"`
-			Scheduled string  `json:"scheduled"`
-			Estimated *string `json:"estimated"`
-			Actual    *string `json:"actual"`
-			Pax       *int    `json:"passengers"`
-			Status    string  `json:"status"`
-		}
-		_ = json.Unmarshal(raw, &list)
-		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		_, _ = fmt.Fprintln(w, ColorBold+"FLIGHT\tA/D\tGATE\tAIRLINE\tSCHEDULED\tESTIMATED\tACTUAL\tPAX\tSTATUS"+ColorReset)
-		str := func(p *string) string {
-			if p == nil {
-				return ""
-			}
-			return *p
-		}
-		for _, f := range list {
-			pax := ""
-			if f.Pax != nil {
-				pax = strconv.Itoa(*f.Pax)
-			}
-			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", f.Flight, f.Direction, f.Gate, f.Airline, f.Scheduled,
-				str(f.Estimated), str(f.Actual), pax, f.Status)
-		}
-		return w.Flush()
-	},
-}
-
-var airportGatesCmd = &cobra.Command{
-	Use: "gates [id]", Short: "The gates with their HVAC state and next window (with an id: its timeline)", Args: cobra.MaximumNArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		if len(args) == 1 {
-			return getPrint("/api/airport/gates/" + args[0] + "/plan" + bldPeriod())
-		}
-		return getPrint("/api/airport/gates")
-	},
-}
-
-var airportModeCmd = &cobra.Command{
-	Use: "mode <gate-id> <auto|on|off>", Short: "Override a gate's HVAC by hand (--until), or give it back to the flights",
-	Args: cobra.ExactArgs(2),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		body := map[string]interface{}{"mode": args[1]}
-		if bldUntil != "" {
-			t, err := time.Parse(time.RFC3339, bldUntil)
-			if err != nil {
-				d, derr := time.ParseDuration(bldUntil)
-				if derr != nil {
-					return fmt.Errorf("--until is RFC 3339 or a duration (2h)")
-				}
-				t = time.Now().Add(d)
-			}
-			body["until"] = t.Format(time.RFC3339)
-		}
-		var out interface{}
-		if err := GetClient().Put("/api/airport/gates/"+args[0]+"/mode", body, &out); err != nil {
-			return err
-		}
-		return printJSON(out)
-	},
-}
-
-var airportImportCmd = &cobra.Command{
-	Use: "import <connector-id> <file.csv>", Short: "Import a flight plan CSV with the connector's mapping (idempotent)", Args: cobra.ExactArgs(2),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		b, err := os.ReadFile(args[1])
-		if err != nil {
-			return err
-		}
-		raw, err := GetClient().Do("POST", "/api/airport/connectors/"+args[0]+"/import", b, "text/csv")
-		if err != nil {
-			return err
-		}
-		fmt.Println(prettyJSON(raw))
-		return nil
-	},
-}
-
-var airportRunCmd = &cobra.Command{
-	Use: "pull <connector-id>", Short: "Pull the flight plan from the AODB now", Args: cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		return postPrint("/api/airport/connectors/"+args[0]+"/run", map[string]interface{}{})
-	},
-}
-
-var airportChargebackCmd = &cobra.Command{
-	Use: "chargeback", Short: "PCA and 400 Hz per airline and flight (default the last 30 days)",
-	RunE: func(cmd *cobra.Command, args []string) error {
-		return getPrint("/api/airport/chargeback" + bldPeriod())
-	},
-}
-
-var airportSavingsCmd = &cobra.Command{
-	Use: "savings", Short: "Gates' HVAC with the flights against the fixed schedule",
-	RunE: func(cmd *cobra.Command, args []string) error { return getPrint("/api/airport/savings" + bldPeriod()) },
-}
-
-var airportKPIsCmd = &cobra.Command{
-	Use: "kpis", Short: "kWh per passenger, bridge availability, fault response times",
-	RunE: func(cmd *cobra.Command, args []string) error { return getPrint("/api/airport/kpis" + bldPeriod()) },
-}
-
-var airportSystemsCmd = &cobra.Command{
-	Use: "systems", Short: "AGL circuits and BHS lines with their state (read only)",
-	RunE: func(cmd *cobra.Command, args []string) error { return getPrint("/api/airport/systems") },
-}
-
 // ---- cmms --------------------------------------------------------------------
 
 var cmmsCmd = &cobra.Command{Use: "cmms", Short: "Maintenance: work orders, assets, spare parts, plans, KPIs"}
@@ -423,11 +307,7 @@ func cmmsActionCmd(action, short string) *cobra.Command {
 var cmmsCheckCmd = &cobra.Command{
 	Use: "check <work-order-id> <item-id>", Short: "Tick a checklist step (--notes for a note)", Args: cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		var out interface{}
-		if err := GetClient().Put("/api/cmms/work-orders/"+args[0]+"/checklist/"+args[1], map[string]interface{}{"done": true, "note": bldNotes}, &out); err != nil {
-			return err
-		}
-		return printJSON(out)
+		return putPrint("/api/cmms/work-orders/"+args[0]+"/checklist/"+args[1], map[string]interface{}{"done": true, "note": bldNotes})
 	},
 }
 
@@ -502,16 +382,6 @@ func init() {
 	fddReplayCmd.Flags().Float64Var(&bldHours, "hours", 24, "how far back (at most 168)")
 	fddCmd.AddCommand(fddRulesCmd, fddTemplatesCmd, fddEquipmentCmd, fddCreateCmd, fddFaultsCmd, fddWorkOrderCmd, fddReplayCmd, fddLearnCmd)
 
-	airportFlightsCmd.Flags().StringVar(&bldGate, "gate", "", "only this gate")
-	airportFlightsCmd.Flags().StringVar(&bldAirline, "airline", "", "only this airline")
-	for _, c := range []*cobra.Command{airportFlightsCmd, airportGatesCmd, airportChargebackCmd, airportSavingsCmd, airportKPIsCmd, cmmsKPIsCmd} {
-		c.Flags().StringVar(&bldFrom, "from", "", "start, RFC 3339 or YYYY-MM-DD")
-		c.Flags().StringVar(&bldTo, "to", "", "end, RFC 3339 or YYYY-MM-DD")
-	}
-	airportModeCmd.Flags().StringVar(&bldUntil, "until", "", "until when (RFC 3339 or a duration such as 2h)")
-	airportCmd.AddCommand(airportFlightsCmd, airportGatesCmd, airportModeCmd, airportImportCmd, airportRunCmd, airportChargebackCmd,
-		airportSavingsCmd, airportKPIsCmd, airportSystemsCmd)
-
 	cmmsListCmd.Flags().StringVar(&bldStatus, "status", "", "states, comma-separated")
 	cmmsListCmd.Flags().BoolVar(&bldMine, "mine", false, "only those assigned to me")
 	cmmsListCmd.Flags().IntVar(&bldAsset, "asset", 0, "only this asset")
@@ -524,6 +394,7 @@ func init() {
 	cmmsPartCmd.Flags().IntVar(&bldPart, "part", 0, "part id")
 	cmmsPartCmd.Flags().Float64Var(&bldQty, "qty", 1, "quantity")
 	cmmsPartCmd.Flags().BoolVar(&bldForce, "force", false, "even beyond the recorded stock")
+	bldPeriodFlags(cmmsKPIsCmd)
 	cmmsLaborCmd.Flags().Float64Var(&bldHours, "hours", 0, "hours")
 	cmmsLaborCmd.Flags().StringVar(&bldNotes, "notes", "", "note")
 	cmmsCheckCmd.Flags().StringVar(&bldNotes, "notes", "", "note")
@@ -546,8 +417,8 @@ func init() {
 			quiet(s)
 		}
 	}
-	for _, c := range []*cobra.Command{fddCmd, airportCmd, cmmsCmd} {
+	for _, c := range []*cobra.Command{fddCmd, bookedResourcesCommand(), cmmsCmd} {
 		quiet(c)
+		rootCmd.AddCommand(c)
 	}
-	rootCmd.AddCommand(fddCmd, airportCmd, cmmsCmd)
 }

@@ -2,7 +2,7 @@
 import type { PointState, SystemKind } from '@/api/specialSystems';
 import type { StatusTone } from '@/lib/status';
 
-export const SYSTEM_KINDS: SystemKind[] = ['fire', 'intrusion', 'access', 'cctv', 'elevator', 'emergency_lighting'];
+export const SYSTEM_KINDS: SystemKind[] = ['fire', 'intrusion', 'access', 'cctv', 'elevator', 'emergency_lighting', 'other'];
 export const POINT_STATES: PointState[] = ['normal', 'alarm', 'fault', 'disabled', 'test', 'isolated'];
 
 /** The tone of a normalized state. */

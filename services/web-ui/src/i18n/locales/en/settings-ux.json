@@ -201,11 +201,13 @@
       "hide": "Hide the key",
       "scope": {
         "occupancy": "Calendar",
+        "resources": "Booked resources",
         "special-systems": "Special systems",
         "edge": "Edge box"
       },
       "scope_help": {
         "occupancy": "A calendar that sends the bookings of the rooms.",
+        "resources": "A system that sends the bookings of the resources: docks, laboratories, rooms.",
         "special-systems": "A fire, intrusion or access control system that sends its events.",
         "edge": "Reads the configuration of the gateways, passwords included. The installation package of a box already makes one."
       }

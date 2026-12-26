@@ -86,7 +86,7 @@ func TestNoSecretIsStoredInTheClear(t *testing.T) {
 		t.Fatal(err)
 	}
 	known := map[string]string{
-		"airport_connectors.secret":          "crypto.Encrypt",
+		"resource_connectors.secret":         "crypto.Encrypt",
 		"erp_connectors.secret":              "crypto.Encrypt",
 		"erp_connectors.secret2":             "crypto.Encrypt",
 		"mqtt_external_clients.password_enc": "crypto.Encrypt",

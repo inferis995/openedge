@@ -49,18 +49,23 @@ another organization kept out (and switched off). metersim needs
 paho-mqtt, which the Sparkplug B host's Python already has.
 
 It also checks the advanced buildings (`buildings.sh`, docs/modules/BUILDINGS.md,
-docs/modules/AIRPORT.md, docs/modules/CMMS.md): `bldsim.py` is a BACnet device (BACpypes3)
-with an air handling unit run by a model, two gates with their bridge HVAC,
-PCA and 400 Hz, an AGL circuit and a BHS line. The FDD rules of the unit,
-scaled down in time, stay quiet in normal operation and find each of five
-injected faults (and nothing else), with cost, alarm and namespace events;
-the filter fault's work order is carried out by an operator through the
-mobile API (checklist, part, hours, photo, completion); a synthetic day of
-flights switches each gate on within its lead time and off after its window
-through audited BACnet writes at the gateway's priority, with a delayed
-arrival, a cancelled flight and a manual override; PCA and 400 Hz use is
-billed to the right flights; an AGL fault is an alarm; the three reports,
-CLI, MCP, the modules switched off and another organization kept out.
+docs/modules/RESOURCES.md, docs/modules/CMMS.md): `bldsim.py` is a BACnet device (BACpypes3)
+with an air handling unit run by a model, two bays that are booked with their
+climate command and their air and power supplies, a lighting circuit and a
+conveyor line. The FDD rules of the unit, scaled down in time, stay quiet in
+normal operation and find each of five injected faults (and nothing else),
+with cost, alarm and namespace events; the filter fault's work order is
+carried out by an operator through the mobile API (checklist, part, hours,
+photo, completion). The bookings of another system's CSV, read with its own
+column names, switch each bay on within its lead time and off after its
+window through audited BACnet writes at the gateway's priority, with a late
+booking, a cancelled one, an override by hand that expires and a bay whose
+command needs a signature; air and power are charged to the booking and the
+customer that had the bay, with the savings and the KPIs; a booking is saved
+by hand (an overlap told), changed and cancelled, others are pushed with an
+API key. A fault of the lighting circuit, a special system of the kind
+"other", is an alarm; the three reports, CLI, MCP, the modules switched off
+and another organization kept out.
 
 It also checks ISA-88 batch control (`batch.sh`, docs/modules/BATCH.md), after the
 Compliance pack: plcsim's reactor (holding registers 120–124: temperature

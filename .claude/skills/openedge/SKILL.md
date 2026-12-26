@@ -1,6 +1,6 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral), quando arriva a un valore e cosa è in arrivo, salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 334 tool, campi personalizzati (i campi dell'azienda su ordini, fasi, lotti, macchine, articoli, cespiti, ordini di lavoro, fermi e campioni: tipi, regole, ruoli, blocchi per stato, modelli per settore; in moduli, elenchi, CSV, report, namespace, ERP), pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), aeroporti (piano voli AODB, clima dei gate guidato dai voli, addebito PCA e 400 Hz, AGL e BHS, KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), assessment di sicurezza OT NIS2 / IEC 62443 (cataloghi versionati, intervista, SL-A per zona, carenze e piano di rientro, firma con istantanea a catena di hash, rapporti; l'agente non firma), incidenti NIS2 (scadenze 24 h / 72 h / un mese dalla presa di conoscenza, avvisi ai referenti, aiuto alla significatività, bozze delle notifiche in italiano e inglese, incidente da allarme, azioni, esercitazioni, indicatori; l'agente non registra invii né decide la significatività), esportazione SIEM (syslog RFC 5424, CEF, LEEF, JSON, Splunk HEC, Elastic; coda persistente, stato per destinazione), inventario asset OT con vulnerabilità (scoperta da gateway e driver, identità lette dai dispositivi su richiesta, CSV/XLSX e log Zeek/ICSNPP, valori corretti a mano mai sovrascritti, advisory CSAF abbinati con conferma, KEV, esposizione, azioni di rientro) e zone e condotti IEC 62443-3-2 (diagramma, flussi non conformi, SL-T con gli assessment), monitoraggio passivo OT (sensore opzionale su porta mirror che non invia pacchetti, Modbus/S7/EtherNet-IP/BACnet/DNP3/IEC 104/OPC UA, comportamento atteso appreso, rilevamenti di nuovi dispositivi, comunicazioni, comandi di scrittura/arresto/firmware inattesi, flussi tra zone e scansioni come allarmi ISA-18.2, «aggiungi al comportamento atteso»), analisi del rischio IEC 62443-3-2 (minacce OT, probabilità e impatto, contromisure verificate, rischio residuo, SL-T suggerito, mappa di calore, accettazione solo da una persona), non conformità e CAPA (NC da SPC, campioni e lotti in quarantena, una per causa, disposizione firmata che muove il lotto, 8D con 5 perché e Ishikawa, costo della non qualità), ore operatore (timbrature su ordini e fasi da pannello, telefono e badge, fine turno, correzioni motivate, efficienza standard/effettivo, ore sulle conferme ERP), pianificazione a capacità finita (Gantt, regole EDD/priorità/attrezzaggio, scenari, pubblicazione, ripianificazione dal vivo), batch ISA-88 (ricette master con procedura, formula e classi di apparecchiature, versioni approvate con firma, batch eseguiti fase per fase sulle unità con hold/restart/abort, deviazioni e lotti, record di batch elettronico a catena di hash e PDF), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), addebito dei consumi agli inquilini (regole per quota, superficie e consumi, contatori virtuali, F1/F2/F3, rendiconti bloccati e note; anteprima via MCP, l'agente non emette), occupazione degli spazi (stato, persone, prenotazioni, utilizzo e mappa di calore) e sistemi speciali (incendio, intrusione, accessi, TVCC, ascensori, emergenza: cruscotto ed eventi in sola lettura), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, interblocchi di supervisione e sequenze di avvio/arresto (l'agente avvia e interrompe una sequenza, non fa reset né bypass di un interblocco), giornale di turno (lettura, note e rettifiche scritte dall'agente e marcate come tali; consegna e presa visione solo degli operatori) e sequenza eventi SOE al millisecondo con l'ora del dispositivo e il first-out (sola lettura), Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral), quando arriva a un valore e cosa è in arrivo, salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 334 tool, campi personalizzati (i campi dell'azienda su ordini, fasi, lotti, macchine, articoli, cespiti, ordini di lavoro, fermi e campioni: tipi, regole, ruoli, blocchi per stato, modelli per settore; in moduli, elenchi, CSV, report, namespace, ERP), pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), risorse prenotate (sale, banchine di carico, laboratori…: prenotazioni a mano, da CSV, REST o API, accensione prima e spegnimento dopo, servizi addebitati al cliente, risparmio e KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), assessment di sicurezza OT NIS2 / IEC 62443 (cataloghi versionati, intervista, SL-A per zona, carenze e piano di rientro, firma con istantanea a catena di hash, rapporti; l'agente non firma), incidenti NIS2 (scadenze 24 h / 72 h / un mese dalla presa di conoscenza, avvisi ai referenti, aiuto alla significatività, bozze delle notifiche in italiano e inglese, incidente da allarme, azioni, esercitazioni, indicatori; l'agente non registra invii né decide la significatività), esportazione SIEM (syslog RFC 5424, CEF, LEEF, JSON, Splunk HEC, Elastic; coda persistente, stato per destinazione), inventario asset OT con vulnerabilità (scoperta da gateway e driver, identità lette dai dispositivi su richiesta, CSV/XLSX e log Zeek/ICSNPP, valori corretti a mano mai sovrascritti, advisory CSAF abbinati con conferma, KEV, esposizione, azioni di rientro) e zone e condotti IEC 62443-3-2 (diagramma, flussi non conformi, SL-T con gli assessment), monitoraggio passivo OT (sensore opzionale su porta mirror che non invia pacchetti, Modbus/S7/EtherNet-IP/BACnet/DNP3/IEC 104/OPC UA, comportamento atteso appreso, rilevamenti di nuovi dispositivi, comunicazioni, comandi di scrittura/arresto/firmware inattesi, flussi tra zone e scansioni come allarmi ISA-18.2, «aggiungi al comportamento atteso»), analisi del rischio IEC 62443-3-2 (minacce OT, probabilità e impatto, contromisure verificate, rischio residuo, SL-T suggerito, mappa di calore, accettazione solo da una persona), non conformità e CAPA (NC da SPC, campioni e lotti in quarantena, una per causa, disposizione firmata che muove il lotto, 8D con 5 perché e Ishikawa, costo della non qualità), ore operatore (timbrature su ordini e fasi da pannello, telefono e badge, fine turno, correzioni motivate, efficienza standard/effettivo, ore sulle conferme ERP), pianificazione a capacità finita (Gantt, regole EDD/priorità/attrezzaggio, scenari, pubblicazione, ripianificazione dal vivo), batch ISA-88 (ricette master con procedura, formula e classi di apparecchiature, versioni approvate con firma, batch eseguiti fase per fase sulle unità con hold/restart/abort, deviazioni e lotti, record di batch elettronico a catena di hash e PDF), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), addebito dei consumi agli inquilini (regole per quota, superficie e consumi, contatori virtuali, F1/F2/F3, rendiconti bloccati e note; anteprima via MCP, l'agente non emette), occupazione degli spazi (stato, persone, prenotazioni, utilizzo e mappa di calore) e sistemi speciali (incendio, intrusione, accessi, TVCC, ascensori, emergenza, altri impianti: cruscotto ed eventi in sola lettura), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, interblocchi di supervisione e sequenze di avvio/arresto (l'agente avvia e interrompe una sequenza, non fa reset né bypass di un interblocco), giornale di turno (lettura, note e rettifiche scritte dall'agente e marcate come tali; consegna e presa visione solo degli operatori) e sequenza eventi SOE al millisecondo con l'ora del dispositivo e il first-out (sola lettura), Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, snmp, ethernet-ip, wmbus, iec104, dnp3, utility, water, photovoltaic, sunspec, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
@@ -771,8 +771,8 @@ CLI: `openedge mes orders|ops|downtime|spc|lots|trace|erp …`. MCP: `list_produ
 Connettori ERP: REST (OAuth2, basic, API key, paginazione configurabile; preset
 Oracle Fusion, NetSuite, Infor M3, Epicor Kinetic, Sage X3), CSV, SAP OData
 v2/v4 (token CSRF, basic o OAuth2), Microsoft Dynamics 365 (Business Central,
-Finance and Operations) e Odoo (JSON-RPC), conferme per fase una sola volta. Le connessioni in uscita (ERP, SAP, AODB,
-webhook) non raggiungono loopback, link-local e metadati cloud; le reti
+Finance and Operations) e Odoo (JSON-RPC), conferme per fase una sola volta. Le connessioni in uscita (ERP, SAP,
+prenotazioni, webhook) non raggiungono loopback, link-local e metadati cloud; le reti
 private solo se `outbound_block_private` è falso.
 
 ## 9b-quater. Non conformità, CAPA e ore operatore (docs/modules/QUALITY_NC.md, docs/modules/LABOR.md)
@@ -1155,10 +1155,10 @@ CLI: `openedge compliance status|verify|audit|export|anchor|anchors|signing-key|
 `list_signature_actions`, `get_haccp_status`, `list_haccp_deviations`,
 `list_retention_policies`, `verify_history_integrity`, `list_access_reviews`.
 
-## 9d. Edifici avanzati: guasti HVAC, aeroporto, manutenzione (docs/modules/BUILDINGS.md, AIRPORT.md, CMMS.md)
+## 9d. Edifici avanzati: guasti HVAC, risorse prenotate, manutenzione (docs/modules/BUILDINGS.md, RESOURCES.md, CMMS.md)
 
-Moduli `fdd` (pacchetto Edifici/BMS), `airport` (pacchetto Aeroporti), `cmms`
-(pacchetto Produzione). Un modulo spento risponde 403 `module_disabled`.
+Moduli `fdd` e `resources` (pacchetto Edifici/BMS), `cmms` (pacchetto
+Produzione). Un modulo spento risponde 403 `module_disabled`.
 
 ```bash
 # Guasti HVAC attivi, dal più costoso (€/h), con evidenze e azione consigliata
@@ -1169,12 +1169,17 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -
 # Ordine di lavoro dal guasto
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/fdd/faults/7/work-order" -d '{}'
 
-# Aeroporto: tabellone, gate con la loro finestra, override, addebito PCA e 400 Hz
-curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/airport/flights"
-curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/airport/gates"
+# Risorse prenotate: stato, stato dovuto (desired) e finestra di ognuna; le prenotazioni di un giorno
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/resources"
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/resources/bookings?from=2026-12-07T00:00:00%2B01:00&to=2026-12-08T00:00:00%2B01:00&resource=SALA-1"
+# Una prenotazione (201 nuova, 200 cambiata: stesso external_id, solo i campi dati, null svuota). Dire all'utente gli overlaps e unknown_resource (nessuna risorsa ha quel codice)
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
+  "$OPENEDGE_URL/api/resources/bookings" -d '{"resource":"SALA-1","title":"Riunione","customer":"Rossi","start":"2026-12-07T09:00:00+01:00","end":"2026-12-07T11:00:00+01:00"}'
+# Forzatura a mano: scrive subito sull'impianto (auto la toglie; serve il permesso di scrivere i tag)
 curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
-  "$OPENEDGE_URL/api/airport/gates/3/mode" -d '{"mode":"off","until":"2026-12-08T06:00:00Z"}'
-curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/airport/chargeback?from=2026-11-01&to=2026-12-01"
+  "$OPENEDGE_URL/api/resources/3/mode" -d '{"mode":"off","until":"2026-12-08T06:00:00Z"}'
+# Servizi usati (corrente, aria…) per cliente e prenotazione; anche /savings e /kpis. Una data sola è la mezzanotte UTC
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/resources/charges?from=2026-11-01T00:00:00%2B01:00&to=2026-12-01T00:00:00%2B01:00"
 
 # Manutenzione: i miei interventi, avanzamento, KPI MTBF/MTTR
 curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/cmms/work-orders?mine=1"
@@ -1183,11 +1188,43 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -
 curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/cmms/kpis"
 ```
 
-CLI: `openedge fdd|airport|cmms …`. MCP: `list_fdd_rules`, `list_fdd_equipment`,
+Una risorsa è ciò che si prenota (sala, banchina di carico, laboratorio,
+ormeggio…) ed è nominata dal suo codice. È accesa prima di ogni prenotazione e
+spenta dopo; una prenotazione che comincia adesso la accende. Chi c'è *ora* in
+uno spazio, visto dai sensori, è il modulo `occupancy`.
+
+- Un punto è comandato da una sola risorsa. `off_mode: release` vale solo per
+  i punti BACnet; la forzatura su `off` scrive comunque `off_value`.
+- Finché una risorsa è accesa non si cambia il suo tag di comando e non la si
+  cancella: prima la si forza su `off`, o la si salva con `enabled: false`.
+- `fixed_start`, `fixed_end` e `fixed_days` (0 domenica … 6 sabato; vuoto: ogni
+  giorno) sono l'orario che terrebbe senza prenotazioni, la base del risparmio.
+- Un servizio misurato dalla sola potenza è in uso sopra `run_threshold_kw`
+  (0,5 kW se non detto).
+- Un uso a cavallo di due prenotazioni è diviso al confine: ogni cliente paga la
+  sua parte. In `by_booking` le righe senza `booking_id` sono uso che nessuno
+  aveva prenotato, una per risorsa.
+
+```bash
+openedge resources list                              # stato, stato dovuto e perché, prossima finestra
+openedge resources plan SALA-1                       # prenotazioni, finestre e comandi (--id: per id)
+openedge resources mode SALA-1 on --until 2h         # auto: torna alle prenotazioni
+openedge resources bookings list --from 2026-12-07T00:00:00+01:00 --to 2026-12-08T00:00:00+01:00 --customer Rossi
+openedge resources bookings save --resource SALA-1 --title "Riunione" --start "2026-12-07 09:00" --end "2026-12-07 11:00"
+openedge resources bookings save --id 12 --estimated-end "2026-12-07 12:00" --clear customer   # cancel 12: annullata
+openedge resources connectors import 3 prenotazioni.csv   # guardare errors, notes e unknown_resources
+openedge resources services save --id 2 --run-threshold 0.2   # kW oltre i quali è in uso
+openedge resources charges --from 2026-11-01T00:00:00+01:00 --to 2026-12-01T00:00:00+01:00
+```
+
+CLI: `openedge fdd|cmms …`,
+`openedge resources list|plan|mode|save|actions|bookings|services|connectors|charges|savings|kpis`.
+MCP: `list_fdd_rules`, `list_fdd_equipment`,
 `create_fdd_equipment`, `list_fdd_faults`, `create_work_order_from_fault`,
-`replay_fdd_rules`, `list_flights`, `save_flight`, `list_gates`,
-`set_gate_hvac_mode`, `get_airport_chargeback`, `get_airport_savings`,
-`get_airport_kpis`, `list_work_orders`, `create_work_order`,
+`replay_fdd_rules`, `list_bookings`, `save_booking`, `list_resources` (con
+`resource` o `resource_id`: il suo piano), `set_resource_mode`,
+`get_resource_charges`, `get_resource_savings`, `get_resource_kpis`,
+`list_work_orders`, `create_work_order`,
 `act_on_work_order`, `list_cmms_assets`, `list_spare_parts`, `get_cmms_kpis`.
 Sul namespace: `…/{machine}/_faults` (retained), `…/_events/fault`,
 `…/_events/workorder`.
@@ -1270,8 +1307,8 @@ F1/F2/F3 con festività, quote fisse e IVA; rendiconti in bozza, emessi
 è fatturazione elettronica. Moduli `occupancy` e `special_systems` (pacchetto
 Edifici/BMS): stato e persone per spazio con scenari/forzature
 dell'automazione al cambio di stato e analisi di utilizzo; supervisione di
-incendio, intrusione, accessi, TVCC, ascensori ed emergenza con stati
-normalizzati e allarmi per priorità (incendio > intrusione > guasto).
+incendio, intrusione, accessi, TVCC, ascensori, emergenza e altri impianti
+(`other`) con stati normalizzati e allarmi per priorità (incendio > intrusione > guasto).
 
 ```bash
 # Anteprima dei rendiconti di novembre (non salvata)

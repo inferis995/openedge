@@ -88,6 +88,10 @@ func Guard(db DB, userID func(*gin.Context) (int, bool)) gin.HandlerFunc {
 // about the whole organization, for a handler that finds it out by itself.
 func RefuseWhole(c *gin.Context) { refuse(c, msgWhole) }
 
+// RefuseOutside answers that a request is about points elsewhere, for a handler
+// that learns it by itself.
+func RefuseOutside(c *gin.Context) { refuse(c, msgOutside) }
+
 func refuse(c *gin.Context, msg string) {
 	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": msg, "code": Refused, "whole_organization": msg == msgWhole})
 }
@@ -568,6 +572,20 @@ func (s *Scope) cutObjects(ctx context.Context, rule *Route, rows string, doc an
 		return nil, false, nil
 	}
 	return cut, whole, nil
+}
+
+// Elsewhere picks, among the rows of a table of the Documents, those that are
+// not the account's: for a handler whose answer calls them by another name than
+// their id.
+func (s *Scope) Elsewhere(ctx context.Context, table string, ids ...int) (map[int]bool, error) {
+	if s == nil || len(ids) == 0 {
+		return nil, nil
+	}
+	m := make(map[int]struct{}, len(ids))
+	for _, id := range ids {
+		m[id] = struct{}{}
+	}
+	return s.elsewhere(ctx, table, m)
 }
 
 // elsewhere picks, among the rows of a table, those that name something and

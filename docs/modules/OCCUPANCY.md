@@ -6,6 +6,12 @@ un'aula — dai sensori che l'impianto ha già e dalle prenotazioni; al cambio d
 stato attiva uno scenario o forza un programma orario dell'automazione; ne
 ricava l'utilizzo degli spazi e il consumo per occupante.
 
+Questo modulo risponde a **chi c'è adesso**. Preparare uno spazio prima di una
+prenotazione, spegnerlo dopo e addebitarne i servizi a un cliente è il modulo
+[Risorse e prenotazioni](RESOURCES.md#risorse-o-occupazione-degli-spazi). I due
+sono separati e ciascuno ha le sue prenotazioni: non si comanda lo stesso punto
+da entrambi.
+
 ## Sorgenti
 
 Ogni sorgente è un **tag di qualsiasi protocollo** (Modbus, BACnet, KNX,

@@ -53,6 +53,8 @@ var Documents = map[string]string{
 	"fdd_equipment": `SELECT x.id, jsonb_build_object('site_id', x.site_id, 'area_id', a.area_id, 'tags', x.roles)
 		FROM fdd_equipment x LEFT JOIN assets a ON a.id = x.asset_id WHERE x.id = ANY($1)`,
 	"occupancy_spaces": `SELECT id, to_jsonb(x) FROM occupancy_spaces x WHERE id = ANY($1)`,
+	"resources": `SELECT x.id, to_jsonb(x) || jsonb_build_object('point_tag_ids', ARRAY(SELECT unnest(ARRAY[p.run_tag_id, p.power_tag_id])
+		FROM resource_service_points p WHERE p.resource_id = x.id)) FROM resources x WHERE x.id = ANY($1)`,
 	"special_systems": `SELECT x.id, to_jsonb(x) || jsonb_build_object('point_tag_ids',
 		ARRAY(SELECT tag_id FROM special_points p WHERE p.system_id = x.id AND p.tag_id IS NOT NULL)) FROM special_systems x WHERE x.id = ANY($1)`,
 	"quality_characteristic": `SELECT x.id, to_jsonb(x) || jsonb_build_object('area_id', a.area_id)

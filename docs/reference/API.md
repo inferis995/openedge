@@ -69,6 +69,7 @@ scadenza:
 | Permesso | Che cosa apre |
 |---|---|
 | `occupancy` | l'invio delle prenotazioni ([OCCUPANCY.md](../modules/OCCUPANCY.md)) |
+| `resources` | l'invio delle prenotazioni delle risorse ([RESOURCES.md](../modules/RESOURCES.md)) |
 | `special-systems` | l'invio degli eventi di una centrale ([SPECIAL_SYSTEMS.md](../modules/SPECIAL_SYSTEMS.md)) |
 | `edge` | ciò che serve a una scatola edge: la configurazione dei gateway, password comprese, lo stato e gli aggiornamenti. Il pacchetto di installazione ne crea già una, senza scadenza |
 
@@ -138,10 +139,10 @@ DELETE /api/organizations/:id/webhooks/:webhook_id
 
 **Dove può puntare un webhook** (la politica in uscita che segue ogni
 connessione configurata dall'utente: webhook, connettori ERP (REST, SAP,
-Dynamics 365, Odoo), il pull
-dell'AODB, Slack/Teams, InfluxDB; `internal/netguard`): mai questo server
-(loopback), indirizzi link-local o i servizi di metadati cloud
-(`169.254.169.254`, `fd00:ec2::254`), indirizzi multicast o non specificati;
+Dynamics 365, Odoo), connettori delle prenotazioni, Slack/Teams, InfluxDB;
+`internal/netguard`): mai questo server (loopback), indirizzi link-local o i
+servizi di metadati cloud (`169.254.169.254`, `fd00:ec2::254`), indirizzi
+multicast o non specificati;
 reti private solo finché `outbound_block_private` è false (il default on-prem;
 i file compose SaaS impostano `OPENEDGE_OUTBOUND_BLOCK_PRIVATE=true`, vince
 l'impostazione globale). L'URL viene controllato al salvataggio (400) e ogni

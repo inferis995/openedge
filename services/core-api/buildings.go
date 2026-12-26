@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -13,9 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/ralph/industrial-edge-middleware/internal/airport"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
-	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
@@ -32,19 +29,15 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
-// Advanced buildings: HVAC fault detection (module fdd, docs/modules/BUILDINGS.md),
-// the Aeroporti pack (module airport, docs/modules/AIRPORT.md) and the CMMS
-// (module cmms, docs/modules/CMMS.md). Their routes, each group behind its module,
-// and their jobs, which run on the active server and skip the
-// organizations that switched the module off:
+// Advanced buildings: HVAC fault detection (module fdd, docs/modules/BUILDINGS.md)
+// and the CMMS (module cmms, docs/modules/CMMS.md). Their routes, each group
+// behind its module, and their jobs, which run on the active server and skip
+// the organizations that switched the module off:
 //
 //   - FDD: the rules are automation rules judged by engine-historian; their
 //     transitions come back here (runRuleAction, action "fdd") and open or
 //     clear the fault, its ISA-18.2 alarm (type fdd) and its events on the
 //     namespace. The learning detector runs every few minutes.
-//   - Airport: the gates' HVAC follows the flights (writes through the
-//     platform's write path, audited), the AODB connectors are pulled on
-//     their interval, AGL and BHS states are alarms.
 //   - CMMS: the plans make their work orders; every change of a work order
 //     is an event on its machine.
 //
@@ -60,10 +53,7 @@ type buildings struct {
 	mqtt *mqtt.Client
 	node *cluster.Node
 	fdd  *fdd.Store
-	air  *airport.Store
 	cmms *cmms.Store
-	// kick wakes the gates' executor.
-	kick chan struct{}
 }
 
 var buildingsRT *buildings
@@ -79,16 +69,14 @@ func envDuration(name string, def time.Duration) time.Duration {
 	return def
 }
 
-// registerBuildings mounts the routes of fdd, airport and cmms and starts
-// their jobs.
+// registerBuildings mounts the routes of fdd and cmms and starts their jobs.
 func registerBuildings(router *gin.Engine, database *sql.DB, mqttClient *mqtt.Client, node *cluster.Node) {
-	b := &buildings{db: database, mqtt: mqttClient, node: node, kick: make(chan struct{}, 1)}
+	b := &buildings{db: database, mqtt: mqttClient, node: node}
 	b.fdd = &fdd.Store{DB: database, Current: currentValue, Reload: func() {
 		if mqttClient != nil {
 			_ = mqttClient.Publish(calc.ReloadTopic, "reload")
 		}
 	}}
-	b.air = &airport.Store{DB: database}
 	b.cmms = &cmms.Store{DB: database, Current: currentValue, Changed: publishWorkOrder}
 	buildingsRT = b
 	admin := middleware.RequireRole(models.RoleAdmin)
@@ -114,42 +102,6 @@ func registerBuildings(router *gin.Engine, database *sql.DB, mqttClient *mqtt.Cl
 		fddGrp.GET("/faults", fh.ListFaults)
 		fddGrp.GET("/faults/:id", fh.GetFault)
 		fddGrp.POST("/faults/:id/work-order", fh.WorkOrderForFault)
-	}
-
-	ah := &handlers.AirportHandler{Store: b.air, Current: currentValue, Kick: b.wake, SystemCleared: b.systemCleared}
-	airGrp := router.Group("/api/airport", middleware.GlobalRateLimit())
-	airGrp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Airport))
-	{
-		airGrp.GET("/settings", ah.GetSettings)
-		airGrp.PUT("/settings", admin, ah.PutSettings)
-		airGrp.GET("/gates", ah.ListGates)
-		airGrp.POST("/gates", admin, ah.SaveGate)
-		airGrp.PUT("/gates/:id", admin, ah.SaveGate)
-		airGrp.DELETE("/gates/:id", admin, ah.DeleteGate)
-		// The operator's override: any member of the organization.
-		airGrp.PUT("/gates/:id/mode", ah.SetMode)
-		airGrp.GET("/gates/:id/plan", ah.GatePlan)
-		airGrp.GET("/flights", ah.ListFlights)
-		airGrp.POST("/flights", admin, ah.SaveFlight)
-		airGrp.PUT("/flights/:id/passengers", ah.SetPassengers)
-		airGrp.DELETE("/flights/:id", admin, ah.DeleteFlight)
-		airGrp.GET("/fields", ah.Fields)
-		airGrp.GET("/connectors", ah.ListConnectors)
-		airGrp.POST("/connectors", admin, ah.SaveConnector)
-		airGrp.GET("/connectors/:id", ah.GetConnector)
-		airGrp.PUT("/connectors/:id", admin, ah.SaveConnector)
-		airGrp.DELETE("/connectors/:id", admin, ah.DeleteConnector)
-		airGrp.POST("/connectors/:id/run", admin, ah.RunConnector)
-		airGrp.POST("/connectors/:id/import", admin, ah.ImportCSV)
-		airGrp.POST("/connectors/:id/push", admin, ah.Push)
-		airGrp.GET("/systems", ah.ListSystems)
-		airGrp.POST("/systems", admin, ah.SaveSystem)
-		airGrp.PUT("/systems/:id", admin, ah.SaveSystem)
-		airGrp.DELETE("/systems/:id", admin, ah.DeleteSystem)
-		airGrp.GET("/chargeback", ah.Chargeback)
-		airGrp.GET("/savings", ah.Savings)
-		airGrp.GET("/kpis", ah.KPIs)
-		airGrp.GET("/actions", ah.Actions)
 	}
 
 	ch := &handlers.CMMSHandler{Store: b.cmms, FDD: b.fdd}
@@ -194,9 +146,6 @@ func registerBuildings(router *gin.Engine, database *sql.DB, mqttClient *mqtt.Cl
 
 	go b.every("fdd-learning", envDuration("OPENEDGE_FDD_LEARN_INTERVAL", 5*time.Minute), func(ctx context.Context) { b.runLearning(ctx, learn) })
 	go b.every("fdd-faults-summary", envDuration("OPENEDGE_FDD_SUMMARY_INTERVAL", time.Minute), b.publishFaultSummaries)
-	go b.gateLoop(envDuration("OPENEDGE_AIRPORT_TICK", 30*time.Second))
-	go b.every("airport-aodb", envDuration("OPENEDGE_AIRPORT_AODB_TICK", time.Minute), b.runConnectors)
-	go b.every("airport-systems", envDuration("OPENEDGE_AIRPORT_SYSTEMS_TICK", 5*time.Second), b.watchSystems)
 	go b.every("cmms-plans", envDuration("OPENEDGE_CMMS_PLAN_INTERVAL", 5*time.Minute), b.runPlans)
 }
 
@@ -413,233 +362,6 @@ func (b *buildings) runLearning(ctx context.Context, cfg fdd.LearnConfig) {
 			continue
 		}
 		b.faultFanout(ctx, e.OrgID, tr)
-	}
-}
-
-// ---- Airport ---------------------------------------------------------------
-
-func (b *buildings) wake() {
-	select {
-	case b.kick <- struct{}{}:
-	default:
-	}
-}
-
-// gateLoop runs the gates' executor every tick, and at once after an
-// override.
-func (b *buildings) gateLoop(tick time.Duration) {
-	t := time.NewTicker(tick)
-	defer t.Stop()
-	for {
-		select {
-		case <-t.C:
-		case <-b.kick:
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		if b.active(ctx) {
-			bg.Guard("airport-gates", func() { b.runGates(ctx) })
-		}
-		cancel()
-	}
-}
-
-// runGates puts every gate's HVAC in the state its flights (or the
-// override) call for: a write of the on value, or the off value (or a
-// release) through the platform's write path, audited as airport:org-{id},
-// and logged in airport_hvac_actions. A failed command is tried again at the
-// next tick.
-func (b *buildings) runGates(ctx context.Context) {
-	rows, err := b.db.QueryContext(ctx, `SELECT DISTINCT org_id FROM airport_gates WHERE enabled AND hvac_tag_id IS NOT NULL`)
-	if err != nil {
-		return
-	}
-	var orgs []int
-	for rows.Next() {
-		var o int
-		if rows.Scan(&o) == nil {
-			orgs = append(orgs, o)
-		}
-	}
-	_ = rows.Close()
-	off := modules.OrgsWithout(ctx, b.db, modules.Airport)
-	now := time.Now()
-	for _, org := range orgs {
-		if off[org] {
-			continue
-		}
-		s, err := b.air.GetSettings(ctx, org)
-		if err != nil {
-			continue
-		}
-		gates, err := b.air.ListGates(ctx, org)
-		if err != nil {
-			continue
-		}
-		for i := range gates {
-			g := &gates[i]
-			if !g.Enabled || g.HVACTag == nil {
-				continue
-			}
-			if g.ModeUntil != nil && !now.Before(*g.ModeUntil) && g.Mode != airport.ModeAuto {
-				_, _ = b.air.SetMode(ctx, org, g.ID, airport.ModeAuto, nil, "expired")
-				g.Mode, g.ModeUntil = airport.ModeAuto, nil
-			}
-			plan, err := b.air.Plan(ctx, org, g, &s, now.Add(-time.Hour), now.Add(time.Hour), now)
-			if err != nil {
-				continue
-			}
-			if plan.Desired == g.HVACState {
-				continue
-			}
-			b.commandGate(ctx, org, g, plan, now)
-		}
-	}
-}
-
-// commandGate sends one gate's command.
-func (b *buildings) commandGate(ctx context.Context, org int, g *airport.Gate, plan *airport.GatePlan, now time.Time) {
-	on := plan.Desired == airport.ModeOn
-	reason := "flight"
-	if g.Mode != airport.ModeAuto {
-		reason = "manual:" + g.ModeBy
-	}
-	var flight *int64
-	if w := airport.Due(plan.Windows, now); w != nil && len(w.Flights) > 0 {
-		f := w.Flights[0]
-		flight = &f
-	}
-	var t writeTarget
-	var tagOrg int
-	err := b.db.QueryRowContext(ctx, `SELECT t.id, t.gateway_id, t.code, t.data_type, s.org_id FROM tags t
-		JOIN gateways gw ON gw.id = t.gateway_id JOIN areas a ON a.id = gw.area_id JOIN sites s ON s.id = a.site_id
-		WHERE t.id = $1`, *g.HVACTag).Scan(&t.ID, &t.GatewayID, &t.Code, &t.DataType, &tagOrg)
-	if err != nil || tagOrg != org {
-		_ = b.air.RecordAction(ctx, org, g, on, reason, flight, false, "the HVAC tag is not a tag of this organization", now)
-		return
-	}
-	detail := fmt.Sprintf("gate %s %s (%s)", g.Code, plan.Desired, reason)
-	switch {
-	case b.mqtt == nil:
-		err = fmt.Errorf("no broker")
-	case !on && g.OffMode == "release":
-		err = sendRelease(b.db, b.mqtt, t, "airport", org, detail)
-	default:
-		value := g.OffValue
-		if on {
-			value = g.OnValue
-		}
-		var v interface{} = value
-		if t.DataType == "BOOL" {
-			v = value != 0
-		}
-		err = sendWrite(b.db, b.mqtt, t, v, now.UnixMilli(), "airport", org, detail)
-	}
-	msg := detail
-	if err != nil {
-		msg = err.Error()
-	}
-	if rerr := b.air.RecordAction(ctx, org, g, on, reason, flight, err == nil, msg, now); rerr != nil {
-		log.Printf("[AIRPORT] gate %s: %v", g.Code, rerr)
-	}
-}
-
-// sendRelease gives back the command the platform holds on a BACnet point
-// (the point returns to its schedule or relinquish default), with the same
-// checks and audit as a write.
-func sendRelease(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, via string, orgID int, detail string) error {
-	if err := handlers.GatewayAcceptsWrites(context.Background(), db, tag.GatewayID, tag.Code); err != nil {
-		return err
-	}
-	// Giving a point back changes what the device does, as a write does: a
-	// tag whose writes need a signature is refused here too, and audited.
-	if handlers.Signatures.WriteNeedsSignature(context.Background(), orgID, tag.ID) {
-		err := errors.New("writes to this tag need an electronic signature (Compliance pack): write it from the OpenEdge interface")
-		log.Printf("[WRITE CMD] REJECTED release of tag %d: %v", tag.ID, err)
-		audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.release", Success: false, Details: map[string]interface{}{
-			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "via": via, "topic": detail, "error": err.Error()}})
-		return err
-	}
-	cmd := models.NewWriteCommand(tag.ID, tag.Code, nil, tag.DataType)
-	cmd.Release = true
-	payload, _ := json.Marshal(cmd)
-	err := mqttClient.Publish(fmt.Sprintf("cmd/write/%d", tag.GatewayID), string(payload))
-	details := map[string]interface{}{"tag_id": tag.ID, "code": tag.Code, "gateway_id": tag.GatewayID, "via": via, "topic": detail}
-	if err != nil {
-		details["error"] = err.Error()
-	}
-	audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.release", Success: err == nil, Details: details})
-	return err
-}
-
-// runConnectors pulls the AODB connectors whose interval is up.
-func (b *buildings) runConnectors(ctx context.Context) {
-	list, err := b.air.DueConnectors(ctx, time.Now())
-	if err != nil {
-		return
-	}
-	off := modules.OrgsWithout(ctx, b.db, modules.Airport)
-	for i := range list {
-		c := &list[i]
-		if off[c.OrgID] {
-			continue
-		}
-		if res, err := b.air.Pull(ctx, c.OrgID, c); err != nil {
-			log.Printf("[AIRPORT] connector %s: %v", c.Name, err)
-		} else if res.Created+res.Updated > 0 {
-			log.Printf("[AIRPORT] connector %s: %d new, %d updated", c.Name, res.Created, res.Updated)
-			b.wake()
-		}
-	}
-}
-
-// watchSystems turns the AGL circuits' and BHS lines' fault states into
-// alarms (type agl or bhs) and clears them when the state is back.
-func (b *buildings) watchSystems(ctx context.Context) {
-	list, err := b.air.ListSystems(ctx, 0)
-	if err != nil {
-		return
-	}
-	off := modules.OrgsWithout(ctx, b.db, modules.Airport)
-	now := time.Now()
-	for i := range list {
-		s := &list[i]
-		if off[s.OrgID] {
-			continue
-		}
-		v, ok := currentValue(s.StateTagID)
-		if !ok {
-			continue
-		}
-		fault := s.IsFault(v)
-		switch {
-		case fault && s.AlarmEventID == nil:
-			msg := fmt.Sprintf("%s %s: %s", map[string]string{airport.SystemAGL: "AGL", airport.SystemBHS: "BHS"}[s.Kind], s.Name, s.Text(v))
-			id, err := alarms.OpenEvent(ctx, b.db, s.StateTagID, s.Kind, s.Severity, msg, v, now)
-			if err != nil {
-				continue
-			}
-			_ = b.air.SetSystemAlarm(ctx, s.ID, &id)
-			fanOutAlarm(ctx, b.db, id, s.StateTagID, "ACTIVE", s.Kind, s.Severity, msg, v, now)
-		case !fault && s.AlarmEventID != nil:
-			id := *s.AlarmEventID
-			if err := alarms.ClearEvent(ctx, b.db, id, now); err != nil {
-				continue
-			}
-			_ = b.air.SetSystemAlarm(ctx, s.ID, nil)
-			fanOutAlarm(ctx, b.db, id, s.StateTagID, "CLEARED", s.Kind, s.Severity, s.Name+": "+s.Text(v), v, now)
-		}
-	}
-}
-
-// systemCleared clears the alarm of a system being deleted.
-func (b *buildings) systemCleared(ctx context.Context, org int, s *airport.System, alarmID int) {
-	var tag int
-	if b.db.QueryRowContext(ctx, `SELECT tag_id FROM alarm_events WHERE id = $1 AND clear_time IS NULL LIMIT 1`, alarmID).Scan(&tag) != nil {
-		return
-	}
-	now := time.Now()
-	if alarms.ClearEvent(ctx, b.db, alarmID, now) == nil {
-		fanOutAlarm(ctx, b.db, alarmID, tag, "CLEARED", "agl", "warning", "system removed", 0, now)
 	}
 }
 

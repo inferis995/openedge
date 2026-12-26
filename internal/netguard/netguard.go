@@ -1,9 +1,10 @@
 // Package netguard is the policy of every outbound HTTP request whose
 // address an organization (or an administrator) configures: the ERP and SAP
-// connectors, the AODB pull, the webhooks, the Slack and Teams notifications,
-// the InfluxDB export. Without it such a URL can make the server call itself
-// (loopback), the cloud's metadata service (169.254.169.254) or, on a shared
-// server, the LAN behind it: server-side request forgery.
+// connectors, the bookings pull, the webhooks, the Slack and Teams
+// notifications, the InfluxDB export. Without it such a URL can make the
+// server call itself (loopback), the cloud's metadata service
+// (169.254.169.254) or, on a shared server, the LAN behind it: server-side
+// request forgery.
 //
 // The policy (docs/modules/MES.md "Outbound connections"):
 //
@@ -509,8 +510,37 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
 		return &BlockedError{Host: req.URL.Host, Reason: "a redirect to a URL that is not http(s)"}
 	}
+	if !sameServer(via[0].URL, req.URL) {
+		for h := range req.Header {
+			if !public[h] {
+				req.Header.Del(h)
+			}
+		}
+	}
 	return nil
 }
+
+// sameServer says whether a redirect stays on the server it was asked: the
+// same host and port, or the same host's https in place of its http.
+func sameServer(from, to *url.URL) bool {
+	port := func(u *url.URL) string {
+		if p := u.Port(); p != "" {
+			return p
+		}
+		return map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	if !strings.EqualFold(from.Hostname(), to.Hostname()) {
+		return false
+	}
+	return from.Scheme == to.Scheme && port(from) == port(to) ||
+		from.Scheme == "http" && port(from) == "80" && to.Scheme == "https" && port(to) == "443"
+}
+
+// public are the headers a redirect to another server keeps. Any other may
+// be a key given for the first one: net/http drops Authorization and the
+// cookies, not a header with a name of its own.
+var public = map[string]bool{"Accept": true, "Accept-Encoding": true, "Accept-Language": true, "Content-Encoding": true, "Content-Type": true,
+	"Referer": true, "User-Agent": true}
 
 // NewClient is an http.Client under the server's policy.
 func NewClient(timeout time.Duration) *http.Client { return Default.Client(timeout) }

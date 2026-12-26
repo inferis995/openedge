@@ -45,7 +45,7 @@ app, API, i3X, CLI e agenti MCP che lavorano con quell'account.
 
 | | Account limitato |
 |---|---|
-| **Vede e comanda** | gateway, tag, valori dal vivo e storici, trend, allarmi, sinottici, ricette, sequenze, OEE, previsioni, contatori, HACCP dei suoi siti e delle sue aree. Le notifiche sul telefono arrivano solo per i suoi allarmi |
+| **Vede e comanda** | gateway, tag, valori dal vivo e storici, trend, allarmi, sinottici, ricette, sequenze, OEE, previsioni, contatori, risorse prenotate, HACCP dei suoi siti e delle sue aree. Le notifiche sul telefono arrivano solo per i suoi allarmi |
 | **Vede in parte** | un sinottico o una ricetta che tocca anche altre aree si apre senza quella parte e non si può modificare né eseguire |
 | **Vede come tutti** | i documenti dell'organizzazione: ordini di produzione, pianificazione, fermi, manutenzione, qualità, ore, turni, registri NIS2 e inventario OT. Possono nominare macchine di altre aree |
 | **Non ha** | ciò che riguarda l'organizzazione intera: utenti, registro delle attività, rapporti, regole, tag calcolati, importazione ed esportazione dei tag, inventario, impostazioni, collegamento MQTT del browser. Risponde `403` con `"code": "plant_scope"` e la pagina lo dice |

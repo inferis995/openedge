@@ -63,6 +63,7 @@ var (
 	ccp     = map[string]string{"ccp_id": "haccp_ccps"}
 	machine = map[string]string{"asset_id": "assets"}
 	meter   = map[string]string{"meter_id": "energy_meters"}
+	booked  = map[string]string{"resource_id": "resources"}
 )
 
 // Routes is the rule of every authenticated route. A test in core-api checks
@@ -227,7 +228,6 @@ var Routes = []Route{
 
 	// The whole organization, or the whole installation.
 	{Path: "/api/aiops", Access: Whole},
-	{Path: "/api/airport", Access: Whole},
 	{Path: "/api/audit", Access: Whole},
 	{Path: "/api/config", Access: Whole},
 	{Path: "/api/db", Access: Whole},
@@ -247,6 +247,18 @@ var Routes = []Route{
 	{Path: "/api/reports", Access: Whole},
 	{Path: "/api/reports/history.csv", Access: Part, Files: true},
 	{Path: "/api/reports/alarms.csv", Access: Part, Files: true},
+	// What is booked, and when, is its own; the figures, the settings and the
+	// systems the bookings come from are the organization's. A booking names
+	// its resource by a code: the handler looks at whose it is.
+	{Path: "/api/resources", Access: Whole},
+	{Method: "GET", Path: "/api/resources", Access: Part, Rows: "resources"},
+	{Path: "/api/resources/:id", Access: Part, Params: id("resources")},
+	{Path: "/api/resources/bookings", Access: Part},
+	{Method: "GET", Path: "/api/resources/actions", Access: Part, Query: booked, Refs: booked},
+	{Path: "/api/resources/connectors", Access: Whole},
+	{Path: "/api/resources/charges", Access: Whole},
+	{Path: "/api/resources/savings", Access: Whole},
+	{Path: "/api/resources/kpis", Access: Whole},
 	{Path: "/api/security", Access: Whole},
 	{Path: "/api/siem", Access: Whole},
 	{Path: "/api/soe", Access: Whole},

@@ -121,7 +121,7 @@ func TestQuestions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.Direction != forecast.Down || saved.Subject != "punto_1" || saved.Unit != "%" || saved.Place != "Terminal" || saved.Author != "anna" {
+	if saved.Direction != forecast.Down || saved.Subject != "punto_1" || saved.Unit != "%" || saved.Place != "Sede" || saved.Author != "anna" {
 		t.Errorf("saved: %+v", saved)
 	}
 	if o := saved.Answer; o == nil || o.State != forecast.OutlookExpected || math.Abs(inDays(o.P50)-5) > 0.3 {

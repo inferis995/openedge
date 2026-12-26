@@ -201,6 +201,9 @@ func toolSummary(t mcpTool) map[string]interface{} {
 		}
 		pm, _ := p.(map[string]interface{})
 		typ, _ := pm["type"].(string)
+		if several, ok := pm["type"].([]string); ok {
+			typ = strings.Join(several, " or ")
+		}
 		if typ == "" {
 			typ = "any"
 		}

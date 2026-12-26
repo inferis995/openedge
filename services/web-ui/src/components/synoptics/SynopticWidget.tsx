@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next';
 import HtmlWidget, { type HtmlBinding, type HtmlCommand, type HtmlCommandResult, type HtmlRequest, type HtmlRequestResult, valueLabel } from './HtmlWidget';
 import { BoilerSymbol, ChillerSymbol, CoilSymbol, DamperSymbol, DuctSymbol, FilterSymbol, HumidifierSymbol, RecoverySymbol } from './HvacSymbols';
 import { BreakerSymbol, BusbarSymbol, DisconnectorSymbol, LineSymbol, MeterSymbol, TransformerSymbol } from './ElectricalSymbols';
-import { AglSymbol, BhsSymbol } from './AirportSymbols';
-import { AIRPORT_COLORS, airportState } from '@/lib/airportState';
+import { ConveyorSymbol, LightingSymbol, StateMark } from './SystemSymbols';
+import { SYSTEM_COLORS, systemState } from '@/lib/systemState';
 import { ELECTRICAL_COLORS, electricalState } from '@/lib/electricalState';
 
 export interface LiveValue {
@@ -210,8 +210,7 @@ function MotorSymbol({ on, color, showStatus }: { on: boolean; color: string; sh
 // the moving part only moves while the tag says the machine runs, so a stopped
 // fan on the mimic is a stopped fan in the plant.
 
-const SPIN_CSS = `@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-@keyframes belt { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -20; } }`;
+const SPIN_CSS = '@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }';
 
 function FanSymbol({ on, color }: { on: boolean; color: string }) {
     const c = on ? color : '#64748b';
@@ -224,24 +223,6 @@ function FanSymbol({ on, color }: { on: boolean; color: string }) {
                 ))}
             </g>
             <circle cx="50" cy="50" r="6" fill="#0f172a" stroke={c} strokeWidth="2" />
-            <style>{SPIN_CSS}</style>
-        </svg>
-    );
-}
-
-function ConveyorSymbol({ on, color }: { on: boolean; color: string }) {
-    const c = on ? color : '#64748b';
-    return (
-        <svg viewBox="0 0 160 60" className="w-full h-full" preserveAspectRatio="none">
-            <rect x="14" y="16" width="132" height="28" rx="14" fill="#1e293b" stroke={c} strokeWidth="3"
-                strokeDasharray="10 10" style={on ? { animation: 'belt 0.6s linear infinite' } : {}} />
-            {[30, 80, 130].map((x) => (
-                <g key={x} style={on ? { transformOrigin: `${x}px 30px`, animation: 'spin 1.2s linear infinite' } : {}}>
-                    <circle cx={x} cy="30" r="9" fill="#0f172a" stroke={c} strokeWidth="2" />
-                    <line x1={x} y1="22" x2={x} y2="38" stroke={c} strokeWidth="2" />
-                </g>
-            ))}
-            <line x1="14" y1="54" x2="146" y2="54" stroke="#475569" strokeWidth="3" />
             <style>{SPIN_CSS}</style>
         </svg>
     );
@@ -956,13 +937,12 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
             );
         }
         case 'fan':
-        case 'conveyor':
         case 'mixer':
         case 'compressor':
         case 'heater': {
             const on = preview ? true : !badQuality && isOn(n, cfg);
             const color = resolveBinaryColor(on, cfg, alarm);
-            const Sym = { fan: FanSymbol, conveyor: ConveyorSymbol, mixer: MixerSymbol, compressor: CompressorSymbol, heater: HeaterSymbol }[widget.type];
+            const Sym = { fan: FanSymbol, mixer: MixerSymbol, compressor: CompressorSymbol, heater: HeaterSymbol }[widget.type];
             return (
                 <div className={cn('w-full h-full flex flex-col', blinkClass)}>
                     <div className="flex-1 min-h-0"><Sym on={on} color={color} /></div>
@@ -1048,18 +1028,30 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                 </div>
             );
         }
-        case 'agl':
-        case 'bhs': {
-            // Airport systems: the state of the tag, never a command.
-            const state = preview ? 'ok' : airportState(live?.value, live?.quality, cfg.faultValues, cfg.warnValues);
-            const Sym = widget.type === 'agl' ? AglSymbol : BhsSymbol;
-            const text = widget.tagId != null ? valueLabel(valueLabels?.get(widget.tagId), live?.value) : null;
+        case 'lighting':
+        case 'conveyor': {
+            // A conveyor's tag can also be a run bit or a speed, where 2 and 3
+            // are no state: its warning and fault values count only when given.
+            const isConveyor = widget.type === 'conveyor';
+            const state = preview ? 'ok' : systemState(n, live?.quality,
+                cfg.faultValues ?? (isConveyor ? [] : undefined), cfg.warnValues ?? (isConveyor ? [] : undefined));
+            const on = preview || ((state === 'ok' || state === 'warning') && isOn(n, cfg));
+            const color = state === 'ok' || alarm ? resolveBinaryColor(on, { colorOff: '#64748b', ...cfg }, alarm) : SYSTEM_COLORS[state];
+            const Sym = isConveyor ? ConveyorSymbol : LightingSymbol;
+            // The state's name where the tag has one; a bad reading names none.
+            const text = state === 'unknown' ? null
+                : (widget.tagId != null ? valueLabel(valueLabels?.get(widget.tagId), live?.value) : null)
+                ?? (cfg.showStatus && state === 'ok' ? (isConveyor ? (on ? 'RUN' : 'STOP') : (on ? 'ON' : 'OFF')) : null);
             return (
-                <div className={cn('w-full h-full flex flex-col', blinkClass)} title={widget.label}>
-                    <div className="flex-1 min-h-0"><Sym state={state} color={AIRPORT_COLORS[state]} /></div>
+                <div className={cn('w-full h-full flex flex-col', blinkClass)} data-state={state}>
+                    <div className="relative flex-1 min-h-0">
+                        <Sym on={on} color={color} />
+                        {/* On the lamps' light, not on a lamp. */}
+                        <StateMark state={state} className={isConveyor ? 'top-0 right-0' : 'bottom-0 inset-x-0 mx-auto'} />
+                    </div>
                     {(widget.label || text) && (
-                        <span className="text-[9px] text-center truncate" style={{ color: AIRPORT_COLORS[state] }}>
-                            {widget.label}{widget.label && text ? ' · ' : ''}{text ?? ''}
+                        <span className="text-[9px] text-center truncate" style={{ color: text && (on || state !== 'ok') ? color : '#cbd5e1' }}>
+                            {widget.label}{widget.label && text ? ' · ' : ''}{text}
                         </span>
                     )}
                 </div>

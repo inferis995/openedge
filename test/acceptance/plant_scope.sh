@@ -100,6 +100,22 @@ check "the machines a link can point at are its own; the file of all of them is 
 	"$(papi GET '/custom-fields/lookup?entity=machine&q=Macchina') $(names label) $(papi GET /custom-fields/export/machine) $(papi DELETE "/custom-fields/definitions/$PS_FIELD")"
 api DELETE "/custom-fields/definitions/$PS_FIELD" > /dev/null
 
+# Booked resources: a booking names its resource by a code, and switches it on.
+ps_resource() { api POST /resources "{\"code\":\"$1\",\"site_id\":$PSS,\"command_tag_id\":$2,\"enabled\":false}" > /dev/null; made; }
+PRA=$(ps_resource PS-A "$PRUNA")
+PRB=$(ps_resource PS-B "$PRUNB")
+ps_booking() { echo "{\"external_id\":\"$1\",\"resource\":\"$2\",\"start\":\"2027-01-11T09:00:00Z\"}"; }
+api POST /resources/bookings "$(ps_booking PS-1 PS-B)" > /dev/null
+PRBOOK=$(made)
+check "the resources to book are its own; next door is not found, by hand or its plan" "200 ['PS-A'] 200 404 404" \
+	"$(papi GET /resources) $(python3 -c "import json; print([r['code'] for r in json.load(open('$WORK/last.json')) if r['code'].startswith('PS-')])") $(papi PUT "/resources/$PRA/mode" '{"mode":"auto"}') $(papi PUT "/resources/$PRB/mode" '{"mode":"on"}') $(papi GET "/resources/$PRB/plan")"
+check "the bookings next door are not in its list, nor made, changed or moved there; its own are made" "200 [] 403 403 403 201 403" \
+	"$(papi GET '/resources/bookings?resource=ps-b&from=2027-01-01&to=2027-02-01') $(cat "$WORK/last.json") $(papi POST /resources/bookings "$(ps_booking PS-2 ' ps-b')") $(papi PUT "/resources/bookings/$PRBOOK" '{"cancelled":true}') $(papi POST /resources/bookings "$(ps_booking PS-1 PS-A)") $(papi POST /resources/bookings "$(ps_booking PS-3 PS-A)") $(papi PUT "/resources/bookings/$(made)" '{"resource":"PS-B"}')"
+check "what the resources cost and saved is the organization's" "403 403 403" \
+	"$(papi GET /resources/charges) $(papi GET /resources/savings) $(papi GET /resources/connectors)"
+api DELETE "/resources/$PRA" > /dev/null
+api DELETE "/resources/$PRB" > /dev/null
+
 # Alarms by their number, inside the targets of an action; and the figures.
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -q > /dev/null << SQL
 INSERT INTO alarm_events (tag_id, alarm_type, value_at_trigger, severity, status, message) VALUES

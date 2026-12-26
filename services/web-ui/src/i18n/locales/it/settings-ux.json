@@ -201,11 +201,13 @@
       "hide": "Nascondi la chiave",
       "scope": {
         "occupancy": "Calendario",
+        "resources": "Risorse prenotate",
         "special-systems": "Sistemi speciali",
         "edge": "Scatola edge"
       },
       "scope_help": {
         "occupancy": "Un calendario che invia le prenotazioni delle sale.",
+        "resources": "Un sistema che invia le prenotazioni delle risorse: banchine, laboratori, sale.",
         "special-systems": "Una centrale antincendio, antintrusione o accessi che invia i suoi eventi.",
         "edge": "Legge la configurazione dei gateway, password comprese. Il pacchetto di installazione di una scatola ne crea già una."
       }
