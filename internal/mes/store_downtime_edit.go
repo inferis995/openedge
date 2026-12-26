@@ -258,7 +258,8 @@ func (s *Store) DowntimeChanges(ctx context.Context, org int, f *ChangeFilter) (
 	if limit <= 0 || limit > 1000 {
 		limit = 200
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.event_id, c.asset_id, a.name, c.action, c.before, c.after, c.reason, c.by_user, c.at //nolint:gosec // G202: the area filter is made of numbers
+	//nolint:gosec // G202: the area filter is made of numbers
+	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.event_id, c.asset_id, a.name, c.action, c.before, c.after, c.reason, c.by_user, c.at
 		FROM downtime_changes c JOIN assets a ON a.id = c.asset_id
 		WHERE c.org_id = $1 AND ($2::bigint = 0 OR c.event_id = $2) AND ($3 = 0 OR c.asset_id = $3)
 		AND ($4::timestamptz IS NULL OR c.at >= $4) AND ($5::timestamptz IS NULL OR c.at < $5)
@@ -316,7 +317,8 @@ func (s *Store) RecordMicroStop(ctx context.Context, org, asset int, start, end 
 
 // ListMicroStops adds up the micro-stops of a period by machine, most first.
 func (s *Store) ListMicroStops(ctx context.Context, org, asset int, from, to time.Time, plant *plantscope.Scope) ([]MicroStops, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.asset_id, a.name, SUM(m.stops), SUM(m.seconds) FROM downtime_micro_stops m JOIN assets a ON a.id = m.asset_id //nolint:gosec // G202: the area filter is made of numbers
+	//nolint:gosec // G202: the area filter is made of numbers
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.asset_id, a.name, SUM(m.stops), SUM(m.seconds) FROM downtime_micro_stops m JOIN assets a ON a.id = m.asset_id
 		WHERE m.org_id = $1 AND ($2 = 0 OR m.asset_id = $2) AND m.hour >= date_trunc('hour', $3::timestamptz) AND m.hour < $4
 		AND `+plant.Areas("a.area_id")+` GROUP BY m.asset_id, a.name ORDER BY 3 DESC, a.name`, org, asset, from, to)
 	if err != nil {
