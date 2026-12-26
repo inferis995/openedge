@@ -490,8 +490,10 @@ func reassessTitle(t, lang string) string {
 	if suffix == "" {
 		suffix = ", rivalutazione "
 	}
-	if i := strings.Index(t, suffix); i > 0 {
-		t = t[:i]
+	for _, s := range []string{suffix, strings.Replace(suffix, ", ", " — ", 1)} { // the dash was the first form
+		if i := strings.Index(t, s); i > 0 {
+			t = t[:i]
+		}
 	}
 	out := t + suffix + time.Now().Format("2006-01")
 	if len(out) > 200 {

@@ -3,7 +3,16 @@ package reports
 import (
 	"math"
 	"testing"
+	"time"
 )
+
+func textRow(ss ...string) []Cell {
+	out := make([]Cell, len(ss))
+	for i, s := range ss {
+		out[i].Text = s
+	}
+	return out
+}
 
 // A table keeps its layout as long as nothing is cut; when a name or a
 // header is, the width goes where the words are, while there is any.
@@ -56,6 +65,73 @@ func TestWholeWords(t *testing.T) {
 				t.Errorf("%s: %v, want %v", c.name, got, c.want)
 				break
 			}
+		}
+	}
+}
+
+// The columns given to a table hold their numbers and headers whole, at the
+// widths they are then written in.
+func TestFittedWidthsHoldEveryNumber(t *testing.T) {
+	p, err := newPDFWriter(&Document{Language: "it"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab := &Table{Columns: []string{"Voce", "Unità", "Quantità", "Prezzo", "Importo", "IVA", "%"}, Rows: [][]Cell{
+		textRow("Energia elettrica F1", "kWh", "1.234,567", "150,00000", "1.265,43", "22 %", ""),
+		textRow("Quota condominiale", "mese", "1", "1.234.567,89", "1.234.567,89", "≤ 10 %", "–"),
+	}}
+	for _, size := range []float64{7, 9} {
+		widths := p.fittedWidths(columnWidths(p.contentWidth(), tab), tab, size)
+		p.font(true, size)
+		for i, c := range tab.Columns {
+			if ls := p.split(c, c, widths[i]-8); len(ls) != 1 {
+				t.Errorf("at %v the header %q breaks: %q", size, c, ls)
+			}
+		}
+		p.font(false, size)
+		for _, r := range tab.Rows {
+			for i := 1; i < len(r); i++ {
+				if ls := p.split(r[i].Text, r[i].Text, widths[i]-8); len(ls) != 1 {
+					t.Errorf("at %v %q breaks: %q", size, r[i].Text, ls)
+				}
+			}
+		}
+	}
+}
+
+// A line narrower than a letter ends: the library alone goes round for ever,
+// with the server's memory.
+func TestALineNarrowerThanALetter(t *testing.T) {
+	p, err := newPDFWriter(&Document{Language: "it"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.font(true, 9)
+	done := make(chan []string, 1)
+	go func() { done <- p.split("%", "%", 8) }()
+	select {
+	case ls := <-done:
+		if len(ls) != 1 || ls[0] != "%" {
+			t.Errorf("%q", ls)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("it never ends")
+	}
+}
+
+// Every line of a paragraph is written in the font it was wrapped in, also
+// the lines without the letter that asked for the other font.
+func TestALineKeepsItsParagraphsFont(t *testing.T) {
+	p, err := newPDFWriter(&Document{Language: "it"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.font(false, 10)
+	whole := "Rischio, il peso della domanda per la distanza dalla maturità piena, un livello su cinque alla volta. Alto se ≥ 3, medio se ≥ 1,5."
+	for _, l := range p.split(whole, whole, p.contentWidth()) {
+		p.fontFor(whole)
+		if got := p.fit(l, p.contentWidth()); got != l {
+			t.Errorf("cut: %q", got)
 		}
 	}
 }

@@ -56,8 +56,8 @@ type pdfWriter struct {
 	size float64
 }
 
-// RenderPDF draws the document as a PDF.
-func RenderPDF(doc *Document) ([]byte, error) {
+// newPDFWriter opens the document on its first, empty page.
+func newPDFWriter(doc *Document) (*pdfWriter, error) {
 	pdf := &gopdf.GoPdf{}
 	size := *gopdf.PageSizeA4
 	if doc.Landscape {
@@ -76,6 +76,15 @@ func RenderPDF(doc *Document) ([]byte, error) {
 	p := &pdfWriter{pdf: pdf, doc: doc, w: size.W, h: size.H}
 	pdf.AddPage()
 	p.y = pdfMargin
+	return p, nil
+}
+
+// RenderPDF draws the document as a PDF.
+func RenderPDF(doc *Document) ([]byte, error) {
+	p, err := newPDFWriter(doc)
+	if err != nil {
+		return nil, err
+	}
 	if err := p.header(); err != nil {
 		return nil, err
 	}
@@ -86,7 +95,7 @@ func RenderPDF(doc *Document) ([]byte, error) {
 	}
 	p.footers()
 	var buf bytes.Buffer
-	if _, err := pdf.WriteTo(&buf); err != nil {
+	if _, err := p.pdf.WriteTo(&buf); err != nil {
 		return nil, fmt.Errorf("pdf: %w", err)
 	}
 	return buf.Bytes(), nil
@@ -126,9 +135,16 @@ func hasLetters(s string) bool {
 	return true
 }
 
-// split wraps s to a width, in the font it will be written in.
-func (p *pdfWriter) split(s string, width float64) []string {
-	p.fontFor(s)
+// split wraps s, a paragraph of whole, to a width, in the font whole is
+// written in: its lines are then drawn with textOf.
+func (p *pdfWriter) split(s, whole string, width float64) []string {
+	p.fontFor(whole)
+	// The library never ends on a letter wider than the line.
+	for _, r := range s {
+		if w, err := p.pdf.MeasureTextWidth(string(r)); err == nil && w > width {
+			return []string{s}
+		}
+	}
 	lines, err := p.pdf.SplitTextWithWordWrap(s, width)
 	if err != nil || len(lines) == 0 {
 		return []string{s}
@@ -158,7 +174,13 @@ func (p *pdfWriter) ensure(h float64) {
 
 // text writes one line at (x, y), cut with an ellipsis to fit width.
 func (p *pdfWriter) text(x, y, width float64, s string, align int) {
-	p.fontFor(s)
+	p.textOf(x, y, width, s, s, align)
+}
+
+// textOf is text for a line of a longer one: every line of a paragraph is in
+// the font the whole of it asks for, the one it was wrapped in.
+func (p *pdfWriter) textOf(x, y, width float64, s, whole string, align int) {
+	p.fontFor(whole)
 	s = p.fit(s, width)
 	p.pdf.SetXY(x, y)
 	_ = p.pdf.CellWithOption(&gopdf.Rect{W: width, H: 12}, s, gopdf.CellOption{Align: align | gopdf.Top})
@@ -316,9 +338,9 @@ func (p *pdfWriter) paragraphs(text string) {
 	p.font(false, 10)
 	p.color(ink)
 	for _, para := range strings.Split(text, "\n") {
-		for _, l := range p.split(para, p.contentWidth()) {
+		for _, l := range p.split(para, para, p.contentWidth()) {
 			p.ensure(14)
-			p.text(pdfMargin, p.y, p.contentWidth(), l, gopdf.Left)
+			p.textOf(pdfMargin, p.y, p.contentWidth(), l, para, gopdf.Left)
 			p.y += 13
 		}
 	}
@@ -402,7 +424,9 @@ func numericColumns(t *Table) []bool {
 	return numeric
 }
 
-func (p *pdfWriter) row(cells []string, widths []float64, numeric []bool, rowH float64) {
+// row writes a line of cells; whole holds the full texts, of which cells may
+// be one line each.
+func (p *pdfWriter) row(cells, whole []string, widths []float64, numeric []bool, rowH float64) {
 	x := pdfMargin
 	for i, c := range cells {
 		if i >= len(widths) {
@@ -412,7 +436,7 @@ func (p *pdfWriter) row(cells []string, widths []float64, numeric []bool, rowH f
 		if numeric[i] {
 			align = gopdf.Right
 		}
-		p.text(x+4, p.y+2, widths[i]-8, c, align)
+		p.textOf(x+4, p.y+2, widths[i]-8, c, whole[i], align)
 		x += widths[i]
 	}
 	p.y += rowH
@@ -451,7 +475,7 @@ func (p *pdfWriter) table(t *Table) {
 		top := p.y
 		for i, l := range headLines {
 			p.y = top + float64(i)*(size+3)
-			p.row(l, widths, numeric, 0)
+			p.row(l, t.Columns, widths, numeric, 0)
 		}
 		p.y = top + h
 		p.pdf.SetLineWidth(0.8)
@@ -479,7 +503,7 @@ func (p *pdfWriter) table(t *Table) {
 			p.pdf.Line(pdfMargin, p.y-1, pdfMargin+cw, p.y-1)
 			continue
 		}
-		p.row(cells, widths, numeric, rowH)
+		p.row(cells, cells, widths, numeric, rowH)
 		p.pdf.SetStrokeColor(faint[0], faint[1], faint[2])
 		p.pdf.Line(pdfMargin, p.y-1, pdfMargin+cw, p.y-1)
 	}
@@ -491,7 +515,7 @@ func (p *pdfWriter) table(t *Table) {
 func (p *pdfWriter) headerLines(names []string, widths []float64) [][]string {
 	out := [][]string{make([]string, len(names))}
 	for i, name := range names {
-		ls := p.split(name, math.Max(widths[i]-8, 8))
+		ls := p.split(name, name, math.Max(widths[i]-8, 8))
 		if len(ls) > 1 && len(out) == 1 {
 			out = append(out, make([]string, len(names)))
 		}
@@ -515,7 +539,7 @@ func (p *pdfWriter) wrappedRow(cells []string, widths []float64, size float64, h
 		}
 		var ls []string
 		for _, para := range strings.Split(c, "\n") {
-			ls = append(ls, p.split(para, math.Max(widths[i]-8, 8))...)
+			ls = append(ls, p.split(para, c, math.Max(widths[i]-8, 8))...)
 		}
 		if len(ls) > 6 {
 			ls = append(ls[:5], ls[5]+"…")
@@ -534,7 +558,7 @@ func (p *pdfWriter) wrappedRow(cells []string, widths []float64, size float64, h
 	x := pdfMargin
 	for i := range lines {
 		for j, l := range lines[i] {
-			p.text(x+4, p.y+2+float64(j)*lineH, widths[i]-8, l, gopdf.Left)
+			p.textOf(x+4, p.y+2+float64(j)*lineH, widths[i]-8, l, cells[i], gopdf.Left)
 		}
 		x += widths[i]
 	}

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1001,9 +1002,15 @@ func (s *Store) SignRecord(ctx context.Context, org int, id int64) (interface{},
 	if err != nil {
 		return nil, err
 	}
+	// The record's hash is compared for years: a field added to the answer
+	// since the first signatures stays out of it.
+	measures := slices.Clone(r.Countermeasures)
+	for i := range measures {
+		measures[i].ReasonCode, measures[i].ReasonArgs = "", nil
+	}
 	return map[string]interface{}{"number": r.Number, "title": r.Title, "zone": r.ZoneName, "conduit": r.ConduitName, "threat": r.ThreatKey,
 		"likelihood": r.Likelihood, "impacts": r.Impacts, "inherent": r.Result.Inherent, "residual": r.Result.Residual,
-		"residual_band": r.Result.ResidualBand, "countermeasures": r.Countermeasures, "treatment": r.Treatment}, nil
+		"residual_band": r.Result.ResidualBand, "countermeasures": measures, "treatment": r.Treatment}, nil
 }
 
 // ActionInput is a treatment action.
