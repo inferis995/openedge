@@ -94,7 +94,7 @@ func init() {
 		c.Flags().BoolVar(&fwdNoTLS, "no-tls", false, "Plain MQTT (only inside a private network)")
 		c.Flags().StringVar(&fwdUser, "user", "", "Login on that broker")
 		c.Flags().StringVar(&fwdPass, "password", "", "Its password")
-		c.Flags().StringVar(&fwdPrefix, "prefix", "", "Topic prefix, e.g. aeroporto/bms")
+		c.Flags().StringVar(&fwdPrefix, "prefix", "", "Topic prefix, e.g. sede/bms")
 		c.Flags().IntSliceVar(&fwdSites, "site", nil, "Only this site (repeatable); none = every site")
 	}
 	forwardsCmd.AddCommand(forwardsListCmd, forwardsCreateCmd, forwardsTestCmd, forwardsDeleteCmd)

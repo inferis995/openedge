@@ -53,6 +53,18 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Fixed
 
+- **PDF report tables no longer cut a name or a header when there is room.**
+  Every column after the first had the same width; when something would be
+  cut, each column now takes what its words need.
+- **Uploads over 1 MB pass the web server.** The page's nginx kept its default
+  limit and answered 413 to files the API takes (inventories, sheets, evidence,
+  a sensor's batches); it now lets 65 MB through, Zeek logs and archives up to
+  1 GB, and the API's own limits hold.
+- **MCP: every tool that acts on the plant says so.** `activate_scene`,
+  `override_schedule`, `set_bacnet_schedule`, `set_resource_mode` and
+  `confirm_batch_phase` lacked the destructive hint clients ask a confirmation
+  for.
+
 - **History is no longer cut to 90 days by mistake.** Two settings drove the
   same clean-up of `tag_history`. The **System** page sent the older one
   (`db_retention_days`, 90 days by default) on every save, whatever had been
@@ -274,18 +286,18 @@ How this file is kept (docs/development/RELEASES.md):
   `get_occupancy`, `get_occupancy_analytics`.
 - **Special systems supervision** (module `special_systems`, Edifici/BMS
   pack; [docs/modules/SPECIAL_SYSTEMS.md](docs/modules/SPECIAL_SYSTEMS.md)).
-  Fire detection, intrusion, access control, CCTV/VMS, elevators and
-  emergency lighting in one model: points (zones, detectors, doors, cameras,
-  lifts, lamps) whose state comes from a tag of any protocol or from events
-  pushed to a webhook with a JSON mapping (`/api/special-systems/ingest/:key`,
-  API key); states normalized to normal, alarm, fault, disabled, test,
-  isolated (rules by value, bit or wildcard, and the common Italian and
-  English words); ISA-18.2 alarms by priority (fire alarm critical, intrusion
-  high, faults lower); a dashboard per site (active alarms and faults,
-  excluded and isolated points, latest events) with each point's camera
-  (snapshot and links to the VMS; no video here). Read-only by default: a
-  panel command exists only when an administrator enables it, goes through
-  the platform's write path (interlocks, driver acknowledgement) and is
+  Fire detection, intrusion, access control, CCTV/VMS, elevators, emergency
+  lighting and any other system (`other`) in one model: points (zones,
+  detectors, doors, cameras, lifts, lamps) whose state comes from a tag of any
+  protocol or from events pushed to a webhook with a JSON mapping
+  (`/api/special-systems/ingest/:key`, API key); states normalized to normal,
+  alarm, fault, disabled, test, isolated (rules by value, bit or wildcard, and
+  the common Italian and English words); ISA-18.2 alarms by priority (fire
+  alarm critical, intrusion high, faults lower); a dashboard per site (active
+  alarms and faults, excluded and isolated points, latest events) with each
+  point's camera (snapshot and links to the VMS; no video here). Read-only by
+  default: a panel command exists only when an administrator enables it, goes
+  through the platform's write path (interlocks, driver acknowledgement) and is
   audited. Supervisory, not a certified fire system (EN 54 / UNI 9795 stay
   with the panel). Pages **Sistemi speciali** and **Configura sistemi
   speciali**, `openedge special-systems …`, MCP tools
@@ -453,8 +465,8 @@ How this file is kept (docs/development/RELEASES.md):
   and `up -d`.
 
 - **Outbound connections could reach the server itself and the cloud
-  metadata service (SSRF).** The ERP REST connector, the AODB pull, the
-  webhooks, Slack, Teams and InfluxDB called any URL an administrator or an
+  metadata service (SSRF).** The ERP REST connector, the booking connectors,
+  the webhooks, Slack, Teams and InfluxDB called any URL an administrator or an
   organization gave. They now share one policy (`internal/netguard`):
   loopback, link-local, multicast, unspecified and the metadata services
   (`169.254.169.254`, `fd00:ec2::254`) are always refused, private networks
@@ -778,34 +790,40 @@ How this file is kept (docs/development/RELEASES.md):
   (robust regression, robust z-scores, confidence) and flags deviations.
   Replay of a unit's rules on its history. New equipment templates: fan
   coil, VAV box, boiler.
-- **Aeroporti pack** (module `airport`, docs/modules/AIRPORT.md): the flight plan
-  from the AODB (REST pull and push, CSV, field mapping, idempotent,
-  scheduled), gates and bridges pre-conditioned before their flights and
-  switched off after them through audited BACnet writes (or releases) at the
-  gateway's priority, manual override, the saving against the fixed
-  timetable; PCA and 400 Hz sessions attributed to the flights and billed to
-  the airlines; AGL and BHS states as alarms and synoptic symbols (read
-  only); kWh per passenger, bridge availability, fault response times. New
-  equipment templates: boarding bridge with PCA and 400 Hz, AGL circuit, BHS
-  line.
+- **Resources and bookings** (module `resources` in the Edifici/BMS pack,
+  docs/modules/RESOURCES.md): anything a site books, such as meeting rooms,
+  loading bays, hotel rooms, labs, berths or gates. Bookings are entered by
+  hand, read by a connector (CSV file or REST pull, with a field mapping,
+  identifiers joined from several columns and lists with one row per event) or
+  sent with an organization's API key; the same list again changes nothing, and
+  overlaps are told, not refused. Each resource is switched on before its
+  bookings and off after them on a point of any protocol (or released, on
+  BACnet) through the platform's audited write path, with an override by hand
+  for who may write tags. The services used (power, air, any running or power
+  tag) are charged to the booking's customer by energy and time, a use that
+  spans two bookings split between them. Saving against the hours and days the
+  resource would keep without bookings, utilization, availability, kWh per
+  person.
+- New equipment templates: serviced bay (climate, air, power), lighting
+  circuit, conveyor line. New synoptic symbol for a lighting circuit; it and
+  the conveyor show a system's warning and fault states (read only).
 - **CMMS** (module `cmms` in the Produzione pack, requires `maintenance`,
-  docs/modules/CMMS.md): an asset registry linked to machines, HVAC units and gates;
-  work orders from alarms, FDD faults, plans and by hand, with states,
-  priority, assignee, checklist, spare parts with stock, labor hours and
-  costs, photos stored on the server (size limited); plans by calendar, run
-  hours or cycles; the technician's flow in the PWA (`/m/work-orders`);
-  MTBF, MTTR and backlog.
+  docs/modules/CMMS.md): an asset registry linked to machines, HVAC units and
+  booked resources; work orders from alarms, FDD faults, plans and by hand,
+  with states, priority, assignee, checklist, spare parts with stock, labor
+  hours and costs, photos stored on the server (size limited); plans by
+  calendar, run hours or cycles; the technician's flow in the PWA
+  (`/m/work-orders`); MTBF, MTTR and backlog.
 - With the Compliance pack: closing a work order can require an electronic
   signature (`workorder.close`, two-person rule against whoever completed
-  it; record type `cmms_work_order`); the gates' flight-driven commands and
-  releases are refused and audited on a tag whose writes need a signature,
-  and a gate cannot be saved on one.
+  it; record type `cmms_work_order`); the booking-driven commands and releases
+  of a resource are refused and audited on a tag whose writes need a
+  signature, and a resource cannot be saved on one.
 - Namespace: `…/{machine}/_faults` (retained), `…/_events/fault`,
   `…/_events/workorder` (ADR 0001). Report sections `fdd_faults`,
-  `airport_kpis`, `airport_chargeback`, `airport_hvac_savings`,
-  `cmms_summary` and the templates `fdd-faults-by-cost`, `airport-monthly`,
-  `cmms-monthly`. CLI `openedge fdd|airport|cmms`, 19 MCP tools (186 in
-  all).
+  `resource_kpis`, `resource_charges`, `resource_savings`, `cmms_summary` and
+  the templates `fdd-faults-by-cost`, `resources-monthly`, `cmms-monthly`. CLI
+  `openedge fdd|resources|cmms`, 19 MCP tools (186 in all).
 
 - **Compliance pack** (`compliance`: modules `data_integrity`, `esignature`
   — which requires `data_integrity` — and `haccp`, on by default;
@@ -949,8 +967,8 @@ How this file is kept (docs/development/RELEASES.md):
   defaults and their sources and overridable per organization; tariffs by
   band on the report calendars (ARERA F1/F2/F3) with validity and a fixed
   part, costs per meter and cost center, 15-minute profiles; EnPIs (energy
-  per piece, m², passenger, degree-day…) and ISO 50006 baselines fitted by
-  linear or multivariable regression on degree-days from an outdoor
+  per piece, m², visitor, passenger, degree-day…) and ISO 50006 baselines
+  fitted by linear or multivariable regression on degree-days from an outdoor
   temperature tag, production or typed-in series, with R², CV(RMSE),
   acceptance thresholds, daily deviation and CUSUM; Scope 1 and 2 CO₂
   (location- and market-based) exported as CSV or Excel for CSRD; a
@@ -1425,9 +1443,9 @@ How this file is kept (docs/development/RELEASES.md):
 
 - **The web interface has a new structure.** The menu is grouped by what
   you do — Panoramica, Monitoraggio, Impianto, Produzione e qualità,
-  Energia, Edifici e aeroporti, Utility, Manutenzione, Compliance, Report e
-  analisi — with groups that fold (remembered), an unacknowledged-alarm
-  count next to Allarmi and the pages of switched-off modules left out.
+  Energia, Edifici, Utility, Manutenzione, Compliance, Report e analisi —
+  with groups that fold (remembered), an unacknowledged-alarm count next to
+  Allarmi and the pages of switched-off modules left out.
   Every setting is in one **Impostazioni** area (`/settings`) with its own
   menu: Organizzazione, Utenti e permessi, Moduli, Notifiche, Sicurezza,
   Integrazioni, Sistema. The old addresses (`/system?tab=…`, `/users`,

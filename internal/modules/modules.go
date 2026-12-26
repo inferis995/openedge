@@ -69,7 +69,6 @@ const (
 	PackUtility    = "utility"
 	PackEnergy     = "energy"
 	PackQuality    = "quality"
-	PackAirport    = "airport"
 	PackCompliance = "compliance"
 	// PackOTSecurity is "Sicurezza OT e NIS2" (docs/modules/ASSESSMENT.md).
 	PackOTSecurity = "ot_security"
@@ -100,10 +99,9 @@ const (
 	Labor     = "labor"
 	// ISA-88 batch control (docs/modules/BATCH.md).
 	Batch = "batch"
-	// Advanced buildings (docs/modules/BUILDINGS.md, docs/modules/AIRPORT.md, docs/modules/CMMS.md).
-	FDD     = "fdd"
-	Airport = "airport"
-	CMMS    = "cmms"
+	// Advanced buildings (docs/modules/BUILDINGS.md, docs/modules/CMMS.md).
+	FDD  = "fdd"
+	CMMS = "cmms"
 	// The Compliance pack (docs/modules/COMPLIANCE.md).
 	DataIntegrity = "data_integrity"
 	ESignature    = "esignature"
@@ -155,10 +153,15 @@ const BuildingAutomation = "building_automation"
 // export and import (docs/modules/ENGINEERING.md).
 const Engineering = "engineering"
 
+// Resources is what a site books (rooms, bays, berths, gates…), made ready
+// before each booking, with the services used charged to the customer, of the
+// Edifici/BMS pack (docs/modules/RESOURCES.md).
+const Resources = "resources"
+
 // Occupancy is the occupancy of spaces (people counters, presence, access
 // counts, bookings) with its automation hooks and utilization analytics, and
-// SpecialSystems the supervision of fire, intrusion, access, CCTV, elevators
-// and emergency lighting, both of the Edifici/BMS pack
+// SpecialSystems the supervision of fire, intrusion, access, CCTV, elevators,
+// emergency lighting and other systems, both of the Edifici/BMS pack
 // (docs/modules/OCCUPANCY.md, docs/modules/SPECIAL_SYSTEMS.md); TenantBilling
 // the allocation of the meters' consumption to tenants with statements, of
 // the Energia pack (docs/modules/TENANT_BILLING.md).
@@ -186,7 +189,7 @@ var Packs = []Pack{
 		Description: Name{It: "OEE, turni, ricette, manutenzione programmata, KPI di produzione, ordini di produzione, pianificazione, fermi e batch ISA-88.", En: "OEE, shifts, recipes, planned maintenance, production KPIs, production orders, scheduling, downtime and ISA-88 batches."}},
 	{Key: PackBuildings,
 		Name:        Name{It: "Edifici/BMS", En: "Buildings/BMS"},
-		Description: Name{It: "Modelli di apparecchiatura, programmi orari BACnet e diagnostica dei guasti HVAC (FDD) per gli impianti degli edifici, occupazione degli spazi e sistemi speciali.", En: "Equipment templates, BACnet schedules and HVAC fault detection and diagnostics (FDD) for building services, space occupancy and special systems."}},
+		Description: Name{It: "Modelli di apparecchiatura, programmi orari BACnet e diagnostica dei guasti HVAC (FDD) per gli impianti degli edifici, occupazione degli spazi, risorse prenotate e sistemi speciali.", En: "Equipment templates, BACnet schedules and HVAC fault detection and diagnostics (FDD) for building services, space occupancy, booked resources and special systems."}},
 	{Key: PackAnalytics,
 		Name:        Name{It: "Analisi avanzata", En: "Advanced analytics"},
 		Description: Name{It: "Previsioni dei tag e salute delle macchine.", En: "Tag forecasts and machine health."}},
@@ -200,10 +203,6 @@ var Packs = []Pack{
 	{Key: PackQuality,
 		Name:        Name{It: "Qualità", En: "Quality"},
 		Description: Name{It: "Controllo statistico di processo (SPC) e tracciabilità dei lotti.", En: "Statistical process control (SPC) and lot traceability."}},
-	{Key: PackAirport,
-		Name: Name{It: "Aeroporti", En: "Airports"},
-		Description: Name{It: "Piano voli (AODB), climatizzazione dei gate guidata dai voli, PCA e 400 Hz con addebito alle compagnie, AGL e BHS, KPI aeroportuali.",
-			En: "Flight plan (AODB), flight-driven gate HVAC, PCA and 400 Hz with airline chargeback, AGL and BHS, airport KPIs."}},
 	{Key: PackCompliance,
 		Name: Name{It: "Compliance", En: "Compliance"},
 		Description: Name{It: "Audit trail a prova di manomissione, firme elettroniche (21 CFR Part 11, EU GMP Annex 11), conservazione dei dati e HACCP.",
@@ -430,10 +429,16 @@ var Catalog = []Module{
 			En: "State and people count per space from people counters, presence/PIR, access control, Wi-Fi/BLE and bookings, debounced; scenes and time program overrides on a change of state; utilization, peaks, weekday × hour heatmap, under-used spaces and kWh per occupant."},
 		NavPaths:    []string{"/occupancy", "/occupancy/analytics"},
 		APIPrefixes: []string{"/api/occupancy"}},
+	{Key: Resources, Pack: PackBuildings,
+		Name: Name{It: "Risorse e prenotazioni", En: "Resources and bookings"},
+		Description: Name{It: "Tutto ciò che si prenota — sale, banchine di carico, camere, laboratori, ormeggi, gate — con le prenotazioni inserite a mano o lette da un altro sistema (CSV, REST, chiave API): ogni risorsa è preparata prima dell'uso e spenta dopo su punti di qualsiasi protocollo, i servizi usati (energia, aria, qualsiasi tag) sono addebitati al cliente della prenotazione; risparmio rispetto all'orario fisso, utilizzo, disponibilità e kWh per persona.",
+			En: "Anything that is booked — rooms, loading bays, hotel rooms, labs, berths, gates — with the bookings entered by hand or read from another system (CSV, REST, API key): each resource is made ready before use and shut down after on points of any protocol, the services used (power, air, any tag) are charged to the booking's customer; saving against the fixed schedule, utilization, availability and kWh per person."},
+		NavPaths:    []string{"/resources", "/resources/bookings", "/resources/charges"},
+		APIPrefixes: []string{"/api/resources"}},
 	{Key: SpecialSystems, Pack: PackBuildings,
 		Name: Name{It: "Sistemi speciali", En: "Special systems"},
-		Description: Name{It: "Supervisione di rivelazione incendi, antintrusione, controllo accessi, TVCC, ascensori e illuminazione di emergenza: zone e dispositivi da tag di qualsiasi protocollo o da eventi (webhook con mappatura JSON), stati normalizzati, allarmi ISA-18.2 per priorità (incendio prima di intrusione prima di guasto), cruscotto per sito, telecamera collegata all'evento. Sola lettura salvo comandi abilitati e registrati; non sostituisce la centrale certificata EN 54.",
-			En: "Supervision of fire detection, intrusion, access control, CCTV, elevators and emergency lighting: zones and devices from tags of any protocol or from events (webhook with a JSON mapping), normalized states, ISA-18.2 alarms by priority (fire before intrusion before fault), dashboard per site, the related camera on each event. Read-only unless commands are enabled and audited; it does not replace the EN 54 certified panel."},
+		Description: Name{It: "Supervisione di rivelazione incendi, antintrusione, controllo accessi, TVCC, ascensori, illuminazione di emergenza e altri impianti: zone e dispositivi da tag di qualsiasi protocollo o da eventi (webhook con mappatura JSON), stati normalizzati, allarmi ISA-18.2 per priorità (incendio prima di intrusione prima di guasto), cruscotto per sito, telecamera collegata all'evento. Sola lettura salvo comandi abilitati e registrati; non sostituisce la centrale certificata EN 54.",
+			En: "Supervision of fire detection, intrusion, access control, CCTV, elevators, emergency lighting and other systems: zones and devices from tags of any protocol or from events (webhook with a JSON mapping), normalized states, ISA-18.2 alarms by priority (fire before intrusion before fault), dashboard per site, the related camera on each event. Read-only unless commands are enabled and audited; it does not replace the EN 54 certified panel."},
 		NavPaths:    []string{"/special-systems", "/special-systems/config"},
 		APIPrefixes: []string{"/api/special-systems"}},
 
@@ -498,13 +503,6 @@ var Catalog = []Module{
 			En: "Non-conformities from SPC, samples, quarantined lots, operators, customers, suppliers and audits; defect codes, disposition (use as is, rework, repair, scrap, return) that moves the lot, electronic signature; CAPA with 5 Whys, Ishikawa, actions and effectiveness check, 8D report; Pareto and cost of poor quality."},
 		NavPaths:    []string{"/quality/nc", "/quality/capa", "/quality/dashboard", "/settings/modules/quality"},
 		APIPrefixes: []string{"/api/nc", "/api/capa"}},
-	// ---- Aeroporti ---------------------------------------------------------
-	{Key: Airport, Pack: PackAirport,
-		Name: Name{It: "Aeroporto", En: "Airport"},
-		Description: Name{It: "Voli dall'AODB (REST e CSV), gate e pontili pre-condizionati dai voli via BACnet con risparmio stimato, consumi PCA e 400 Hz per volo e compagnia, stati AGL e BHS come allarmi, kWh per passeggero e disponibilità.",
-			En: "Flights from the AODB (REST and CSV), gates and bridges pre-conditioned by the flights over BACnet with the estimated saving, PCA and 400 Hz use per flight and airline, AGL and BHS states as alarms, kWh per passenger and availability."},
-		NavPaths:    []string{"/airport", "/airport/gates", "/airport/chargeback"},
-		APIPrefixes: []string{"/api/airport"}},
 	// ---- Compliance --------------------------------------------------------
 	{Key: DataIntegrity, Pack: PackCompliance,
 		Name: Name{It: "Integrità dei dati", En: "Data integrity"},

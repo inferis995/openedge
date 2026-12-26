@@ -285,8 +285,8 @@ check "SAP service on localhost (resolved) refused" 400 \
 	"$(api POST /erp/connectors '{"name":"SSRF 3","kind":"sap","config":{"sap":{"order_service_url":"http://localhost:18081/x"}}}')"
 check "webhook to the metadata service and to the server itself refused" "400 400" \
 	"$(api POST /organizations/2/webhooks '{"url":"http://169.254.169.254/latest","events":["rule.active"]}') $(api POST /organizations/2/webhooks '{"url":"http://127.0.0.1:18081/api","events":["rule.active"]}')"
-check "AODB pull from the metadata service refused" 400 \
-	"$(api POST /airport/connectors '{"name":"SSRF AODB","kind":"rest","config":{"url":"http://169.254.169.254/latest"},"mapping":{}}')"
+check "a pull of bookings from the metadata service refused" 400 \
+	"$(api POST /resources/connectors '{"name":"SSRF 4","kind":"rest","config":{"url":"http://169.254.169.254/latest"},"mapping":{}}')"
 check "the refusal says why" True "$(python3 -c "import json; print('metadata' in json.load(open('$WORK/last.json'))['error'])")"
 
 # Planned time is the window less the UNION of the non-production stretches:

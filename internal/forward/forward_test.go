@@ -6,7 +6,7 @@ import (
 )
 
 func TestNormalizePrefix(t *testing.T) {
-	for in, want := range map[string]string{"": "", "aeroporto/bms": "aeroporto/bms/", "/x/": "x/", "a/b/": "a/b/"} {
+	for in, want := range map[string]string{"": "", "sede/bms": "sede/bms/", "/x/": "x/", "a/b/": "a/b/"} {
 		if got, err := NormalizePrefix(in); err != nil || got != want {
 			t.Errorf("%q: %q %v", in, got, err)
 		}

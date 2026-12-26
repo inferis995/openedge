@@ -30,8 +30,8 @@ func TestEquipmentMatchAndSynopticAgainstPostgres(t *testing.T) {
 			data_type TEXT, eu_unit TEXT, value_labels JSONB)`,
 		`CREATE TABLE synoptics (id SERIAL PRIMARY KEY, org_id INT, site_id INT, area_id INT, name TEXT, description TEXT,
 			background_color TEXT, canvas_w INT, canvas_h INT, layout JSONB, created_by INT)`,
-		`INSERT INTO organizations (name) VALUES ('Aeroporto'), ('Altro')`,
-		`INSERT INTO sites (org_id, name) VALUES (1, 'Terminal'), (2, 'X')`,
+		`INSERT INTO organizations (name) VALUES ('Azienda'), ('Altro')`,
+		`INSERT INTO sites (org_id, name) VALUES (1, 'Sede'), (2, 'X')`,
 		`INSERT INTO areas (site_id, name) VALUES (1, 'Centrale'), (2, 'Y')`,
 		`INSERT INTO gateways (area_id, name) VALUES (1, 'BMS'), (2, 'Loro')`,
 		`INSERT INTO tags (gateway_id, code, alias, data_type, eu_unit, value_labels) VALUES

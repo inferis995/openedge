@@ -1,6 +1,6 @@
 // The pieces the vertical pages (production, energy, utility, buildings,
-// airport, maintenance, compliance) and the mobile pages share: a KPI tile
-// with its unit, period and formula, a help bubble, the connection banner.
+// maintenance, compliance) and the mobile pages share: a KPI tile with its
+// unit, period and formula, a help bubble, the connection banner.
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Info, ServerOff, WifiOff } from 'lucide-react';

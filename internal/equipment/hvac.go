@@ -1,16 +1,13 @@
 package equipment
 
 // The terminal units and the heat source of a building, next to the AHU and
-// the chiller: fan coil, VAV box, boiler. And the airport library (pack
-// "airport"): the passenger boarding bridge with its preconditioned air
-// (PCA) and 400 Hz ground power unit (GPU), an AGL circuit, a BHS line.
-// HVAC fault detection (internal/fdd) reads the same roles.
-
-// PackAirport is the template pack of the Aeroporti pack.
-const PackAirport = "airport"
+// the chiller: fan coil, VAV box, boiler. HVAC fault detection
+// (internal/fdd) reads the same roles. And what serves the people and the
+// goods in it: a bay with its climate, air and power (a loading bay, a lab,
+// a berth), a lighting circuit, a conveyor line.
 
 func init() {
-	Templates = append(Templates, fanCoil(), vavBox(), boiler(), jetBridge(), aglCircuit(), bhsLine())
+	Templates = append(Templates, fanCoil(), vavBox(), boiler(), servicedBay(), lightingCircuit(), conveyorLine())
 }
 
 var zoneTempRole = Role{ID: "zone_temp", Label: "Temperatura ambiente", LabelEN: "Zone temperature", Kinds: []Kind{Analog}, Required: true,
@@ -112,75 +109,104 @@ func boiler() Template {
 	}
 }
 
-func jetBridge() Template {
+// The names of a bay's services: its climate, its air (compressed or
+// conditioned) and its power supply. The short ones are whole words or start
+// one: a stair holds no air, a return ("ripresa") no socket ("presa").
+const (
+	wordStart   = `(^|[^a-z])`
+	wordEnd     = `([^a-z]|$)`
+	climateName = `(hvac|clima[a-z]*|` + wordStart + `(ahu|uta|vent[a-z]*))`
+	airName     = wordStart + `(air|aria)` + wordEnd
+	supplyName  = `(power.?supply|aliment[a-z]*|corrente|socket|outlet|` + wordStart + `pres[ae]` + wordEnd + `)`
+)
+
+// What a service's point says after the name: that it runs, how much it
+// draws, that it is asked to.
+const (
+	runWord     = `(run|marcia|stat[eou]|on` + end + `)`
+	powerWord   = `(kw|pow|pot)`
+	commandName = `(cmd|comando|command|enable|abil|on.?off|start)`
+)
+
+func servicedBay() Template {
 	val := map[string]interface{}{"decimals": 1}
 	return Template{
-		ID: "jet_bridge", Name: "Pontile d'imbarco con PCA e 400 Hz", NameEN: "Passenger boarding bridge with PCA and 400 Hz", Pack: PackAirport,
-		Description: "Climatizzazione del pontile, aria precondizionata (PCA) e convertitore 400 Hz (GPU): marcia e potenza, disponibilità",
+		ID: "serviced_bay", Name: "Postazione con servizi (clima, aria, corrente)", NameEN: "Serviced bay (climate, air, power)",
+		Description: "Climatizzazione, aria e corrente di una postazione: marcia e potenza di ciascuna, comando del clima, disponibilità",
 		CanvasW:     1100, CanvasH: 460,
 		Static: []Static{
-			{Widget: "label", Label: "Gate", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
-			{Widget: "duct", Label: "Pontile", X: 40, Y: 200, W: 900, H: 44, Config: map[string]interface{}{"ductType": "supply"}},
+			{Widget: "label", Label: "Postazione", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "duct", Label: "Aria", X: 40, Y: 200, W: 620, H: 44, Config: map[string]interface{}{"ductType": "supply"}},
 		},
 		Roles: []Role{
-			w(&Role{ID: "hvac_cmd", Label: "Comando climatizzazione pontile", LabelEN: "Bridge HVAC command", Kinds: []Kind{Binary, Analog, MultiState}, Command: true, Required: true,
-				Patterns: []string{`(hvac|clima|ahu|uta|vent).{0,8}(cmd|com|enable|abil|onoff|start)`, `(bridge|pontil|pbb).{0,8}(hvac|clima)`}},
-				"button", 60, 300, 120, 44, nil),
-			w(&Role{ID: "pca_run", Label: "PCA in marcia", LabelEN: "PCA running", Kinds: []Kind{Binary, MultiState},
-				Patterns: []string{`pca.{0,6}(run|marcia|on|stato|status)`, `precond.{0,10}(run|marcia)`}},
-				"fan", 300, 160, 80, 100, map[string]interface{}{"showStatus": true}),
-			w(&Role{ID: "pca_power", Label: "Potenza PCA", LabelEN: "PCA power", Kinds: []Kind{Analog},
-				Patterns: []string{`pca.{0,6}(kw|pow|pot)`}, Units: []string{"kW", "W"}},
-				"value", 420, 90, 120, 56, val),
-			w(&Role{ID: "gpu_run", Label: "400 Hz in marcia", LabelEN: "400 Hz running", Kinds: []Kind{Binary, MultiState},
-				Patterns: []string{`(gpu|400.?hz|fc400).{0,6}(run|marcia|on|stato|status)`}},
-				"indicator", 620, 170, 60, 60, map[string]interface{}{"colorOn": "#22c55e", "colorOff": "#64748b"}),
-			w(&Role{ID: "gpu_power", Label: "Potenza 400 Hz", LabelEN: "400 Hz power", Kinds: []Kind{Analog},
-				Patterns: []string{`(gpu|400.?hz|fc400).{0,6}(kw|pow|pot)`}, Units: []string{"kW", "W"}},
+			w(&Role{ID: "hvac_cmd", Label: "Comando climatizzazione", LabelEN: "Climate command", Kinds: []Kind{Binary, Analog, MultiState}, Command: true, Required: true,
+				Patterns: []string{climateName + `.{0,8}` + commandName, commandName + `[a-z]*.{0,8}` + climateName}},
+				"button", 80, 300, 120, 44, nil),
+			w(&Role{ID: "hvac_run", Label: "Climatizzazione in marcia", LabelEN: "Climate running", Kinds: []Kind{Binary, MultiState},
+				Patterns: []string{climateName + `.{0,8}` + runWord}},
+				"fan", 100, 170, 80, 100, map[string]interface{}{"showStatus": true}),
+			w(&Role{ID: "hvac_power", Label: "Potenza climatizzazione", LabelEN: "Climate power", Kinds: []Kind{Analog},
+				Patterns: []string{climateName + `.{0,8}` + powerWord}, Units: []string{"kW", "W"}},
+				"value", 80, 90, 120, 56, val),
+			w(&Role{ID: "air_run", Label: "Aria in marcia", LabelEN: "Air supply running", Kinds: []Kind{Binary, MultiState},
+				Patterns: []string{airName + `.{0,14}` + runWord}},
+				"fan", 400, 170, 80, 100, map[string]interface{}{"showStatus": true}),
+			w(&Role{ID: "air_power", Label: "Potenza aria", LabelEN: "Air supply power", Kinds: []Kind{Analog},
+				Patterns: []string{airName + `.{0,14}` + powerWord}, Units: []string{"kW", "W"}},
+				"value", 380, 90, 120, 56, val),
+			w(&Role{ID: "elec_run", Label: "Alimentazione elettrica attiva", LabelEN: "Power supply on", Kinds: []Kind{Binary, MultiState},
+				Patterns: []string{supplyName + `.{0,8}` + runWord}},
+				"indicator", 750, 180, 60, 60, map[string]interface{}{"colorOn": "#22c55e", "colorOff": "#64748b"}),
+			w(&Role{ID: "elec_power", Label: "Potenza alimentazione elettrica", LabelEN: "Power supply load", Kinds: []Kind{Analog},
+				Patterns: []string{supplyName + `.{0,8}` + powerWord}, Units: []string{"kW", "W"}},
 				"value", 720, 90, 120, 56, val),
-			w(&Role{ID: "available", Label: "Pontile disponibile", LabelEN: "Bridge available", Kinds: []Kind{Binary},
-				Patterns: []string{`(avail|dispon|ready|pronto)`}},
-				"indicator", 900, 300, 80, 70, map[string]interface{}{"colorOn": "#22c55e", "colorOff": "#ef4444"}),
+			w(&Role{ID: "available", Label: "Postazione disponibile", LabelEN: "Bay available", Kinds: []Kind{Binary},
+				Patterns: []string{`(avail|dispon|ready|pront[oa])`}},
+				"indicator", 940, 300, 80, 70, map[string]interface{}{"colorOn": "#22c55e", "colorOff": "#ef4444"}),
 		},
 	}
 }
 
-func aglCircuit() Template {
+const lightName = `(light|luc[ei]` + wordEnd + `|illumin|circuit)`
+
+func lightingCircuit() Template {
 	return Template{
-		ID: "agl_circuit", Name: "Circuito AGL (aiuti visivi luminosi)", NameEN: "AGL circuit (airfield ground lighting)", Pack: PackAirport,
-		Description: "Stato del circuito, gradino di luminosità, lampade guaste: in sola lettura",
+		ID: "lighting_circuit", Name: "Circuito di illuminazione", NameEN: "Lighting circuit",
+		Description: "Stato del circuito, livello di luminosità, lampade guaste: in sola lettura",
 		CanvasW:     960, CanvasH: 360,
 		Static: []Static{
-			{Widget: "label", Label: "AGL", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "Illuminazione", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
 		},
 		Roles: []Role{
 			w(&Role{ID: "state", Label: "Stato circuito", LabelEN: "Circuit state", Kinds: []Kind{MultiState, Binary, Analog}, Required: true,
-				Patterns: []string{`(agl|ccr|circ|light|luci).{0,10}(state|stato|status)`, `(state|stato|status)`}},
-				"agl", 80, 120, 120, 120, nil),
-			w(&Role{ID: "step", Label: "Gradino di luminosità", LabelEN: "Brightness step", Kinds: []Kind{Analog, MultiState},
-				Patterns: []string{`(step|gradin|bright|lumin)`}},
+				Patterns: []string{lightName + `.{0,10}(stat[eou]|on` + end + `|acces)`, `stat[eou][a-z]*.{0,4}` + lightName}},
+				"lighting", 80, 120, 120, 120, nil),
+			w(&Role{ID: "step", Label: "Livello di luminosità", LabelEN: "Brightness level", Kinds: []Kind{Analog, MultiState},
+				Patterns: []string{`(step|gradin|bright|luminos|dimm)`}},
 				"value", 300, 120, 120, 56, map[string]interface{}{"decimals": 0}),
 			w(&Role{ID: "lamps_failed", Label: "Lampade guaste", LabelEN: "Failed lamps", Kinds: []Kind{Analog},
-				Patterns: []string{`(lamp|lamps).{0,6}(fail|gua|fault)`}},
+				Patterns: []string{`lamp.{0,6}(fail|gua|fault)`, `(fail|gua|fault)[a-z]*.{0,4}lamp`}},
 				"value", 460, 120, 120, 56, map[string]interface{}{"decimals": 0}),
 		},
 	}
 }
 
-func bhsLine() Template {
+const conveyorName = `(` + sep + `linea?|convey|convogl|nastr|belt|rullier|trasport)`
+
+func conveyorLine() Template {
 	return Template{
-		ID: "bhs_line", Name: "Linea BHS (smistamento bagagli)", NameEN: "BHS line (baggage handling)", Pack: PackAirport,
-		Description: "Stato della linea, bagagli all'ora, inceppamenti: in sola lettura",
+		ID: "conveyor_line", Name: "Linea di trasporto", NameEN: "Conveyor line",
+		Description: "Stato della linea, pezzi all'ora, inceppamenti: in sola lettura",
 		CanvasW:     960, CanvasH: 360,
 		Static: []Static{
-			{Widget: "label", Label: "BHS", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "Linea di trasporto", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
 		},
 		Roles: []Role{
 			w(&Role{ID: "state", Label: "Stato linea", LabelEN: "Line state", Kinds: []Kind{MultiState, Binary, Analog}, Required: true,
-				Patterns: []string{`(bhs|line|linea|conv|nastro).{0,10}(state|stato|status)`, `(state|stato|status)`}},
-				"bhs", 80, 140, 300, 80, nil),
-			w(&Role{ID: "rate", Label: "Bagagli all'ora", LabelEN: "Bags per hour", Kinds: []Kind{Analog},
-				Patterns: []string{`(bag|bagagl|rate|throughput)`}},
+				Patterns: []string{conveyorName + `.{0,10}(stat[eou]|run|marcia)`, `stat[eou][a-z]*.{0,4}` + conveyorName}},
+				"conveyor", 80, 140, 300, 80, map[string]interface{}{"warnValues": []int{2}, "faultValues": []int{3}}),
+			w(&Role{ID: "rate", Label: "Pezzi all'ora", LabelEN: "Items per hour", Kinds: []Kind{Analog},
+				Patterns: []string{`(through.?put|cadenza|rate` + end + `)`, `(coll[io]|pacchi|pezzi|items?|parcels?|pallets?|pcs|pz).{0,5}[^a-z](h|hour|ora)` + end}},
 				"value", 460, 140, 140, 56, map[string]interface{}{"decimals": 0}),
 			w(&Role{ID: "jam", Label: "Inceppamento", LabelEN: "Jam", Kinds: []Kind{Binary},
 				Patterns: []string{`(jam|incepp|block|blocc)`}},

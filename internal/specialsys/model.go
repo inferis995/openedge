@@ -1,8 +1,8 @@
 // Package specialsys is the supervision of a building's special systems
 // ("sistemi speciali", module special_systems, Edifici/BMS pack,
 // docs/modules/SPECIAL_SYSTEMS.md): fire detection, intrusion, access
-// control, CCTV/VMS, elevators and emergency lighting in one normalized
-// model.
+// control, CCTV/VMS, elevators, emergency lighting and any other system
+// that has a state to watch, in one normalized model.
 //
 // A system is made of points (zones, detectors, doors, cameras, lifts,
 // lamps) whose state comes from a tag of any protocol (a Modbus register
@@ -40,10 +40,13 @@ const (
 	KindCCTV              = "cctv"
 	KindElevator          = "elevator"
 	KindEmergencyLighting = "emergency_lighting"
+	// KindOther is a system none of the others describes (a conveyor, a
+	// lighting circuit): nothing about it is assumed.
+	KindOther = "other"
 )
 
 // Kinds in display order (and in order of importance).
-var Kinds = []string{KindFire, KindIntrusion, KindAccess, KindCCTV, KindElevator, KindEmergencyLighting}
+var Kinds = []string{KindFire, KindIntrusion, KindAccess, KindCCTV, KindElevator, KindEmergencyLighting, KindOther}
 
 // ValidKind says whether k is a system kind.
 func ValidKind(k string) bool {

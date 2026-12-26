@@ -861,9 +861,9 @@ Cosa deve configurare il cliente, lato ERP:
 
 Ogni URL che un'organizzazione o un amministratore fornisce alla piattaforma
 — i connettori ERP REST, SAP, Dynamics 365 e Odoo, gli URL dei preset,
-l'URL del token OAuth, la lettura AODB
-(docs/modules/AIRPORT.md), i webhook, Slack, Teams, InfluxDB — segue
-un'unica policy (`internal/netguard`):
+l'URL del token OAuth, i connettori delle prenotazioni
+([RESOURCES.md](RESOURCES.md#i-connettori)), i webhook, Slack, Teams,
+InfluxDB — segue un'unica policy (`internal/netguard`):
 
 - **sempre rifiutati**: loopback (il server stesso), link-local
   (`169.254.0.0/16`, `fe80::/10`), i servizi di metadati del cloud
@@ -874,9 +874,10 @@ un'unica policy (`internal/netguard`):
   `outbound_block_private` è true (`PUT /api/system/settings`, o
   l'interruttore in Impostazioni › Sicurezza, accanto a quello degli
   inoltri MQTT); senza di essa decide `OPENEDGE_OUTBOUND_BLOCK_PRIVATE`:
-  **false on-prem** (l'ERP e l'AODB sono sulla LAN dell'impianto), **true**
-  in `docker-compose.vps.yml` e `docker-compose.coolify.yml` (un server
-  condiviso, dove la LAN che sta dietro non è di nessuno);
+  **false on-prem** (l'ERP e il sistema delle prenotazioni sono sulla LAN
+  dell'impianto), **true** in `docker-compose.vps.yml` e
+  `docker-compose.coolify.yml` (un server condiviso, dove la LAN che sta
+  dietro non è di nessuno);
 - **eccezioni**: `OPENEDGE_OUTBOUND_ALLOW`, dell'operatore del server (una
   variabile d'ambiente, mai di un'organizzazione): CIDR o `ip:port`,
   separati da virgola (un sidecar su questo host: `127.0.0.1:9000`). I

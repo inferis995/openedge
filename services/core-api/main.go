@@ -1456,9 +1456,12 @@ func main() {
 		registerBatch(router, database, reportService)
 		// Production scheduling with the Gantt (docs/modules/SCHEDULING.md).
 		registerScheduling(router, database)
-		// Advanced buildings: HVAC fault detection, the Aeroporti pack, the
-		// CMMS (docs/modules/BUILDINGS.md, docs/modules/AIRPORT.md, docs/modules/CMMS.md).
+		// Advanced buildings: HVAC fault detection, the CMMS
+		// (docs/modules/BUILDINGS.md, docs/modules/CMMS.md).
 		registerBuildings(router, database, mqttClient, haNode)
+		// Booked resources: made ready before each booking, their services
+		// charged (docs/modules/RESOURCES.md).
+		registerResources(router, database, mqttClient, haNode)
 		// Supervisory interlocks and start/stop sequences (docs/modules/SEQUENCES.md).
 		registerSequences(router, database, mqttClient, redisClient, haNode)
 		// Time programs, calendars and scenes on points of any protocol (docs/modules/AUTOMATION.md).
@@ -2366,6 +2369,9 @@ type writeTarget struct {
 	GatewayID int
 	Code      string
 	DataType  string
+	// QuietFailure leaves the audit of a write that fails to the caller (one
+	// that tries again at every round).
+	QuietFailure bool
 }
 
 // sendWrite checks a write the way every other path does (the gateway takes
@@ -2374,6 +2380,11 @@ type writeTarget struct {
 // caller issued it, so a write that sat in a queue upstream expires like any
 // other.
 func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value interface{}, issuedAt int64, via string, orgID int, topic string) error {
+	auditFailure := func(details map[string]interface{}) {
+		if !tag.QuietFailure {
+			audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.write", Success: false, Details: details})
+		}
+	}
 	// Convert the engineering-unit value the caller sent into what the device
 	// expects, exactly as the web UI, recipes and i3X do. This path used to
 	// skip it, so "50" for a tag scaled 0..27648 → 0..100 reached the register
@@ -2388,8 +2399,8 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 	if handlers.Signatures.WriteNeedsSignature(context.Background(), orgID, tag.ID) {
 		err := errors.New("writes to this tag need an electronic signature (Compliance pack): write it from the OpenEdge interface")
 		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, err)
-		audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.write", Success: false, Details: map[string]interface{}{
-			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": err.Error()}})
+		auditFailure(map[string]interface{}{
+			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": err.Error()})
 		return err
 	}
 	deviceValue, scaleErr := handlers.ToDeviceValue(context.Background(), db, tag.ID, value)
@@ -2400,8 +2411,8 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 	// The interlocks protecting the tag (docs/modules/SEQUENCES.md).
 	if ierr := handlers.CheckInterlocks(context.Background(), tag.ID, value, fmt.Sprintf("%s:org-%d", via, orgID)); ierr != nil {
 		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, ierr)
-		audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.write", Success: false, Details: map[string]interface{}{
-			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": ierr.Error()}})
+		auditFailure(map[string]interface{}{
+			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": ierr.Error()})
 		return ierr
 	}
 
@@ -2432,7 +2443,7 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 	if err := mqttClient.Publish(driverTopic, string(cmdPayload)); err != nil {
 		log.Printf("[WRITE CMD] Failed to publish to driver: %v", err)
 		details["error"] = err.Error()
-		audit.LogSystem(db, source, audit.Entry{Action: "tag.write", Success: false, Details: details})
+		auditFailure(details)
 		return err
 	}
 	audit.LogSystem(db, source, audit.Entry{Action: "tag.write", Success: true, Details: details})

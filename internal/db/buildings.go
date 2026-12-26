@@ -12,16 +12,16 @@ import (
 //     the rules watch (template, role → tag bindings, parameters, the
 //     learned model), the rule instances (each one an automation rule of
 //     the rules engine) and the faults they raise.
-//   - Airport (docs/modules/AIRPORT.md): settings, gates and stands with their HVAC
-//     and ground power points, flights from the AODB, AODB connectors, the
-//     HVAC commands sent, AGL and BHS systems.
+//   - Resources (docs/modules/RESOURCES.md): settings, the services charged,
+//     the resources with their points, their bookings, the systems those are
+//     read from and the commands sent.
 //   - CMMS (docs/modules/CMMS.md): assets, spare parts, work orders with their
 //     checklist, parts, labor, photos and history, maintenance plans.
 //
 // Every table carries org_id (or hangs from one that does). Idempotent: run
 // at every start from runAutoMigrations.
 func MigrateBuildings(ctx context.Context, db *sql.DB) {
-	for _, group := range [][]string{fddTables, airportTables, cmmsTables} {
+	for _, group := range [][]string{fddTables, resourceTables, cmmsTables} {
 		for _, q := range group {
 			if _, err := db.ExecContext(ctx, q); err != nil {
 				log.Printf("Warning: buildings migration: %v", err)
@@ -100,75 +100,97 @@ var fddTables = []string{
 	`CREATE INDEX IF NOT EXISTS idx_fdd_faults_equipment ON fdd_faults (equipment_id, rule_key, status)`,
 }
 
-var airportTables = []string{
-	`CREATE TABLE IF NOT EXISTS airport_settings (
-		org_id             INT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
-		timezone           TEXT NOT NULL DEFAULT 'Europe/Rome',
-		lead_min           DOUBLE PRECISION NOT NULL DEFAULT 45 CHECK (lead_min >= 0 AND lead_min <= 720),
-		lag_min            DOUBLE PRECISION NOT NULL DEFAULT 15 CHECK (lag_min >= 0 AND lag_min <= 720),
-		arrival_dwell_min  DOUBLE PRECISION NOT NULL DEFAULT 30 CHECK (arrival_dwell_min >= 0 AND arrival_dwell_min <= 720),
-		boarding_min       DOUBLE PRECISION NOT NULL DEFAULT 60 CHECK (boarding_min >= 0 AND boarding_min <= 720),
-		merge_gap_min      DOUBLE PRECISION NOT NULL DEFAULT 20 CHECK (merge_gap_min >= 0 AND merge_gap_min <= 720),
-		price_eur_kwh      DOUBLE PRECISION NOT NULL DEFAULT 0.20 CHECK (price_eur_kwh >= 0),
-		pca_rate_per_hour  DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (pca_rate_per_hour >= 0),
-		gpu_rate_per_hour  DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (gpu_rate_per_hour >= 0),
-		energy_tag_id      INT REFERENCES tags(id) ON DELETE SET NULL,
-		currency           TEXT NOT NULL DEFAULT 'EUR',
-		updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+// resourceTables are the module resources (docs/modules/RESOURCES.md).
+var resourceTables = []string{
+	`CREATE TABLE IF NOT EXISTS resource_settings (
+		org_id        INT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+		timezone      TEXT NOT NULL DEFAULT 'Europe/Rome',
+		lead_min      DOUBLE PRECISION NOT NULL DEFAULT 30 CHECK (lead_min >= 0),
+		lag_min       DOUBLE PRECISION NOT NULL DEFAULT 10 CHECK (lag_min >= 0),
+		default_min   DOUBLE PRECISION NOT NULL DEFAULT 60 CHECK (default_min > 0),
+		merge_gap_min DOUBLE PRECISION NOT NULL DEFAULT 20 CHECK (merge_gap_min >= 0),
+		price_kwh     DOUBLE PRECISION NOT NULL DEFAULT 0.20 CHECK (price_kwh >= 0),
+		energy_tag_id INT REFERENCES tags(id) ON DELETE SET NULL,
+		currency      TEXT NOT NULL DEFAULT 'EUR',
+		updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 	)`,
-	`CREATE TABLE IF NOT EXISTS airport_gates (
-		id              SERIAL PRIMARY KEY,
-		org_id          INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-		code            TEXT NOT NULL CHECK (length(code) BETWEEN 1 AND 32),
-		name            TEXT NOT NULL DEFAULT '',
-		kind            TEXT NOT NULL DEFAULT 'gate' CHECK (kind IN ('gate','stand')),
-		site_id         INT REFERENCES sites(id) ON DELETE SET NULL,
-		hvac_tag_id     INT REFERENCES tags(id) ON DELETE SET NULL,
-		hvac_on_value   DOUBLE PRECISION NOT NULL DEFAULT 1,
-		hvac_off_value  DOUBLE PRECISION NOT NULL DEFAULT 0,
-		off_mode        TEXT NOT NULL DEFAULT 'write' CHECK (off_mode IN ('write','release')),
-		lead_min        DOUBLE PRECISION CHECK (lead_min IS NULL OR (lead_min >= 0 AND lead_min <= 720)),
-		lag_min         DOUBLE PRECISION CHECK (lag_min IS NULL OR (lag_min >= 0 AND lag_min <= 720)),
-		hvac_kw         DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (hvac_kw >= 0),
-		fixed_start     TEXT NOT NULL DEFAULT '05:00',
-		fixed_end       TEXT NOT NULL DEFAULT '23:00',
-		pca_run_tag_id  INT REFERENCES tags(id) ON DELETE SET NULL,
-		pca_power_tag_id INT REFERENCES tags(id) ON DELETE SET NULL,
-		gpu_run_tag_id  INT REFERENCES tags(id) ON DELETE SET NULL,
-		gpu_power_tag_id INT REFERENCES tags(id) ON DELETE SET NULL,
-		avail_tag_id    INT REFERENCES tags(id) ON DELETE SET NULL,
-		mode            TEXT NOT NULL DEFAULT 'auto' CHECK (mode IN ('auto','on','off')),
-		mode_until      TIMESTAMPTZ,
-		mode_by         TEXT NOT NULL DEFAULT '',
-		hvac_state      TEXT NOT NULL DEFAULT '',
-		hvac_changed_at TIMESTAMPTZ,
-		enabled         BOOLEAN NOT NULL DEFAULT TRUE,
-		created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	`CREATE TABLE IF NOT EXISTS resource_services (
+		id            SERIAL PRIMARY KEY,
+		org_id        INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+		code          TEXT NOT NULL CHECK (length(code) BETWEEN 1 AND 64),
+		name          TEXT NOT NULL DEFAULT '',
+		rate_per_hour DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (rate_per_hour >= 0),
+		price_kwh     DOUBLE PRECISION CHECK (price_kwh >= 0),
+		run_threshold_kw DOUBLE PRECISION NOT NULL DEFAULT 0.5 CHECK (run_threshold_kw >= 0),
+		created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 		UNIQUE (org_id, code)
 	)`,
-	`CREATE TABLE IF NOT EXISTS airport_flights (
-		id            BIGSERIAL PRIMARY KEY,
-		org_id        INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-		flight        TEXT NOT NULL CHECK (length(flight) BETWEEN 1 AND 16),
-		direction     TEXT NOT NULL CHECK (direction IN ('A','D')),
-		sched_date    DATE NOT NULL,
-		airline       TEXT NOT NULL DEFAULT '',
-		gate          TEXT NOT NULL DEFAULT '',
-		stand         TEXT NOT NULL DEFAULT '',
-		aircraft_type TEXT NOT NULL DEFAULT '',
-		scheduled     TIMESTAMPTZ NOT NULL,
-		estimated     TIMESTAMPTZ,
-		actual        TIMESTAMPTZ,
-		passengers    INT CHECK (passengers IS NULL OR passengers >= 0),
-		status        TEXT NOT NULL DEFAULT '',
-		source        TEXT NOT NULL DEFAULT 'manual',
-		connector_id  INT,
-		updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-		created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-		UNIQUE (org_id, flight, direction, sched_date)
+	`CREATE TABLE IF NOT EXISTS resources (
+		id               SERIAL PRIMARY KEY,
+		org_id           INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+		code             TEXT NOT NULL CHECK (length(code) BETWEEN 1 AND 64),
+		name             TEXT NOT NULL DEFAULT '',
+		kind             TEXT NOT NULL DEFAULT '',
+		site_id          INT REFERENCES sites(id) ON DELETE SET NULL,
+		command_tag_id   INT REFERENCES tags(id) ON DELETE SET NULL,
+		on_value         DOUBLE PRECISION NOT NULL DEFAULT 1,
+		off_value        DOUBLE PRECISION NOT NULL DEFAULT 0,
+		off_mode         TEXT NOT NULL DEFAULT 'write' CHECK (off_mode IN ('write','release')),
+		lead_min         DOUBLE PRECISION CHECK (lead_min >= 0),
+		lag_min          DOUBLE PRECISION CHECK (lag_min >= 0),
+		power_kw         DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (power_kw >= 0),
+		fixed_start      TEXT NOT NULL DEFAULT '05:00',
+		fixed_end        TEXT NOT NULL DEFAULT '23:00',
+		fixed_days       INT[] NOT NULL DEFAULT '{0,1,2,3,4,5,6}',
+		avail_tag_id     INT REFERENCES tags(id) ON DELETE SET NULL,
+		mode             TEXT NOT NULL DEFAULT 'auto' CHECK (mode IN ('auto','on','off')),
+		mode_until       TIMESTAMPTZ,
+		mode_by          TEXT NOT NULL DEFAULT '',
+		state            TEXT NOT NULL DEFAULT '',
+		state_changed_at TIMESTAMPTZ,
+		enabled          BOOLEAN NOT NULL DEFAULT TRUE,
+		created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		UNIQUE (org_id, code)
 	)`,
-	`CREATE INDEX IF NOT EXISTS idx_airport_flights_time ON airport_flights (org_id, scheduled)`,
-	`CREATE TABLE IF NOT EXISTS airport_connectors (
+	// One resource for each point commanded: two would switch it off under
+	// each other.
+	`CREATE UNIQUE INDEX IF NOT EXISTS idx_resources_command_tag ON resources (command_tag_id) WHERE command_tag_id IS NOT NULL`,
+	`CREATE TABLE IF NOT EXISTS resource_service_points (
+		resource_id  INT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+		service_id   INT NOT NULL REFERENCES resource_services(id) ON DELETE CASCADE,
+		run_tag_id   INT REFERENCES tags(id) ON DELETE SET NULL,
+		power_tag_id INT REFERENCES tags(id) ON DELETE SET NULL,
+		PRIMARY KEY (resource_id, service_id)
+	)`,
+	// A booking names its resource by code: it may come before the resource
+	// is configured. from_at and to_at are when it takes it, worked out from
+	// the times it carries (internal/resources, Booking.Occupied).
+	`CREATE TABLE IF NOT EXISTS resource_bookings (
+		id              BIGSERIAL PRIMARY KEY,
+		org_id          INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+		external_id     TEXT NOT NULL CHECK (length(external_id) BETWEEN 1 AND 200),
+		title           TEXT NOT NULL DEFAULT '',
+		resource        TEXT NOT NULL DEFAULT '',
+		customer        TEXT NOT NULL DEFAULT '',
+		people          INT CHECK (people >= 0),
+		status          TEXT NOT NULL DEFAULT '',
+		cancelled       BOOLEAN NOT NULL DEFAULT FALSE,
+		start_at        TIMESTAMPTZ,
+		end_at          TIMESTAMPTZ,
+		estimated_start TIMESTAMPTZ,
+		estimated_end   TIMESTAMPTZ,
+		actual_start    TIMESTAMPTZ,
+		actual_end      TIMESTAMPTZ,
+		from_at         TIMESTAMPTZ NOT NULL,
+		to_at           TIMESTAMPTZ NOT NULL CHECK (to_at > from_at),
+		source          TEXT NOT NULL DEFAULT 'manual',
+		created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		UNIQUE (org_id, external_id)
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_resource_bookings_time ON resource_bookings (org_id, to_at)`,
+	`CREATE INDEX IF NOT EXISTS idx_resource_bookings_resource ON resource_bookings (org_id, resource, to_at)`,
+	`CREATE TABLE IF NOT EXISTS resource_connectors (
 		id          SERIAL PRIMARY KEY,
 		org_id      INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
 		name        TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
@@ -182,31 +204,22 @@ var airportTables = []string{
 		created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 		UNIQUE (org_id, name)
 	)`,
-	`CREATE TABLE IF NOT EXISTS airport_hvac_actions (
-		id         BIGSERIAL PRIMARY KEY,
-		org_id     INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-		gate_id    INT NOT NULL REFERENCES airport_gates(id) ON DELETE CASCADE,
-		action     TEXT NOT NULL CHECK (action IN ('on','off')),
-		reason     TEXT NOT NULL DEFAULT '',
-		flight_id  BIGINT,
-		ok         BOOLEAN NOT NULL DEFAULT FALSE,
-		detail     TEXT NOT NULL DEFAULT '',
-		at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+	`CREATE TABLE IF NOT EXISTS resource_actions (
+		id          BIGSERIAL PRIMARY KEY,
+		org_id      INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+		resource_id INT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+		action      TEXT NOT NULL CHECK (action IN ('on','off')),
+		reason      TEXT NOT NULL DEFAULT '',
+		booking_id  BIGINT,
+		ok          BOOLEAN NOT NULL DEFAULT FALSE,
+		detail      TEXT NOT NULL DEFAULT '',
+		attempts    INT NOT NULL DEFAULT 1,
+		at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		-- The tag it went to; released: the point was given back, not written.
+		command_tag_id INT,
+		released    BOOLEAN NOT NULL DEFAULT FALSE
 	)`,
-	`CREATE INDEX IF NOT EXISTS idx_airport_hvac_actions_gate ON airport_hvac_actions (gate_id, at DESC)`,
-	`CREATE TABLE IF NOT EXISTS airport_systems (
-		id             SERIAL PRIMARY KEY,
-		org_id         INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-		kind           TEXT NOT NULL CHECK (kind IN ('agl','bhs')),
-		name           TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
-		state_tag_id   INT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
-		fault_values   DOUBLE PRECISION[] NOT NULL DEFAULT '{}',
-		state_texts    JSONB NOT NULL DEFAULT '{}',
-		severity       TEXT NOT NULL DEFAULT 'warning',
-		alarm_event_id INT,
-		created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-		UNIQUE (org_id, kind, name)
-	)`,
+	`CREATE INDEX IF NOT EXISTS idx_resource_actions_resource ON resource_actions (resource_id, at DESC)`,
 }
 
 var cmmsTables = []string{
@@ -226,7 +239,7 @@ var cmmsTables = []string{
 		location          TEXT NOT NULL DEFAULT '',
 		machine_id        INT REFERENCES assets(id) ON DELETE SET NULL,
 		equipment_id      INT REFERENCES fdd_equipment(id) ON DELETE SET NULL,
-		gate_id           INT REFERENCES airport_gates(id) ON DELETE SET NULL,
+		resource_id       INT REFERENCES resources(id) ON DELETE SET NULL,
 		manufacturer      TEXT NOT NULL DEFAULT '',
 		model             TEXT NOT NULL DEFAULT '',
 		serial            TEXT NOT NULL DEFAULT '',

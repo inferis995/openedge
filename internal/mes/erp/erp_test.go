@@ -37,6 +37,23 @@ func TestParseCSVWithMapping(t *testing.T) {
 	}
 }
 
+// Between tabs an empty cell is empty: it does not take the next one's value.
+func TestParseTabSeparated(t *testing.T) {
+	m := &Mapping{Orders: map[string]string{FieldCode: "OdP", FieldItem: "Articolo", FieldMachine: "Macchina"}}
+	recs, err := ParseCSV(strings.NewReader("OdP\tArticolo\tMacchina\nOP-1\t\tPressa 1\n"), '\t', m)
+	if err != nil || len(recs) != 1 || recs[0][FieldItem] != "" || recs[0][FieldMachine] != "Pressa 1" {
+		t.Fatalf("%v %v", recs, err)
+	}
+}
+
+func TestParseTimeWithoutAValue(t *testing.T) {
+	for _, s := range []string{"", "/Date(", "/Date()/", "/Date(x)/"} {
+		if at, err := ParseTime(s, "", time.UTC); err == nil {
+			t.Errorf("%q read as %v", s, at)
+		}
+	}
+}
+
 func TestParseJSONOData(t *testing.T) {
 	doc := `{"d":{"results":[{"OrderNumber":"4711","Material":"M-1","Qty":"25","Start":"/Date(1796630400000)/","Work":{"Center":"WC1"}},
 		{"OrderNumber":"4712","Material":"M-2","Qty":10}]}}`

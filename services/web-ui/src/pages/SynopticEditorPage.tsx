@@ -35,7 +35,20 @@ import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 
 // Symbols that show a running/stopped state, like the pump and the motor.
-const BINARY_SYMBOLS: string[] = ['fan', 'conveyor', 'mixer', 'compressor', 'heater'];
+const BINARY_SYMBOLS: string[] = ['fan', 'conveyor', 'mixer', 'compressor', 'heater', 'lighting'];
+
+// Numbers separated by commas. It keeps the text as typed: a comma just typed
+// is not a value yet. Nothing typed gives undefined, the symbol's own default.
+function NumberListInput({ value, placeholder, onChange }: { value: unknown; placeholder: string; onChange: (values?: number[]) => void }) {
+    const [text, setText] = useState(Array.isArray(value) ? value.join(', ') : '');
+    return (
+        <Input className="h-10 sm:h-8 text-xs" value={text} placeholder={placeholder} onChange={e => {
+            setText(e.target.value);
+            const values = e.target.value.split(/[\s,;]+/).filter(Boolean).map(Number).filter(Number.isFinite);
+            onChange(values.length ? values : undefined);
+        }} />
+    );
+}
 
 // Tag picker for the properties panel: a filter box plus a native select.
 // The previous Popover+Command combobox often swallowed taps on touch
@@ -1543,6 +1556,19 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                     <div className="grid gap-1">
                                         <Label className="text-xs">{tr('synopticEditor.on_value')}</Label>
                                         <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.config?.onValue ?? 1} onChange={e => patchConfig(selected.id, { onValue: numOr(e.target.value, 1) })} />
+                                    </div>
+                                )}
+
+                                {(selected.type === 'lighting' || selected.type === 'conveyor') && (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        {([['warnValues', 'warn_values', '2'], ['faultValues', 'fault_values', '3']] as const).map(([key, label, usual]) => (
+                                            <div key={key} className="grid gap-1">
+                                                <Label className="text-xs">{tr(`synopticEditor.${label}`)}</Label>
+                                                <NumberListInput key={selected.id} value={selected.config?.[key]}
+                                                    placeholder={selected.type === 'lighting' ? usual : ''}
+                                                    onChange={values => patchConfig(selected.id, { [key]: values })} />
+                                            </div>
+                                        ))}
                                     </div>
                                 )}
 

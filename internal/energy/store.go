@@ -523,7 +523,7 @@ const (
 )
 
 // Variable is something that explains consumption, one value a day: the
-// normalizing variable of an EnPI (pieces, m², passengers) or a driver of a
+// normalizing variable of an EnPI (pieces, m², people) or a driver of a
 // baseline (degree-days, production).
 type Variable struct {
 	ID        int      `json:"id"`
@@ -715,7 +715,7 @@ func (st *Store) Values(ctx context.Context, org, id int, from, to string) ([]Da
 // ---- EnPIs --------------------------------------------------------------------
 
 // EnPI is an energy performance indicator: the energy of a set of meters,
-// divided by a variable (kWh/piece, kWh/m², kWh/passenger) or alone.
+// divided by a variable (kWh/piece, kWh/m², kWh/person) or alone.
 type EnPI struct {
 	ID          int    `json:"id"`
 	OrgID       int    `json:"org_id"`

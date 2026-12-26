@@ -220,7 +220,8 @@ func ParseCSV(r io.Reader, delim rune, m *Mapping) ([]Record, error) {
 	cr := csv.NewReader(r)
 	cr.Comma = delim
 	cr.FieldsPerRecord = -1
-	cr.TrimLeadingSpace = true
+	// Between tabs, a cell that starts with one is an empty cell.
+	cr.TrimLeadingSpace = delim != '\t'
 	header, err := cr.Read()
 	if err != nil {
 		return nil, fmt.Errorf("reading the header: %w", err)
@@ -454,8 +455,8 @@ type Order struct {
 
 // TimeLayouts are the date formats an import understands, after the
 // connector's own.
-var TimeLayouts = []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02 15:04",
-	"2006-01-02", "02/01/2006 15:04", "02/01/2006", "/Date"}
+var TimeLayouts = []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04:05", "2006-01-02 15:04",
+	"2006-01-02", "02/01/2006 15:04:05", "02/01/2006 15:04", "02/01/2006"}
 
 // ParseNumber reads 1234.5, 1234,5 and 1.234,5.
 func ParseNumber(s string) (float64, error) {
@@ -475,6 +476,9 @@ func ParseTime(s, layout string, loc *time.Location) (time.Time, error) {
 	s = strings.TrimSpace(s)
 	if strings.HasPrefix(s, "/Date(") {
 		inner := strings.TrimSuffix(strings.TrimPrefix(s, "/Date("), ")/")
+		if inner == "" {
+			return time.Time{}, fmt.Errorf("unreadable date %q", s)
+		}
 		if i := strings.IndexAny(inner[1:], "+-"); i >= 0 {
 			inner = inner[:i+1]
 		}

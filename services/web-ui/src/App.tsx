@@ -48,9 +48,9 @@ import SchedulingSettingsPage from '@/pages/settings/SchedulingSettingsPage';
 import CustomFieldsPage from '@/pages/settings/CustomFieldsPage';
 import FddPage from '@/pages/FddPage';
 import FddEquipmentPage from '@/pages/FddEquipmentPage';
-import AirportPage from '@/pages/AirportPage';
-import AirportGatesPage from '@/pages/AirportGatesPage';
-import AirportChargebackPage from '@/pages/AirportChargebackPage';
+import ResourcesPage from '@/pages/ResourcesPage';
+import ResourceBookingsPage from '@/pages/ResourceBookingsPage';
+import ResourceChargesPage from '@/pages/ResourceChargesPage';
 import CmmsPage from '@/pages/CmmsPage';
 import CmmsAssetsPage from '@/pages/CmmsAssetsPage';
 import CmmsPartsPage from '@/pages/CmmsPartsPage';
@@ -257,9 +257,9 @@ function App() {
                     <Route path="/cmms/parts" element={<CmmsPartsPage />} />
                     <Route path="/fdd" element={<FddPage />} />
                     <Route path="/fdd/equipment" element={<FddEquipmentPage />} />
-                    <Route path="/airport" element={<AirportPage />} />
-                    <Route path="/airport/gates" element={<AirportGatesPage />} />
-                    <Route path="/airport/chargeback" element={<AirportChargebackPage />} />
+                    <Route path="/resources" element={<ResourcesPage />} />
+                    <Route path="/resources/bookings" element={<ResourceBookingsPage />} />
+                    <Route path="/resources/charges" element={<ResourceChargesPage />} />
                     <Route path="/kpis" element={<CustomKPIsPage />} />
                     <Route path="/production-orders" element={<ProductionOrdersPage />} />
                     <Route path="/production-orders/:id" element={<ProductionOrdersPage />} />

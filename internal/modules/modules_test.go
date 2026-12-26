@@ -78,8 +78,7 @@ func TestCoreAndPacks(t *testing.T) {
 	want := map[string][]string{
 		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime, Batch, Scheduling, CMMS, Labor, ShiftLog},
 		PackQuality:    {Quality, Traceability, QualityNC},
-		PackBuildings:  {Equipment, Schedules, FDD, Sequences, BuildingAutomation, Engineering, Occupancy, SpecialSystems},
-		PackAirport:    {Airport},
+		PackBuildings:  {Equipment, Schedules, FDD, Sequences, BuildingAutomation, Engineering, Occupancy, Resources, SpecialSystems},
 		PackUtility:    {Grid, Water, Renewables, SOE},
 		PackAnalytics:  {Forecast},
 		PackEnergy:     {Energy, TenantBilling},
@@ -168,7 +167,7 @@ func TestResolve(t *testing.T) {
 		{"bulk engineering off alone", nil, nil, []string{Engineering}, []string{Engineering}},
 		{"fdd on brings equipment back", []string{Equipment, FDD}, []string{FDD}, nil, []string{}},
 		{"maintenance off takes the cmms", nil, nil, []string{Maintenance}, []string{Maintenance, CMMS}},
-		{"the Aeroporti pack off alone", nil, nil, []string{Airport}, []string{Airport}},
+		{"the booked resources off alone", nil, nil, []string{Resources}, []string{Resources}},
 		{"energy off takes tenant billing", nil, nil, []string{Energy}, []string{Energy, TenantBilling}},
 		{"tenant billing on brings energy back", []string{Energy, TenantBilling}, []string{TenantBilling}, nil, []string{}},
 		{"the audit trail off takes the signatures", nil, nil, []string{DataIntegrity}, []string{DataIntegrity, ESignature}},
