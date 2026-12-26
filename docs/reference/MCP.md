@@ -77,7 +77,7 @@ Con `--mode` (o `OPENEDGE_MCP_MODE`) si sceglie cosa vede l'agente.
 | Modalità | Tool offerti | Peso di `tools/list` |
 |---|---|---|
 | `code` (predefinita) | `search` ed `execute` | circa 2,6 KB, 650 token |
-| `tools` | un tool per operazione, 378 tool | circa 250 KB, 62.000 token |
+| `tools` | un tool per operazione, 378 tool | circa 270 KB, 68.000 token |
 | `all` | entrambi | la somma |
 
 **Code mode** segue l'approccio descritto da
