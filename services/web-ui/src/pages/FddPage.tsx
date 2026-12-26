@@ -23,6 +23,7 @@ import { activeCost, apiError, duration, money, num, sortFaults } from '@/lib/bu
 import { fmtWhen } from '@/lib/mesFormat';
 import { severityPriority } from '@/lib/status';
 import { cn } from '@/lib/utils';
+import { livePoll } from '@/lib/livePoll';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useOrgModules } from '@/hooks/useOrgModules';
 
@@ -121,7 +122,7 @@ export default function FddPage() {
         queryKey: ['fdd-faults', selectedOrgId, all],
         queryFn: () => fddApi.faults(all ? undefined : 'active'),
         enabled: !!selectedOrgId,
-        refetchInterval: 15_000,
+        refetchInterval: livePoll(15_000),
     });
     if (!selectedOrgId) return <PickOrg title={t('bld.fdd.title')} />;
     const lang = i18n.language;

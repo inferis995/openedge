@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { AlertTriangle, RotateCw } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -12,6 +12,8 @@ interface ErrorStateProps {
     /** The error itself: an Error, an axios error, a string. Its message is shown under the title. */
     error?: unknown;
     onRetry?: () => void;
+    /** It is being tried again now. */
+    retrying?: boolean;
     className?: string;
 }
 
@@ -20,7 +22,7 @@ interface ErrorStateProps {
  * and a button to try again. "Errore" in a toast that disappears left an
  * empty page and nothing to do.
  */
-export function ErrorState({ title, error, onRetry, className }: ErrorStateProps) {
+export function ErrorState({ title, error, onRetry, retrying, className }: ErrorStateProps) {
     const { t } = useTranslation();
     const detail = error ? formatApiError(error).message : '';
     return (
@@ -31,8 +33,8 @@ export function ErrorState({ title, error, onRetry, className }: ErrorStateProps
                 {detail && <p className="break-words text-sm text-muted-foreground">{detail}</p>}
             </div>
             {onRetry && (
-                <Button variant="outline" size="sm" onClick={onRetry} className="gap-2">
-                    <RotateCw className="size-4" aria-hidden /> {t('shell.state.retry')}
+                <Button variant="outline" size="sm" onClick={onRetry} disabled={retrying} className="gap-2">
+                    <RotateCw className={cn('size-4', retrying && 'animate-spin')} aria-hidden /> {t('shell.state.retry')}
                 </Button>
             )}
         </div>
@@ -97,9 +99,16 @@ interface QueryStateProps {
     children: ReactNode;
 }
 
-/** Loading → skeleton, failed → error with retry, otherwise the content. */
+/**
+ * A skeleton while it loads, the error with its retry when it failed, then
+ * the content. A page that reads again by itself keeps the error in sight
+ * while it tries: it does not go back to the skeleton at every attempt.
+ */
 export function QueryState({ isLoading, error, onRetry, errorTitle, skeleton = 'table', children }: QueryStateProps) {
+    const [last, setLast] = useState<unknown>(null);
+    const failure = error || (isLoading ? last : null);
+    if (failure !== last) setLast(failure);
+    if (failure) return <ErrorState title={errorTitle} error={failure} onRetry={onRetry} retrying={isLoading} />;
     if (isLoading) return <PageSkeleton variant={skeleton} />;
-    if (error) return <ErrorState title={errorTitle} error={error} onRetry={onRetry} />;
     return <>{children}</>;
 }

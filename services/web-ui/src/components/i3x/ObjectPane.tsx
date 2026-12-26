@@ -1,4 +1,4 @@
-import { useCallback, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -76,6 +76,13 @@ function Properties({ equipmentId, writeAllowed }: { equipmentId: string; writeA
     const [editing, setEditing] = useState<string | null>(null);
     const [value, setValue] = useState('');
     const [writing, setWriting] = useState(false);
+    const field = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (!editing) return;
+        // The row's menu gives the focus back to its button as it closes: take it after that.
+        const timer = setTimeout(() => field.current?.select(), 200);
+        return () => clearTimeout(timer);
+    }, [editing]);
     const needle = search.trim().toLowerCase();
     const shown = needle ? properties.filter((p) => p.name.toLowerCase().includes(needle) || p.id.toLowerCase().includes(needle)) : properties;
 
@@ -124,7 +131,11 @@ function Properties({ equipmentId, writeAllowed }: { equipmentId: string; writeA
         }
     };
     const onKey = (e: KeyboardEvent<HTMLInputElement>, p: I3XProperty) => {
-        if (e.key === 'Enter') void write(p);
+        if (e.key === 'Enter') {
+            // Or the same key would press the "Cancel" that the question focuses.
+            e.preventDefault();
+            void write(p);
+        }
         if (e.key === 'Escape') cancelEdit();
     };
 
@@ -168,12 +179,12 @@ function Properties({ equipmentId, writeAllowed }: { equipmentId: string; writeA
                                             <TableCell className="text-muted-foreground">{p.dataType}</TableCell>
                                             <TableCell className="text-right">
                                                 {editing === p.id && writeAllowed ? (
-                                                    <div className="flex flex-wrap items-center justify-end gap-1 sm:flex-nowrap">
-                                                        <Input autoFocus value={value} disabled={writing} aria-label={t('i3xPage.write_to', { name: p.name })}
-                                                            placeholder={PLACEHOLDER[p.dataType] ?? t('i3xPage.text_placeholder')} className="h-8 w-28 text-right"
+                                                    <div className="ml-auto flex w-40 flex-wrap justify-end gap-1">
+                                                        <Input ref={field} value={value} disabled={writing} aria-label={t('i3xPage.write_to', { name: p.name })}
+                                                            placeholder={PLACEHOLDER[p.dataType] ?? t('i3xPage.text_placeholder')} className="h-8 text-right"
                                                             onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => onKey(e, p)} />
-                                                        <Button size="sm" disabled={writing} onClick={() => void write(p)}>{t('ask.write')}</Button>
                                                         <Button size="sm" variant="ghost" disabled={writing} onClick={cancelEdit}>{t('common.cancel')}</Button>
+                                                        <Button size="sm" disabled={writing} onClick={() => void write(p)}>{t('ask.write')}</Button>
                                                     </div>
                                                 ) : <span className="font-semibold tabular-nums">{formatValue(p.current?.value)}</span>}
                                             </TableCell>

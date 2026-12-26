@@ -183,8 +183,7 @@ function NewKeyDialog({ org, onClose }: { org: Org; onClose: () => void }) {
         onSuccess: () => { void qc.invalidateQueries({ queryKey: ['api-keys', org.id] }); },
         onError: (e) => showApiError(e, t('orgInfra.key_create_failed')),
     });
-    // The server answers with `key`; the client's type still says `full_key`.
-    const made = (create.data as { key?: string } | undefined)?.key ?? create.data?.full_key;
+    const made = create.data?.key;
     return (
         <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
             <DialogContent onInteractOutside={(e) => { if (made) e.preventDefault(); }}>

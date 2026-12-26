@@ -8,6 +8,7 @@ import { type Rule, rulesApi, type RuleStateName } from '@/api/calc';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import type { StatusTone } from '@/lib/status';
+import { livePoll } from '@/lib/livePoll';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { usePagination } from '@/hooks/useDataTable';
 import i18n from '@/i18n';
@@ -70,7 +71,7 @@ const RulesPage = () => {
     const qc = useQueryClient();
     const navigate = useNavigate();
     const isAdmin = useAuthStore((s) => s.isAdmin());
-    const { data: list = [], isLoading, error: listError, refetch } = useQuery({ queryKey: ['rules'], queryFn: rulesApi.list, refetchInterval: 5000 });
+    const { data: list = [], isLoading, error: listError, refetch } = useQuery({ queryKey: ['rules'], queryFn: rulesApi.list, refetchInterval: livePoll(5000) });
 
     const [search, setSearch] = useState('');
     const [only, setOnly] = useState<Filter | null>(null);

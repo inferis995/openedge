@@ -17,7 +17,8 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { NotSafetyBanner } from '@/components/sequences/common';
 import { useRunText } from '@/components/sequences/useRunText';
 import { useTagInfo } from '@/components/sequences/useTagInfo';
-import { formatTime, livePoll, RUN_TONE } from '@/lib/sequences';
+import { formatTime, RUN_TONE } from '@/lib/sequences';
+import { livePoll } from '@/lib/livePoll';
 import { cn } from '@/lib/utils';
 
 function StepIcon({ status }: { status: StepStatus }) {

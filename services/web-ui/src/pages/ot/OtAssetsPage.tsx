@@ -185,7 +185,7 @@ export default function OtAssetsPage() {
                                                 <div>{[a.vendor, a.model].filter(Boolean).join(' ') || none}
                                                     {a.firmware_version && <span className="block text-xs text-muted-foreground">{t('ota.firmware', { version: a.firmware_version })}</span>}</div>
                                             </TableCell>
-                                            <TableCell><div className="font-mono text-xs">{a.ip || none}{a.mac && <span className="block text-muted-foreground">{a.mac}</span>}</div></TableCell>
+                                            <TableCell><div className="font-mono text-xs">{a.ip || none}{a.mac && <span className="block text-muted-foreground sm:max-lg:hidden">{a.mac}</span>}</div></TableCell>
                                             <TableCell className="hidden max-sm:hidden! lg:table-cell">{a.zone_name || none}</TableCell>
                                             <TableCell className="hidden max-sm:hidden! lg:table-cell"><span className="inline-block first-letter:uppercase">{t(`ota.crit.${a.criticality}`, { defaultValue: String(a.criticality) })}</span></TableCell>
                                             <TableCell className={cn('text-right', !vulns && 'max-sm:hidden!')}>

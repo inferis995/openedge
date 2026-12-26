@@ -38,7 +38,7 @@ function FindingsTable({ rows }: { rows: Finding[] }) {
             <Table>
                 <TableHeader><TableRow>
                     <TableHead>{t('ota.finding.kind')}</TableHead><TableHead>{t('ota.flow.from')}</TableHead><TableHead>{t('ota.flow.to')}</TableHead><TableHead>{t('ota.flow.service')}</TableHead>
-                    <TableHead className="text-right">{t('ota.flow.connections')}</TableHead><TableHead>{t('ota.last_seen')}</TableHead>
+                    <TableHead className="text-right sm:max-lg:hidden">{t('ota.flow.connections')}</TableHead><TableHead>{t('ota.last_seen')}</TableHead>
                 </TableRow></TableHeader>
                 <TableBody>{rows.map((f) => (
                     <TableRow key={f.flow_id}>
@@ -48,7 +48,7 @@ function FindingsTable({ rows }: { rows: Finding[] }) {
                         <TableCell>{end(f.src_asset_id, f.src_name, f.src_ip, f.src_zone)}</TableCell>
                         <TableCell>{end(f.dst_asset_id, f.dst_name, f.dst_ip, f.dst_zone)}</TableCell>
                         <TableCell><div>{f.service || none} <span className="text-muted-foreground">{f.port}/{f.transport}</span></div></TableCell>
-                        <TableCell className="text-right">{f.connections.toLocaleString(i18n.language)}</TableCell>
+                        <TableCell className="text-right sm:max-lg:hidden">{f.connections.toLocaleString(i18n.language)}</TableCell>
                         <TableCell className="whitespace-nowrap">{fmtWhen(f.last_seen)}</TableCell>
                     </TableRow>
                 ))}</TableBody>

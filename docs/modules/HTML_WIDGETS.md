@@ -142,8 +142,8 @@ chiede: una scrittura rifiutata non lascia un numero falso a schermo.
 function render() {
   const t = document.getElementById('t');
   t.textContent = Number(cwidget.tMandata ?? 0).toFixed(1) + ' °C';
-  t.style.color = cwidget.alarm('tMandata') === 'active' ? '#ef4444'
-    : cwidget.quality('tMandata') === 'bad' ? '#64748b' : '#e2e8f0';
+  t.style.color = cwidget.alarm('tMandata') === 'active' ? '#c62828'
+    : cwidget.quality('tMandata') === 'bad' ? '#8f9b9f' : '#1b2428';
   document.getElementById('m').textContent = cwidget.text('modo') ?? cwidget.modo;
 }
 ['tMandata', 'modo'].forEach(p => cwidget.on(p, render));

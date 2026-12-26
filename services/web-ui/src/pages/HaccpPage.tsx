@@ -26,6 +26,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import CcpForm from '@/components/compliance/CcpForm';
 import type { StatusTone } from '@/lib/status';
+import { livePoll } from '@/lib/livePoll';
 
 const stateBadge: Record<PointStatus['state'], StatusTone> = { within: 'good', out: 'warning', deviation: 'critical', no_data: 'neutral' };
 
@@ -38,7 +39,7 @@ const stateTone: Record<PointStatus['state'], string> = {
 
 function StatusTab({ onAction }: { onAction: (d: Deviation) => void }) {
     const { t } = useTranslation();
-    const { data, isLoading, error, refetch } = useQuery({ queryKey: ['haccp-status'], queryFn: haccpApi.status, refetchInterval: 15_000 });
+    const { data, isLoading, error, refetch } = useQuery({ queryKey: ['haccp-status'], queryFn: haccpApi.status, refetchInterval: livePoll(15_000) });
     if (isLoading) return <PageSkeleton variant="cards" rows={3} />;
     if (!data) return <ErrorState error={error} onRetry={() => void refetch()} />;
     return (

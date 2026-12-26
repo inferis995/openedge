@@ -37,11 +37,24 @@ export function BaselineTab({ org, writer }: { org: number; writer: boolean }) {
         if (!(await confirmAction({ title: t('otids.baseline_delete_q'), description: t('otids.baseline_delete_help'), destructive: true }))) return;
         try { await idsApi.removeBaseline(org, e.id); void qc.invalidateQueries({ queryKey: ['otids'] }); } catch (err) { showApiError(err, t('otids.act_failed')); }
     };
-    const what = (e: BaselineEntry) => [
-        e.name || e.code,
-        protocolLabel(e.protocol),
-        e.port ? t('otids.port', { port: e.port, transport: e.transport.toUpperCase() }) : '',
-    ].filter(Boolean).join(', ');
+    const what = (e: BaselineEntry) => {
+        const text = [
+            e.kind === 'device' ? '' : e.name || e.code,
+            protocolLabel(e.protocol),
+            e.port ? t('otids.port', { port: e.port, transport: e.transport.toUpperCase() }) : '',
+        ].filter(Boolean).join(', ');
+        return text && e.category ? `${text} (${t(`otids.cat.${e.category}`, { defaultValue: e.category })})` : text;
+    };
+    const device = (e: BaselineEntry) => e.key.replace(/^(mac|ip):/, '');
+    const parties = (e: BaselineEntry) => {
+        if (e.kind === 'device') return e.src_name || e.name || device(e);
+        const from = e.src_name || e.src_ip;
+        const to = e.dst_ip === '*' ? t('otids.broadcast') : e.dst_name || e.dst_ip;
+        return from && to ? t('otids.from_to', { from, to }) : from || to;
+    };
+    const actions = (e: BaselineEntry) => (
+        <RowActions label={t(`otids.bkind.${e.kind}`)} actions={[{ id: 'delete', label: t('otids.baseline_delete'), icon: Trash2, destructive: true, onSelect: () => void remove(e) }]} />
+    );
     return (
         <div className="space-y-4">
             <p className="max-w-[90ch] text-sm text-muted-foreground">{t('otids.baseline_help')}</p>
@@ -65,7 +78,18 @@ export function BaselineTab({ org, writer }: { org: number; writer: boolean }) {
                     </div>
                 ) : (
                     <>
-                        <div className="overflow-hidden rounded-lg border bg-card"><Table>
+                        <ul className="divide-y rounded-lg border bg-card sm:hidden">{page.visible.map((e) => (
+                            <li key={e.id} className="flex items-start gap-2 py-3 pl-4 pr-2">
+                                <div className="min-w-0 flex-1">
+                                    <span className="flex items-baseline justify-between gap-3"><span className="font-medium">{t(`otids.bkind.${e.kind}`)}</span>
+                                        <span className="shrink-0 text-xs text-muted-foreground">{fmtDay(e.last_seen)}</span></span>
+                                    <span className="mt-1 block break-words text-sm">{parties(e)}</span>
+                                    <span className="mt-0.5 block break-words text-xs text-muted-foreground">{[what(e), hoursText(e.hours), t(`otids.origin.${e.origin}`)].filter(Boolean).join(', ')}</span>
+                                </div>
+                                {writer && actions(e)}
+                            </li>
+                        ))}</ul>
+                        <div className="overflow-hidden rounded-lg border bg-card max-sm:hidden"><Table>
                             <TableHeader><TableRow>
                                 <TableHead>{t('otids.col.expected')}</TableHead><TableHead>{t('otids.col.from')}</TableHead><TableHead>{t('otids.col.to')}</TableHead>
                                 <TableHead>{t('otids.col.hours')}</TableHead><TableHead className="text-right">{t('otids.col.count')}</TableHead>
@@ -75,14 +99,14 @@ export function BaselineTab({ org, writer }: { org: number; writer: boolean }) {
                             <TableBody>{page.visible.map((e) => (
                                 <TableRow key={e.id}>
                                     <TableCell><div><span className="font-medium">{t(`otids.bkind.${e.kind}`)}</span>
-                                        {(e.protocol || e.name || e.code) && <span className="block text-xs text-muted-foreground">{what(e)}{e.category && ` (${t(`otids.cat.${e.category}`, { defaultValue: e.category })})`}</span>}</div></TableCell>
-                                    <TableCell>{e.kind === 'device' ? <HostCell ip={e.key.replace(/^(mac|ip):/, '')} name={e.src_name || e.name} /> : <HostCell ip={e.src_ip} name={e.src_name} />}</TableCell>
+                                        {what(e) && <span className="block text-xs text-muted-foreground">{what(e)}</span>}</div></TableCell>
+                                    <TableCell>{e.kind === 'device' ? <HostCell ip={device(e)} name={e.src_name || e.name} /> : <HostCell ip={e.src_ip} name={e.src_name} />}</TableCell>
                                     <TableCell>{e.dst_ip === '*' ? t('otids.broadcast') : <HostCell ip={e.dst_ip} name={e.dst_name} />}</TableCell>
                                     <TableCell>{hoursText(e.hours) || none}</TableCell>
                                     <TableCell className="text-right">{fmtNum(e.count)}</TableCell>
                                     <TableCell><div>{t(`otids.origin.${e.origin}`)}{(e.note || e.created_by) && e.origin === 'accepted' && <span className="block max-w-64 text-xs text-muted-foreground">{e.note || e.created_by}</span>}</div></TableCell>
                                     <TableCell className="whitespace-nowrap">{fmtDay(e.last_seen)}</TableCell>
-                                    {writer && <TableCell><RowActions label={t(`otids.bkind.${e.kind}`)} actions={[{ id: 'delete', label: t('otids.baseline_delete'), icon: Trash2, destructive: true, onSelect: () => void remove(e) }]} /></TableCell>}
+                                    {writer && <TableCell>{actions(e)}</TableCell>}
                                 </TableRow>
                             ))}</TableBody>
                         </Table></div>

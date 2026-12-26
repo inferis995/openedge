@@ -26,7 +26,8 @@ import { RowActions, type RowAction } from '@/components/table/RowActions';
 import { AddRow, FormSection, MissingNote, NotSafetyBanner, SeveritySelect, SwitchLine } from '@/components/sequences/common';
 import { useRunText } from '@/components/sequences/useRunText';
 import { useTagInfo } from '@/components/sequences/useTagInfo';
-import { formatTime, livePoll } from '@/lib/sequences';
+import { formatTime } from '@/lib/sequences';
+import { livePoll } from '@/lib/livePoll';
 import { cn } from '@/lib/utils';
 import type { StatusTone } from '@/lib/status';
 

@@ -30,6 +30,7 @@ import { BatchPanelCard } from '@/components/batch/BatchPanelCard';
 import { CustomFieldsCard } from '@/components/custom-fields/CustomFieldsCard';
 import { ConnectionBanner, InfoTip } from '@/components/verticals/kit';
 import type { StatusTone } from '@/lib/status';
+import { livePoll } from '@/lib/livePoll';
 import LaborPanelCard from '@/components/labor/LaborPanelCard';
 import PanelNcCard from '@/components/quality/PanelNcCard';
 import { MachineQueueCard } from '@/components/scheduling/MachineQueueCard';
@@ -132,7 +133,7 @@ function OrderCard({ asset }: { asset: number }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const online = useOnlineStatus();
-    const { data: cur, isLoading, error, refetch } = useQuery({ queryKey: ['mes-panel', 'order', asset], queryFn: () => mesApi.current(asset), refetchInterval: 3_000 });
+    const { data: cur, isLoading, error, refetch } = useQuery({ queryKey: ['mes-panel', 'order', asset], queryFn: () => mesApi.current(asset), refetchInterval: livePoll(3_000) });
     const { data: next = [] } = useQuery({
         queryKey: ['mes-panel', 'next', asset],
         queryFn: () => mesApi.orders({ status: 'released,planned', asset_id: asset }),

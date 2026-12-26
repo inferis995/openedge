@@ -11,7 +11,8 @@ export interface ApiKey {
 }
 
 export interface CreateApiKeyResponse extends ApiKey {
-    full_key: string; // shown only once
+    /** The whole key, given only here. */
+    key: string;
 }
 
 export const apiKeysApi = {

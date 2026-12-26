@@ -54,7 +54,7 @@ export function ReviewsTab({ org, writer }: { org: number; writer: boolean }) {
                             <TableCell className="text-right">{fmtNum(p.s.risks)}</TableCell>
                             <TableCell className="text-right">{fmtNum(p.s.inherent_total)}</TableCell>
                             <TableCell className="text-right font-semibold">{fmtNum(p.s.residual_total)}</TableCell>
-                            <TableCell className="max-sm:hidden"><div className="space-y-1" aria-hidden>
+                            <TableCell className="max-sm:hidden!"><div className="space-y-1" aria-hidden>
                                 <div className="h-2 rounded-[2px] bg-chart-1/35" style={bar(p.s.inherent_total)} />
                                 <div className="h-2 rounded-[2px] bg-chart-1" style={bar(p.s.residual_total)} />
                             </div></TableCell>

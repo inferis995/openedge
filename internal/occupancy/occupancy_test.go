@@ -123,6 +123,10 @@ func TestAnalyze(t *testing.T) {
 	if u.NoShowH != 1 || u.BookedH != 1 || u.Underused {
 		t.Errorf("bookings %+v", u)
 	}
+	// A sensor that says only whether somebody is there: how full it was is unknown, not 0%.
+	if p := Analyze(sp, []HourRow{{Hour: mon, ObservedS: 3600, OccupiedS: 3600}}, loc); p.OccupancyPct != 100 || p.PeakUtilPct != nil || p.AvgUtilPct != nil {
+		t.Errorf("presence only %+v", p)
+	}
 	if v := u.Heatmap[0][9]; v == nil || *v != 100 {
 		t.Errorf("Monday 09:00 %v", v)
 	}

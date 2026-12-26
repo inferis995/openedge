@@ -27,7 +27,8 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { NativeSelect } from '@/components/ui/native-select';
 import { RowActions, type RowAction } from '@/components/table/RowActions';
 import { AddRow, FormSection, MissingNote, NotSafetyBanner, SeveritySelect, SwitchLine, WritesEditor } from '@/components/sequences/common';
-import { formatTime, livePoll, RUN_TONE } from '@/lib/sequences';
+import { formatTime, RUN_TONE } from '@/lib/sequences';
+import { livePoll } from '@/lib/livePoll';
 
 /** A step as edited: durations as text. */
 interface StepDraft extends Step {

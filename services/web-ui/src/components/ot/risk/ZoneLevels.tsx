@@ -12,6 +12,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { InfoTip } from '@/components/verticals/kit';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
+import { cn } from '@/lib/utils';
 
 const none = <span className="text-muted-foreground">–</span>;
 
@@ -55,7 +56,7 @@ export function ZoneLevels({ org, writer, lang }: { org: number; writer: boolean
                                     <div className="inline-flex items-center gap-1"><span>{z.driver}</span>
                                         <InfoTip label={t('otrisk.sl_why')}><ul className="space-y-2">{z.explanation.map((x) => <li key={x}>{x}</li>)}</ul></InfoTip></div>
                                 ) : none}</TableCell>
-                                {writer && <TableCell className="text-right">{z.risks > 0 && z.suggested !== z.current &&
+                                {writer && <TableCell className={cn('text-right', !(z.risks > 0 && z.suggested !== z.current) && 'max-sm:hidden!')}>{z.risks > 0 && z.suggested !== z.current &&
                                     <Button size="sm" variant="outline" onClick={() => apply.mutate(z.zone_id)} disabled={apply.isPending}>{t('otrisk.sl_apply', { sl: z.suggested })}</Button>}</TableCell>}
                             </TableRow>
                         ))}</TableBody>

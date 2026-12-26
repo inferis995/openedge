@@ -15,6 +15,7 @@ import type { Gateway } from '@/types';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { utilityApi, type QualityCount, type RemoteGateway } from '@/api/utility';
 import { formatBytes, formatLag } from '@/lib/format';
+import { livePoll } from '@/lib/livePoll';
 import { PageHeader } from '@/components/ui/page-header';
 
 type SiteStatus = RemoteGateway['status'];
@@ -62,7 +63,7 @@ export default function RemoteSitesPage() {
         queryKey: ['remote-sites', selectedOrgId],
         queryFn: utilityApi.sites,
         enabled: !!selectedOrgId,
-        refetchInterval: 15_000,
+        refetchInterval: livePoll(15_000),
     });
     const header = (
         <PageHeader

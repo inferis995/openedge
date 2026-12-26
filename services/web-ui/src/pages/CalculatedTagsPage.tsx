@@ -10,6 +10,7 @@ import { sitesApi } from '@/api/sites';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { formatLiveValue } from '@/lib/format';
+import { livePoll } from '@/lib/livePoll';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { usePagination } from '@/hooks/useDataTable';
 import { Button } from '@/components/ui/button';
@@ -81,7 +82,7 @@ const CalculatedTagsPage = () => {
     const { data: list = [], isLoading, error: listError, refetch } = useQuery({
         queryKey: ['calculated-tags'],
         queryFn: calcApi.list,
-        refetchInterval: 5000,
+        refetchInterval: livePoll(5000),
     });
     const { data: areas = [], isSuccess: areasRead } = useQuery({ queryKey: ['areas'], queryFn: () => areasApi.getAll() });
     const { data: sites = [] } = useQuery({ queryKey: ['sites'], queryFn: () => sitesApi.getAll() });
