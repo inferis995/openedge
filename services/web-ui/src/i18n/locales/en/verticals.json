@@ -437,7 +437,7 @@
                 "reopen": "Reopened",
                 "cancel": "Cancelled"
             },
-            "asset_search": "Search code, name, location",
+            "asset_search": "Search code, name, place",
             "assets_failed": "The assets did not load",
             "plans_failed": "The plans did not load",
             "criticality_of": "of 5",

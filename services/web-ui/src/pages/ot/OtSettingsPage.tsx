@@ -123,7 +123,7 @@ export default function OtSettingsPage() {
                             </Table>
                         )}
                         {writer && (
-                            <form className="grid items-end gap-3 border-t p-4 sm:grid-cols-[14rem_minmax(0,1fr)_auto]" onSubmit={(e) => { e.preventDefault(); if (url.trim()) addFeed.mutate(); }}>
+                            <form className="grid items-end gap-3 border-t p-4 max-sm:mt-2 max-sm:rounded-lg max-sm:border max-sm:bg-card sm:grid-cols-[14rem_minmax(0,1fr)_auto]" onSubmit={(e) => { e.preventDefault(); if (url.trim()) addFeed.mutate(); }}>
                                 <Field label={t('ota.set.feed_name')} htmlFor="ota-feed-name"><Input id="ota-feed-name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
                                 <Field label="URL" htmlFor="ota-feed-url"><Input id="ota-feed-url" className="font-mono" placeholder="https://…/csaf/…/feed-tlp-white.json" value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
                                 <Button type="submit" variant="outline" disabled={!url.trim() || addFeed.isPending}>{t('ota.set.feed_add')}</Button>

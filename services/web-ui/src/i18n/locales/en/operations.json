@@ -289,7 +289,7 @@
     "operations_24h": "Operations (24h)",
     "recipe_loads": "Recipes loaded",
     "plc_writes": "PLC writes",
-    "logins": "Logins",
+    "logins": "Sign-ins",
     "email_alerts": "Email alerts",
     "telegram_alerts": "Telegram alerts",
     "min_severity": "Minimum severity",

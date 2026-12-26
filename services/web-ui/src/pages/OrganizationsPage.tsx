@@ -74,14 +74,19 @@ const OrganizationsPage = () => {
     const navigate = useNavigate();
     const { t, i18n } = useTranslation();
     const { organizations, isLoading, error, refetch, create, remove } = useOrganizations();
-    const { setSelectedOrgId } = useNavigationStore();
+    const { selectedOrgId, setSelectedOrgId } = useNavigationStore();
     const { isAdmin, isGlobalAdmin } = useAuthStore();
     const [creating, setCreating] = useState(false);
 
     const askDelete = async (org: Organization) => {
         if (await confirmAction({ title: t('ask.delete_named', { name: org.name }), description: t('ask.delete_org_desc'), destructive: true })) {
-            // The hook shows what went wrong.
-            await remove(org.id).catch(() => undefined);
+            try {
+                await remove(org.id);
+                // The other pages would go on asking for the data of an organization that is no more.
+                if (selectedOrgId === org.id) setSelectedOrgId(null);
+            } catch {
+                // The hook has already said what went wrong.
+            }
         }
     };
     const enter = (id: number) => {
@@ -99,7 +104,7 @@ const OrganizationsPage = () => {
                 actions={newButton}
             />
             <QueryState isLoading={isLoading} error={organizations.length ? undefined : error} onRetry={() => void refetch()}>
-                <div className="rounded-lg border bg-card max-sm:border-0 max-sm:bg-transparent">
+                <div className="overflow-hidden rounded-lg border bg-card">
                     {organizations.length === 0 ? (
                         <EmptyState icon={Building2} title={t('organizationsPage.empty')} description={t('organizationsPage.create_desc')} action={newButton} />
                     ) : (

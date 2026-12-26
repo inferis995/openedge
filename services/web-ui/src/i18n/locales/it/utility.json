@@ -98,7 +98,9 @@
       "daily": "Produzione al giorno",
       "impossible": "Il Performance Ratio supera di molto il 100 %. Controlla l'unità del contatore, la potenza di picco e il tag di irraggiamento.",
       "measures": "Misure",
-      "need_peak": "Scrivi la potenza di picco, maggiore di zero."
+      "need_peak": "Scrivi la potenza di picco, maggiore di zero.",
+      "need_tag": "Scegli il contatore di energia o la potenza istantanea.",
+      "need_irradiance": "Scegli il tag dell'irraggiamento."
     }
   },
   "telecontrol": {

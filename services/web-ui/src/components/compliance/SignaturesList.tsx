@@ -54,7 +54,7 @@ export default function SignaturesList({ recordType, recordId, compact, empty }:
                 {list.map((s) => (
                     <li key={s.id} className="flex items-start gap-2">
                         <PenLine size={16} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden />
-                        <span>{t('compliance.signatures.line', { name: s.printed_name, user: s.username, meaning: meaning(s).toLowerCase(), at: s.local_time, zone: s.time_zone })}</span>
+                        <span>{t('compliance.signatures.line', { name: s.printed_name, user: s.username, meaning: meaning(s).toLowerCase(), at: s.local_time, zone: s.time_zone })}{s.reason && <span className="block text-muted-foreground">{s.reason}</span>}</span>
                     </li>
                 ))}
             </ul>

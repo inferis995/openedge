@@ -119,7 +119,7 @@ function ExceptionsSection({ s, fmt }: { s: Schedule; fmt: (v: ProgramValue | nu
     };
     return (
         <Section title={t('auto.exceptions')}>
-            <div className="rounded-lg border bg-card">
+            <div className="overflow-hidden rounded-lg border bg-card">
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -307,7 +307,7 @@ function ScheduleDetail({ id }: { id: number }) {
                     </Section>
 
                     <Section title={t('auto.log')}>
-                        <div className="rounded-lg border bg-card">
+                        <div className="overflow-hidden rounded-lg border bg-card">
                             {runs.error && !runs.data ? <ErrorState title={t('auto.log_failed')} error={runs.error} onRetry={() => void runs.refetch()} />
                                 : runs.isLoading ? <div className="p-4"><PageSkeleton rows={3} /></div>
                                 : <RunsTable runs={runs.data ?? []} format={fmt} />}
@@ -384,7 +384,7 @@ export default function SchedulesPage() {
         <div className="space-y-4">
             <PageHeader title={t('auto.schedules_title')} description={t('auto.schedules_hint')} actions={rows.length > 0 && create} />
             <QueryState isLoading={list.isLoading} error={list.data ? null : list.error} onRetry={() => void list.refetch()}>
-                <div className="rounded-lg border bg-card">
+                <div className="overflow-hidden rounded-lg border bg-card">
                     {rows.length === 0 ? <EmptyState icon={CalendarClock} title={t('auto.no_schedules')} description={t('auto.no_schedules_hint')} action={create || undefined} /> : (
                         <Table>
                             <TableHeader>

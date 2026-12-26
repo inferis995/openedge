@@ -344,7 +344,7 @@
     "role": "Role",
     "full_name": "Full name",
     "email": "Email",
-    "not_set": "not set",
+    "not_set": "Not set",
     "change_password": "Change password",
     "current_password": "Current password",
     "new_password": "New password",

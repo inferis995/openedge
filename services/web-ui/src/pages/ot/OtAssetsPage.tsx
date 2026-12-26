@@ -27,7 +27,6 @@ import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { fmtWhen } from '@/lib/mesFormat';
 import { download, ROLES } from '@/lib/otAssets';
 import { NativeSelect } from '@/components/ui/native-select';
-import { cn } from '@/lib/utils';
 
 const none = <span className="text-muted-foreground">–</span>;
 
@@ -181,19 +180,19 @@ export default function OtAssetsPage() {
                                                     )}
                                                 </div>
                                             </TableCell>
-                                            <TableCell className={cn(!a.vendor && !a.model && 'max-sm:hidden!')}>
+                                            <TableCell>
                                                 <div>{[a.vendor, a.model].filter(Boolean).join(' ') || none}
                                                     {a.firmware_version && <span className="block text-xs text-muted-foreground">{t('ota.firmware', { version: a.firmware_version })}</span>}</div>
                                             </TableCell>
                                             <TableCell><div className="font-mono text-xs">{a.ip || none}{a.mac && <span className="block text-muted-foreground sm:max-lg:hidden">{a.mac}</span>}</div></TableCell>
                                             <TableCell className="hidden max-sm:hidden! lg:table-cell">{a.zone_name || none}</TableCell>
                                             <TableCell className="hidden max-sm:hidden! lg:table-cell"><span className="inline-block first-letter:uppercase">{t(`ota.crit.${a.criticality}`, { defaultValue: String(a.criticality) })}</span></TableCell>
-                                            <TableCell className={cn('text-right', !vulns && 'max-sm:hidden!')}>
+                                            <TableCell className="text-right">
                                                 <span className="inline-flex items-center gap-2" title={vulns > 0 ? t('ota.vulns_split', { confirmed: a.vulnerabilities, suggested: a.suggested_vulnerabilities }) : undefined}>
                                                     {a.kev && <KevBadge />}{vulns || none}
                                                 </span>
                                             </TableCell>
-                                            <TableCell className={cn(!a.exposure && 'max-sm:hidden!')}><ExposureBadge value={a.exposure} /></TableCell>
+                                            <TableCell><ExposureBadge value={a.exposure} /></TableCell>
                                             <TableCell className="hidden max-sm:hidden! 2xl:table-cell"><SourceBadges sources={a.sources} /></TableCell>
                                             <TableCell className="hidden whitespace-nowrap xl:table-cell">{a.last_seen ? fmtWhen(a.last_seen) : none}</TableCell>
                                         </TableRow>

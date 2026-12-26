@@ -47,7 +47,7 @@ export function ActionsTab({ org, x, manager, me }: { org: number; x: Incident; 
                     <Button type="submit" variant="outline" disabled={!title.trim() || save.isPending}><Plus className="size-4" aria-hidden />{t('nis2.act.add')}</Button>
                 </form>
             )}
-            <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()}>
+            <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
                 {rows.length === 0 ? <EmptyState icon={ListChecks} title={t('nis2.act.empty')} description={t('nis2.act.help')} /> : (
                     <Table>
                         <TableHeader><TableRow>

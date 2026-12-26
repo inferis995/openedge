@@ -17,7 +17,8 @@
         "off": "Off",
         "system_health": "System health",
         "onboarding_has_sites_one": "There is already {{count}} site but no gateway: the guided setup connects the first PLC and its tags in a few minutes.",
-        "onboarding_has_sites_other": "There are already {{count}} sites but no gateway: the guided setup connects the first PLC and its tags in a few minutes."
+        "onboarding_has_sites_other": "There are already {{count}} sites but no gateway: the guided setup connects the first PLC and its tags in a few minutes.",
+        "unit_per_day": "/day"
     },
     "coreTables": {
         "more_actions": "Actions for {{name}}",

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, Camera, Check, Circle, Flag, Keyboard, Loader2, Paperclip, SkipForward } from '@/components/icons';
+import { ArrowLeft, ArrowRight, Camera, Check, ChevronRight, Circle, Flag, Keyboard, Loader2, Paperclip, SkipForward } from '@/components/icons';
 import { assessmentApi, type Answer, type Comment, type Evidence } from '@/api/assessment';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -210,8 +210,10 @@ export function CommentsPanel({ org, id, item, canComment, count }: { org: numbe
     const all = [...(list.data ?? []), ...extra.filter((c) => !(list.data ?? []).some((x) => x.id === c.id))];
     const n = Math.max(count, all.length);
     return (
-        <details className="border-t pt-3 text-sm" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-            <summary className="w-fit cursor-pointer font-semibold max-lg:py-2">{n > 0 ? t('asm.iv.comments', { count: n }) : t('asm.iv.comments_none')}</summary>
+        <details className="group border-t pt-3 text-sm" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+            <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 font-semibold max-lg:py-2 [&::-webkit-details-marker]:hidden">
+                <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />{n > 0 ? t('asm.iv.comments', { count: n }) : t('asm.iv.comments_none')}
+            </summary>
             {list.error && !list.data ? <ErrorState error={list.error} onRetry={() => void list.refetch()} className="mt-2 py-4" /> : (
                 <ul className="mt-2 space-y-3">
                     {all.map((c) => <li key={c.id}><p><span className="font-medium">{c.by}</span> <span className="text-xs text-muted-foreground">{fmtWhen(c.at, i18n.language)}</span></p><p className="whitespace-pre-line">{c.body}</p></li>)}

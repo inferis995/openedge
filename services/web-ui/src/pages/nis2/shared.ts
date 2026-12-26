@@ -48,13 +48,16 @@ export function inOrder<T>(rows: T[], rank: (x: T) => number, day: (x: T) => Day
 /** Who may do what and the catalog do not change with a write. */
 const FIXED = ['me', 'meta'];
 
-/** A write to the registers: every list is read again, an error is shown. */
-export function useWrite<A = void, R = unknown>(fn: (a: A) => Promise<R>, onDone?: (r: R, a: A) => void) {
+/**
+ * A write to the registers: every list is read again, an error is shown.
+ * gone: the query of the single record just deleted, still on screen for a moment.
+ */
+export function useWrite<A = void, R = unknown>(fn: (a: A) => Promise<R>, onDone?: (r: R, a: A) => void, gone?: string) {
     const { t } = useTranslation();
     const qc = useQueryClient();
     return useMutation({
         mutationFn: fn,
-        onSuccess: (r, a) => { void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'nis2reg' && !FIXED.includes(String(q.queryKey[1])) }); showApiSuccess(t('nis2reg.saved')); onDone?.(r, a); },
+        onSuccess: (r, a) => { void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'nis2reg' && !FIXED.includes(String(q.queryKey[1])) && q.queryKey[1] !== gone }); showApiSuccess(t('nis2reg.saved')); onDone?.(r, a); },
         onError: (e) => showApiError(e, t('nis2reg.save_failed')),
     });
 }

@@ -18,11 +18,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
-import { fmtTime, fmtWhen } from '@/lib/mesFormat';
+import { fmtWhen } from '@/lib/mesFormat';
 import { cn } from '@/lib/utils';
 import { DATA_CLASSES } from './dataClasses';
 import TabIntro from './TabIntro';
 import TagNames from './TagNames';
+import { stamp } from './stamp';
 
 /** What no policy may delete, since when, by whom and why. */
 export default function LegalHolds() {
@@ -54,7 +55,7 @@ export default function LegalHolds() {
                         <Table>
                             <TableHeader><TableRow>
                                 <TableHead>{t('compliance.name')}</TableHead><TableHead>{t('compliance.status')}</TableHead><TableHead>{t('compliance.retention.class')}</TableHead>
-                                <TableHead>{t('compliance.holds.span')}</TableHead><TableHead>{t('compliance.holds.by')}</TableHead><TableHead />
+                                <TableHead>{t('compliance.holds.span')}</TableHead><TableHead>{t('compliance.holds.by')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                             </TableRow></TableHeader>
                             <TableBody>
                                 {inForceFirst.map((h) => (
@@ -63,7 +64,7 @@ export default function LegalHolds() {
                                         <TableCell>{h.released_at ? <StatusBadge tone="neutral">{t('compliance.holds.was_released')}</StatusBadge> : <StatusBadge tone="info">{t('compliance.holds.active')}</StatusBadge>}</TableCell>
                                         <TableCell><div>{t(`compliance.class.${h.data_class}`)}{h.tag_ids.length > 0 && <span className="block text-xs text-muted-foreground"><TagNames ids={h.tag_ids} /></span>}</div></TableCell>
                                         <TableCell>{span(h)}</TableCell>
-                                        <TableCell><div>{t('compliance.holds.placed', { by: h.created_by, at: fmtTime(h.created_at) })}{h.released_at && <span className="block">{t('compliance.holds.released', { by: h.released_by, at: fmtTime(h.released_at) })}</span>}</div></TableCell>
+                                        <TableCell><div>{t('compliance.holds.placed', { by: h.created_by, at: stamp(h.created_at) })}{h.released_at && <span className="block">{t('compliance.holds.released', { by: h.released_by, at: stamp(h.released_at) })}</span>}</div></TableCell>
                                         <TableCell>{!h.released_at && (
                                             <RowActions label={h.name} actions={[{ id: 'release', label: t('compliance.holds.release'), icon: Unlock, onSelect: async () => {
                                                 if (await confirmAction({ title: t('compliance.holds.release_confirm', { name: h.name }), description: t('compliance.holds.release_hint'), confirmLabel: t('compliance.holds.release'), destructive: true })) release.mutate(h.id);

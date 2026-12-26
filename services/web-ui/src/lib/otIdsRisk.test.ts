@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandOf, detectionParams, hoursText, level4, preview, protocolLabel } from './otIdsRisk';
+import { bandOf, detectionParams, hoursText, level4, preview, protocolLabel, sameImpacts } from './otIdsRisk';
 import type { Detection } from '@/api/otIdsRisk';
 
 describe('otIdsRisk', () => {
@@ -40,6 +40,13 @@ describe('otIdsRisk', () => {
         ], 6);
         expect(p).toEqual({ impact: 5, inherent: 20, residualLikelihood: 3, residualImpact: 3, residual: 9, tolerable: false });
         expect(preview(1, { safety: 1 }, [{ kind: 'manual', label: 'x', reduces: 'likelihood', levels: 2 }], 6).residual).toBe(1);
+    });
+
+    it('compares impacts whatever the order of the keys', () => {
+        expect(sameImpacts({ safety: 2, production: 4 }, { production: 4, safety: 2 })).toBe(true);
+        expect(sameImpacts({ safety: 2 }, { safety: 3 })).toBe(false);
+        expect(sameImpacts({ safety: 2 }, { safety: 2, production: 4 })).toBe(false);
+        expect(sameImpacts({ safety: 2 }, { production: 2 })).toBe(false);
     });
 
     it('names a detection with its assets', () => {

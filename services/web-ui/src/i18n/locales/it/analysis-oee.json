@@ -326,7 +326,8 @@
     "reason_placeholder": "es. Manutenzione trimestrale",
     "saving": "Salvataggio…",
     "work": "Lavoro",
-    "empty_hint": "Crea una finestra prima di un fermo programmato: gli allarmi del lavoro non sveglieranno nessuno e l'OEE non ne risente."
+    "empty_hint": "Crea una finestra prima di un fermo programmato: gli allarmi del lavoro non sveglieranno nessuno e l'OEE non ne risente.",
+    "end_before_start": "La fine deve essere dopo l'inizio."
   },
   "oeeKiosk": {
     "band_world_class": "Ottimo",

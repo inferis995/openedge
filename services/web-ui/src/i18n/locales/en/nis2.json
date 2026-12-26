@@ -469,7 +469,7 @@
     "status_change": "From \"{{from}}\" to \"{{to}}\"",
     "need": {"personal": "Personal data", "entity": "Organization's details", "entity_go": "Open the settings", "fields": "Incident's details", "fields_go": "Complete the details"},
     "nothing_due": "Nothing to send now",
-    "nothing_due_help": "The reports due have been sent. Choose one from the calendar to read it again or prepare it.",
+    "nothing_due_help": "No report is due at the moment. Choose one from the calendar to read it again or prepare it.",
     "send_without_delay": "To send without undue delay",
     "due_if": "In that case it is due {{date}}.",
     "time_left": "Due {{date}}",

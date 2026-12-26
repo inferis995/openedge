@@ -24,6 +24,11 @@ import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 
+/** What the server accepts (internal/qms/store.go). */
+const inRange = (s: QualitySettings) => SEVERITIES.every((x) => (s.due_days[x] ?? 0) >= 0 && (s.due_days[x] ?? 0) <= 365)
+    && s.escalate_after_days >= 0 && s.escalate_after_days <= 90 && s.effectiveness_days >= 0 && s.effectiveness_days <= 730
+    && s.attachment_max_kb >= 64 && s.attachment_max_kb <= 20480;
+
 function Rules({ admin }: { admin: boolean }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
@@ -42,7 +47,7 @@ function Rules({ admin }: { admin: boolean }) {
     );
     return (
         <Section title={t('qnc.settings.rules')} description={admin ? undefined : t('qnc.settings.read_only')}>
-            <Panel footer={admin && s ? <SaveBar className="w-full" dirty={!!draft} saving={save.isPending} valid={s.currency.length === 3} onSave={() => save.mutate(s)} onReset={() => setDraft(null)} /> : undefined}>
+            <Panel footer={admin && s ? <SaveBar className="w-full" dirty={!!draft} saving={save.isPending} valid={s.currency.length === 3 && inRange(s)} onSave={() => save.mutate(s)} onReset={() => setDraft(null)} /> : undefined}>
             <QueryState isLoading={q.isLoading} error={q.error} onRetry={() => void q.refetch()} skeleton="form">
                 {s && (
                     <>

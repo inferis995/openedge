@@ -148,17 +148,17 @@ export default function PushSettings() {
                     ) : here ? (
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                             <p className="flex-1 text-sm">{t('mobile.push.on_here', { name: here.device_name || defaultDeviceName() })}</p>
-                            <Button variant="outline" className="min-h-11" onClick={() => test.mutate(here.id)} disabled={test.isPending}>
+                            <Button variant="outline" className="max-sm:min-h-11" onClick={() => test.mutate(here.id)} disabled={test.isPending}>
                                 {t('mobile.push.test')}
                             </Button>
-                            <Button variant="outline" className="min-h-11" onClick={turnOff} disabled={busy}>{t('mobile.push.disable')}</Button>
+                            <Button variant="outline" className="max-sm:min-h-11" onClick={turnOff} disabled={busy}>{t('mobile.push.disable')}</Button>
                         </div>
                     ) : (
                         <div className="flex max-w-xl flex-col gap-3 sm:flex-row sm:items-end">
                             <Field htmlFor="push-device-name" label={t('mobile.push.device_name')} className="flex-1">
-                                <Input id="push-device-name" value={deviceName} maxLength={80} onChange={(e) => setDeviceName(e.target.value)} className="h-11 text-base md:text-sm" />
+                                <Input id="push-device-name" value={deviceName} maxLength={80} onChange={(e) => setDeviceName(e.target.value)} />
                             </Field>
-                            <Button variant="outline" className="min-h-11" onClick={turnOn} disabled={busy}>
+                            <Button variant="outline" className="max-sm:min-h-11" onClick={turnOn} disabled={busy}>
                                 {busy && <Loader2 className="animate-spin" />} {t('mobile.push.enable')}
                             </Button>
                         </div>
@@ -186,10 +186,10 @@ export default function PushSettings() {
                             <div className="space-y-2">
                                 <div className="grid max-w-xs grid-cols-2 gap-3">
                                     <Field htmlFor="push-quiet-start" label={t('mobile.push.quiet_from')}>
-                                        <Input id="push-quiet-start" type="time" value={prefs.quiet_start} onChange={(e) => set('quiet_start', e.target.value)} className="h-11 text-base md:text-sm" />
+                                        <Input id="push-quiet-start" type="time" value={prefs.quiet_start} onChange={(e) => set('quiet_start', e.target.value)} />
                                     </Field>
                                     <Field htmlFor="push-quiet-end" label={t('mobile.push.quiet_to')}>
-                                        <Input id="push-quiet-end" type="time" value={prefs.quiet_end} onChange={(e) => set('quiet_end', e.target.value)} className="h-11 text-base md:text-sm" />
+                                        <Input id="push-quiet-end" type="time" value={prefs.quiet_end} onChange={(e) => set('quiet_end', e.target.value)} />
                                     </Field>
                                 </div>
                                 <p className="text-xs text-muted-foreground">{t('mobile.push.timezone', { zone: prefs.timezone || browserZone() || '–' })}</p>
@@ -197,7 +197,7 @@ export default function PushSettings() {
                                     onChange={(v) => set('quiet_allow_critical', v)} />
                             </div>
                         )}
-                        <Button type="submit" className="min-h-11 max-sm:w-full" disabled={save.isPending}>{t('common.save')}</Button>
+                        <Button type="submit" className="max-sm:min-h-11 max-sm:w-full" disabled={save.isPending}>{t('common.save')}</Button>
                     </form>
                 )}
 

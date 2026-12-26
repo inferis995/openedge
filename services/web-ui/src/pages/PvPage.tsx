@@ -75,6 +75,9 @@ function PlantSection({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
     });
     const n = (v: number | undefined, dec = 1) => (v === undefined ? '–' : v.toLocaleString(lang, { maximumFractionDigits: dec }));
     const whole = (v: number) => n(v, v >= 1000 ? 0 : 1);
+    const perKwp = (v: number | undefined) => n(v, v !== undefined && v >= 1000 ? 0 : 2);
+    // Beyond 100 000 kWh the figure no longer fits a phone's tile.
+    const inMwh = (total: Performance | undefined) => (total?.energy_kwh ?? 0) >= 100_000;
     const ratio = (x?: Performance) => {
         const v = x?.performance_ratio ?? 0;
         const { tone } = prVerdict(v);
@@ -102,8 +105,8 @@ function PlantSection({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
                 )}
                 <KpiGrid className="md:grid-cols-5 xl:grid-cols-5">
                     <KpiTile label={t('utility.pv.pr')} value={pr.text} unit={pr.known ? '%' : undefined} tone={KPI_TONE[pr.tone]} help={t('vx.pv.kpi.pr')} className="max-md:col-span-2" />
-                    <KpiTile label={t('utility.pv.energy')} value={total ? whole(total.energy_kwh) : '–'} unit="kWh" help={t('vx.pv.kpi.energy')} />
-                    <KpiTile label={t('utility.pv.yield')} value={n(total?.specific_yield_kwh_kwp, 2)} unit="kWh/kWp" help={t('vx.pv.kpi.yield')} />
+                    <KpiTile label={t('utility.pv.energy')} value={!total ? '–' : inMwh(total) ? n(total.energy_kwh / 1000, 2) : whole(total.energy_kwh)} unit={inMwh(total) ? 'MWh' : 'kWh'} help={t('vx.pv.kpi.energy')} />
+                    <KpiTile label={t('utility.pv.yield')} value={perKwp(total?.specific_yield_kwh_kwp)} unit="kWh/kWp" help={t('vx.pv.kpi.yield')} />
                     <KpiTile label={t('utility.pv.irradiation')} value={n(total?.irradiation_kwh_m2, 2)} unit="kWh/m²" help={t('vx.pv.kpi.irradiation')} />
                     <KpiTile label={t('utility.pv.availability')} value={available(total)} unit={total && total.sun_hours > 0 ? '%' : undefined} help={t('vx.pv.kpi.availability')} />
                 </KpiGrid>
@@ -150,11 +153,11 @@ function PlantSection({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
                                                 <span className="font-medium">{dayText(d.day, lang, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
                                                 <span><span className="font-semibold">{whole(d.energy_kwh)}</span> <span className="text-muted-foreground">kWh</span></span>
                                             </div>
-                                            <div className="grid grid-cols-[auto_auto_auto] justify-between gap-x-3 text-muted-foreground">
+                                            <div className="flex flex-wrap justify-between gap-x-3 text-muted-foreground [&>span]:whitespace-nowrap">
                                                 <span>PR <span className={TONE[r.tone]}>{r.text}</span>{r.known && ' %'}</span>
-                                                <span>{n(d.specific_yield_kwh_kwp, 2)} kWh/kWp</span>
+                                                <span>{perKwp(d.specific_yield_kwh_kwp)} kWh/kWp</span>
                                                 <span>{n(d.irradiation_kwh_m2, 2)} kWh/m²</span>
-                                                {d.sun_hours > 0 && <span className="col-span-3">{t('utility.pv.availability')} {available(d)} %</span>}
+                                                {d.sun_hours > 0 && <span className="basis-full">{t('utility.pv.availability')} {available(d)} %</span>}
                                             </div>
                                         </li>
                                     );
@@ -205,9 +208,12 @@ export default function PvPage() {
     const list = plants.data ?? [];
     const noName = !form.name;
     const noPeak = !Number(form.kwp);
+    // The server wants an energy counter or a power tag, and the irradiance.
+    const noTag = !form.energy && !form.power;
+    const noIrradiance = !form.irradiance;
     const save = () => {
         setTried(true);
-        if (!noName && !noPeak) create.mutate();
+        if (!noName && !noPeak && !noTag && !noIrradiance) create.mutate();
     };
     return (
         <div className="space-y-8">
@@ -233,13 +239,13 @@ export default function PvPage() {
                         </Field>
                     </FieldGroup>
                     <FieldGroup title={t('utility.pv.measures')}>
-                        <Field label={t('vx.pv.energy_tag')} htmlFor="pv-energy"><TagSelect id="pv-energy" value={form.energy} onChange={v => setForm({ ...form, energy: v })} /></Field>
+                        <Field label={t('vx.pv.energy_tag')} htmlFor="pv-energy" error={tried && noTag && t('utility.pv.need_tag')}><TagSelect id="pv-energy" value={form.energy} onChange={v => setForm({ ...form, energy: v })} /></Field>
                         <Field label={t('utility.pv.unit')} htmlFor="pv-unit">
                             <NativeSelect id="pv-unit" className="sm:w-40" value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })}>
                                 {['Wh', 'kWh', 'MWh'].map(u => <option key={u} value={u}>{u}</option>)}
                             </NativeSelect>
                         </Field>
-                        <Field label={t('vx.pv.irradiance_tag')} htmlFor="pv-irr" hint={t('vx.pv.irradiance_hint')}><TagSelect id="pv-irr" value={form.irradiance} onChange={v => setForm({ ...form, irradiance: v })} /></Field>
+                        <Field label={t('vx.pv.irradiance_tag')} htmlFor="pv-irr" hint={t('vx.pv.irradiance_hint')} error={tried && noIrradiance && t('utility.pv.need_irradiance')}><TagSelect id="pv-irr" value={form.irradiance} onChange={v => setForm({ ...form, irradiance: v })} /></Field>
                         <Field label={t('vx.pv.power_tag')} htmlFor="pv-power" optional><TagSelect id="pv-power" value={form.power} onChange={v => setForm({ ...form, power: v })} /></Field>
                     </FieldGroup>
                     <DialogFooter>

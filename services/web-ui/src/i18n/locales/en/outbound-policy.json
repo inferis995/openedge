@@ -6,7 +6,7 @@
     "outbound_block_private_hint": "ERP, bookings, webhooks, Slack, Teams, InfluxDB. Leave it off when the ERP is on the plant network; turn it on where organizations share a server.",
     "mqtt_forward_block_private": "MQTT forwards: refuse private networks",
     "mqtt_forward_block_private_hint": "The organizations' forwards to other brokers.",
-    "saved_at_once": "Saved as soon as it changes. Every server applies it within a minute.",
+    "saved_at_once": "Changes are saved straight away and apply on every server within a minute.",
     "saved": "Outbound connections saved",
     "save_failed": "Could not save the outbound connections"
   }

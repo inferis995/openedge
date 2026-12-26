@@ -65,17 +65,17 @@ export function DocumentsTab({ org, manager, meta, open, setOpen }: TabProps) {
                     <Table>
                         <TableHeader><TableRow>
                             <TableHead>{t('nis2reg.doc.one')}</TableHead><TableHead>{t('nis2reg.state')}</TableHead><TableHead>{t('nis2reg.next_review')}</TableHead>
-                            <TableHead>{t('nis2reg.doc.approval')}</TableHead><TableHead className="hidden xl:table-cell">{t('nis2reg.doc.codes')}</TableHead><TableHead className="hidden lg:table-cell">{t('nis2reg.owner')}</TableHead>{withAdd && <TableHead />}
+                            <TableHead>{t('nis2reg.doc.approval')}</TableHead><TableHead className="hidden xl:table-cell">{t('nis2reg.doc.codes')}</TableHead><TableHead className="hidden lg:table-cell">{t('nis2reg.owner')}</TableHead>{withAdd && <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>}
                         </TableRow></TableHeader>
                         <TableBody>{rows.map((r) => {
                             if (!r.doc) return (
                                 <TableRow key={r.type.key} className={manager ? 'cursor-pointer' : undefined} onClick={manager ? () => setAdding(r.type.key) : undefined}>
                                     <TableCell className="text-muted-foreground sm:min-w-56">{tx(r.type.title)}</TableCell>
                                     <TableCell><StatusBadge tone="warning">{t('nis2reg.doc.state.missing')}</StatusBadge></TableCell>
-                                    <TableCell className="max-sm:hidden!"><None /></TableCell>
-                                    <TableCell className="max-sm:hidden!"><None /></TableCell>
+                                    <TableCell><None /></TableCell>
+                                    <TableCell><None /></TableCell>
                                     <TableCell className="hidden text-muted-foreground xl:table-cell"><Codes codes={r.type.codes} /></TableCell>
-                                    <TableCell className="hidden max-sm:hidden! lg:table-cell"><None /></TableCell>
+                                    <TableCell className="hidden lg:table-cell"><None /></TableCell>
                                     {withAdd && <TableCell className="py-1.5 text-right"><Button variant="outline" size="sm" aria-label={t('nis2reg.doc.add_type', { name: tx(r.type.title) })} onClick={(e) => { e.stopPropagation(); setAdding(r.type.key); }}>{t('common.add')}</Button></TableCell>}
                                 </TableRow>
                             );

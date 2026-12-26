@@ -10,9 +10,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { saveBlob } from '@/lib/download';
 import { formatBytes } from '@/lib/format';
-import { fmtDay, fmtTime } from '@/lib/mesFormat';
+import { fmtDay } from '@/lib/mesFormat';
 import Hash from './Hash';
 import TabIntro from './TabIntro';
+import { stamp } from './stamp';
 
 /** What was archived before being deleted: the signed files, to take away or to check. */
 export default function RetentionArchives() {
@@ -45,13 +46,13 @@ export default function RetentionArchives() {
                             <TableHeader><TableRow>
                                 <TableHead className="text-right">{t('compliance.audit.seq')}</TableHead><TableHead>{t('compliance.when')}</TableHead><TableHead>{t('compliance.retention.class')}</TableHead>
                                 <TableHead className="text-right">{t('compliance.archives.rows')}</TableHead><TableHead className="text-right">{t('compliance.archives.deleted')}</TableHead>
-                                <TableHead>{t('compliance.archives.file')}</TableHead><TableHead />
+                                <TableHead>{t('compliance.archives.file')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                             </TableRow></TableHeader>
                             <TableBody>
                                 {list.map((a) => (
                                     <TableRow key={a.id}>
                                         <TableCell className="text-right">{a.id}</TableCell>
-                                        <TableCell className="sm:whitespace-nowrap">{fmtTime(a.created_at)}</TableCell>
+                                        <TableCell className="sm:whitespace-nowrap">{stamp(a.created_at)}</TableCell>
                                         <TableCell><div>{t(`compliance.class.${a.data_class}`)}{a.range_to && <span className="block text-xs text-muted-foreground">{t('compliance.archives.up_to', { day: fmtDay(a.range_to) })}</span>}</div></TableCell>
                                         <TableCell className="text-right">{num(a.rows)}</TableCell>
                                         <TableCell className="text-right">{num(a.deleted_rows)}</TableCell>

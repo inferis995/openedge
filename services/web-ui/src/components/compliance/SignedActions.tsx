@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { complianceApi, type ActionDef, type ActionSetting } from '@/api/compliance';
 import { TagsField } from '@/components/automation/common';
+import TagNames from './TagNames';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { Switch } from '@/components/ui/switch';
@@ -57,7 +58,7 @@ export default function SignedActions() {
         return (
             <div className="max-w-80 space-y-1 text-sm">
                 <span className="flex items-center gap-1 text-muted-foreground">{s.tag_ids.length ? t('compliance.actions.gxp_tags') : t('compliance.actions.all_tags')}<InfoTip className="-my-1">{t('compliance.actions.gxp_help')}</InfoTip></span>
-                {!locked && <TagsField value={s.tag_ids} onChange={(ids) => set({ tag_ids: ids })} />}
+                {locked ? s.tag_ids.length > 0 && <TagNames ids={s.tag_ids} /> : <TagsField value={s.tag_ids} onChange={(ids) => set({ tag_ids: ids })} />}
             </div>
         );
     }

@@ -17,7 +17,8 @@
         "off": "Disattivi",
         "system_health": "Stato del sistema",
         "onboarding_has_sites_one": "C'è già {{count}} sito ma nessun gateway: la procedura guidata collega il primo PLC e i suoi tag in pochi minuti.",
-        "onboarding_has_sites_other": "Ci sono già {{count}} siti ma nessun gateway: la procedura guidata collega il primo PLC e i suoi tag in pochi minuti."
+        "onboarding_has_sites_other": "Ci sono già {{count}} siti ma nessun gateway: la procedura guidata collega il primo PLC e i suoi tag in pochi minuti.",
+        "unit_per_day": "/g"
     },
     "coreTables": {
         "more_actions": "Azioni per {{name}}",

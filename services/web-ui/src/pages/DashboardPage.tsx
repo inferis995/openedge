@@ -85,6 +85,7 @@ const dayTitle = (iso: string) => new Date(iso).toLocaleDateString(i18n.language
 // The server writes the KPI labels and the activity titles in Italian; the
 // page says them in the user's language from the KPI key and the event type.
 const kpiLabel = (k: KPIWidget) => i18n.t(`coreDash.kpi.${k.key}`, { defaultValue: k.label });
+const kpiUnit = (k: KPIWidget) => (k.unit === '/g' ? i18n.t('coreDash.unit_per_day') : k.unit);
 const activityTitle = (e: ActivityEvent): string => {
     switch (e.type) {
         case 'write': return i18n.t('coreDash.activity_write');
@@ -263,15 +264,15 @@ const OEEPanel = ({ overview }: { overview: OEEOverview }) => {
                 <PanelLink to="/oee-profiles">{t('dashboardPage.oee_configure')}</PanelLink>
             </CardHeader>
             <CardContent className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
-                <div>
-                    {/* A table where there is room for one, blocks on a phone. */}
-                    <div className="hidden sm:block">
+                <div className="min-w-0">
+                    {/* A table where there is room for one beside the menu, blocks on anything narrower. */}
+                    <div className="hidden lg:block">
                     <Table>
                         <TableHeader>
                             <TableRow>
                                 <TableHead>{t('dashboardPage.oee_line')}</TableHead>
                                 <TableHead className="pr-0">OEE</TableHead>
-                                <TableHead className="w-[38%]" aria-hidden />
+                                <TableHead className="w-[32%]" aria-hidden />
                                 <TableHead className="text-right">{t('dashboardPage.availability')}</TableHead>
                                 <TableHead className="text-right">{t('dashboardPage.performance')}</TableHead>
                                 <TableHead className="text-right">{t('dashboardPage.quality')}</TableHead>
@@ -297,7 +298,7 @@ const OEEPanel = ({ overview }: { overview: OEEOverview }) => {
                                                         {l.o.target !== undefined && l.o.target !== target && <span className="mt-1 block text-xs text-muted-foreground">{t('dashboardPage.target', { value: `${decimal(l.o.target, 0)}%` })}</span>}
                                                     </TableCell>
                                                     {(['availability', 'performance', 'quality'] as const).map((k) => (
-                                                        <TableCell key={k} className="text-right"><Factor value={l.o[k]} source={l.o[`${k}_source`]} worst={worst === k} /></TableCell>
+                                                        <TableCell key={k} className="whitespace-nowrap text-right"><Factor value={l.o[k]} source={l.o[`${k}_source`]} worst={worst === k} /></TableCell>
                                                     ))}
                                                 </>
                                             )}
@@ -307,7 +308,7 @@ const OEEPanel = ({ overview }: { overview: OEEOverview }) => {
                         </TableBody>
                     </Table>
                     </div>
-                    <ul className="divide-y sm:hidden">
+                    <ul className="divide-y lg:hidden">
                         {lines.map((l) => {
                             const worst = worstFactor(l.o);
                             return (
@@ -393,9 +394,9 @@ const KPICell = ({ k }: { k: KPIWidget }) => {
     return (
         <Opens to={KPI_DESTINATION[k.key]} className="flex flex-col bg-card px-4 py-3">
             <p className="text-sm leading-snug text-muted-foreground">{kpiLabel(k)}</p>
-            <p className="mt-auto flex items-baseline gap-2 pt-1.5">
+            <p className="mt-auto flex flex-wrap items-baseline gap-x-2 pt-1.5">
                 <span className={cn('text-2xl font-semibold', missed && (k.key === 'open_critical' ? 'text-status-critical' : 'text-status-warning'))}>
-                    {value}{k.unit && <span className="ml-0.5 text-sm font-medium text-muted-foreground">{k.unit}</span>}
+                    {value}{k.unit && <span className="ml-0.5 text-sm font-medium text-muted-foreground">{kpiUnit(k)}</span>}
                 </span>
                 {Arrow && (
                     <span className={cn('inline-flex items-center gap-0.5 text-xs', judged && !good ? 'text-status-warning' : 'text-muted-foreground')}
@@ -406,7 +407,7 @@ const KPICell = ({ k }: { k: KPIWidget }) => {
             </p>
             <p className="mt-0.5 min-h-[1.125rem] text-xs text-muted-foreground">
                 {k.target !== undefined && judged && !(k.good_when === 'up' && k.target === 0)
-                    && t(k.good_when === 'down' ? 'dashboardPage.target_max' : 'dashboardPage.target_min', { value: `${decimal(k.target, Number.isInteger(k.target) ? 0 : 2)}${k.unit}` })}
+                    && t(k.good_when === 'down' ? 'dashboardPage.target_max' : 'dashboardPage.target_min', { value: `${decimal(k.target, Number.isInteger(k.target) ? 0 : 2)}${kpiUnit(k)}` })}
             </p>
         </Opens>
     );
@@ -432,7 +433,7 @@ const RecentAlarmsCard = ({ alarms }: { alarms: AlarmSummary[] }) => {
                                     <Opens to="/alarms" className="flex items-center gap-3 px-4 py-2.5">
                                         <SeverityBadge severity={a.severity} active={open} className="w-24 shrink-0" />
                                         <div className="min-w-0 flex-1">
-                                            <p className={cn('truncate', open ? 'font-medium' : 'text-muted-foreground')}>{a.message || a.tag_alias || t('dashboardPage.alarm_n', { id: a.id })}</p>
+                                            <p className={cn('line-clamp-3 sm:line-clamp-1', open ? 'font-medium' : 'text-muted-foreground')}>{a.message || a.tag_alias || t('dashboardPage.alarm_n', { id: a.id })}</p>
                                             <p className="truncate text-xs text-muted-foreground max-sm:whitespace-normal">{[a.tag_alias, a.gateway_name === 'calculated' ? t('gatewaysPage.calculated_name') : a.gateway_name].filter(Boolean).join(', ')}</p>
                                         </div>
                                         <div className="shrink-0 text-right text-xs text-muted-foreground">

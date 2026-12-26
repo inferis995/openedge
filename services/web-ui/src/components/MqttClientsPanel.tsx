@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound, Plus } from '@/components/icons';
 import { mqttClientsApi, type MqttExternalClient } from '@/api/mqttClients';
 import { CopyField } from '@/components/settings/CopyField';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 import { RowActions } from '@/components/table/RowActions';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -100,61 +101,64 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
     const newButton = <Button onClick={() => setCreating(true)}><Plus size={16} aria-hidden /> {t('mqttClients.new')}</Button>;
 
     return (
-        <Section title={t('mqttClients.list_title')} description={t('mqttClients.intro')} actions={clients.length > 0 ? newButton : undefined}>
-            <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
-                <div className="overflow-hidden rounded-lg border bg-card">
-                    {clients.length === 0 ? (
-                        <EmptyState icon={KeyRound} title={t('mqttClients.empty_title')} description={t('mqttClients.empty_desc')} action={newButton} />
-                    ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>{t('mqttClients.what_for')}</TableHead>
-                                    <TableHead>{t('mqttClients.status')}</TableHead>
-                                    <TableHead>{t('mqttClients.rights')}</TableHead>
-                                    <TableHead>{t('common.created_at')}</TableHead>
-                                    <TableHead className="w-0"><span className="sr-only">{t('common.actions')}</span></TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {clients.map((c) => (
-                                    <TableRow key={c.id}>
-                                        <TableCell>
-                                            <div className="min-w-0">
-                                                <p className="font-medium">{c.description}</p>
-                                                <p className="break-all font-mono text-xs text-muted-foreground">{c.username}</p>
-                                            </div>
-                                        </TableCell>
-                                        <TableCell>
-                                            <StatusBadge tone={!c.on_broker ? 'critical' : c.enabled ? 'good' : 'neutral'}>
-                                                {!c.on_broker ? t('mqttClients.stale') : c.enabled ? t('mqttClients.active') : t('mqttClients.disabled')}
-                                            </StatusBadge>
-                                        </TableCell>
-                                        <TableCell>{c.can_write ? t('mqttClients.can_write') : t('mqttClients.read_only')}</TableCell>
-                                        <TableCell className="whitespace-nowrap">{new Date(c.created_at).toLocaleDateString(i18n.language)}</TableCell>
-                                        <TableCell>
-                                            <RowActions label={c.description} actions={[
-                                                { id: 'show', label: t('mqttClients.show'), onSelect: () => void askReveal(c), disabled: reveal.isPending },
-                                                { id: 'rotate', label: t('mqttClients.rotate'), onSelect: () => setRotating(c) },
-                                                { id: 'write', label: c.can_write ? t('mqttClients.revoke_write') : t('mqttClients.grant_write'), onSelect: () => void askWrite(c), disabled: writeGrant.isPending },
-                                                { id: 'enabled', label: c.enabled ? t('mqttClients.disable') : t('mqttClients.enable'), onSelect: () => toggle.mutate({ id: c.id, enabled: !c.enabled }), disabled: toggle.isPending },
-                                                { id: 'revoke', label: t('mqttClients.revoke'), destructive: true, separatorBefore: true, onSelect: () => void askRemove(c) },
-                                            ]} />
-                                        </TableCell>
+        <>
+            <SettingsPageHeader actions={clients.length > 0 ? newButton : undefined} />
+            <Section title={t('mqttClients.list_title')} description={t('mqttClients.intro')}>
+                <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
+                    <div className="overflow-hidden rounded-lg border bg-card">
+                        {clients.length === 0 ? (
+                            <EmptyState icon={KeyRound} title={t('mqttClients.empty_title')} description={t('mqttClients.empty_desc')} action={newButton} />
+                        ) : (
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>{t('mqttClients.what_for')}</TableHead>
+                                        <TableHead>{t('mqttClients.status')}</TableHead>
+                                        <TableHead>{t('mqttClients.rights')}</TableHead>
+                                        <TableHead>{t('common.created_at')}</TableHead>
+                                        <TableHead className="w-0"><span className="sr-only">{t('common.actions')}</span></TableHead>
                                     </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    )}
-                </div>
-            </QueryState>
-            {creating && <NewLoginDialog busy={create.isPending} onClose={() => setCreating(false)} onCreate={(v) => create.mutate(v)} />}
-            {rotating && (
-                <RotateDialog name={rotating.description} busy={rotate.isPending} onClose={() => setRotating(null)}
-                    onRotate={(password) => rotate.mutate({ id: rotating.id, password })} />
-            )}
-            {login && <LoginDialog login={login} orgId={orgId} onClose={() => setLogin(null)} />}
-        </Section>
+                                </TableHeader>
+                                <TableBody>
+                                    {clients.map((c) => (
+                                        <TableRow key={c.id}>
+                                            <TableCell>
+                                                <div className="min-w-0">
+                                                    <p className="font-medium">{c.description}</p>
+                                                    <p className="break-all font-mono text-xs text-muted-foreground">{c.username}</p>
+                                                </div>
+                                            </TableCell>
+                                            <TableCell>
+                                                <StatusBadge tone={!c.on_broker ? 'critical' : c.enabled ? 'good' : 'neutral'}>
+                                                    {!c.on_broker ? t('mqttClients.stale') : c.enabled ? t('mqttClients.active') : t('mqttClients.disabled')}
+                                                </StatusBadge>
+                                            </TableCell>
+                                            <TableCell>{c.can_write ? t('mqttClients.can_write') : t('mqttClients.read_only')}</TableCell>
+                                            <TableCell className="whitespace-nowrap">{new Date(c.created_at).toLocaleDateString(i18n.language)}</TableCell>
+                                            <TableCell>
+                                                <RowActions label={c.description} actions={[
+                                                    { id: 'show', label: t('mqttClients.show'), onSelect: () => void askReveal(c), disabled: reveal.isPending },
+                                                    { id: 'rotate', label: t('mqttClients.rotate'), onSelect: () => setRotating(c) },
+                                                    { id: 'write', label: c.can_write ? t('mqttClients.revoke_write') : t('mqttClients.grant_write'), onSelect: () => void askWrite(c), disabled: writeGrant.isPending },
+                                                    { id: 'enabled', label: c.enabled ? t('mqttClients.disable') : t('mqttClients.enable'), onSelect: () => toggle.mutate({ id: c.id, enabled: !c.enabled }), disabled: toggle.isPending },
+                                                    { id: 'revoke', label: t('mqttClients.revoke'), destructive: true, separatorBefore: true, onSelect: () => void askRemove(c) },
+                                                ]} />
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        )}
+                    </div>
+                </QueryState>
+                {creating && <NewLoginDialog busy={create.isPending} onClose={() => setCreating(false)} onCreate={(v) => create.mutate(v)} />}
+                {rotating && (
+                    <RotateDialog name={rotating.description} busy={rotate.isPending} onClose={() => setRotating(null)}
+                        onRotate={(password) => rotate.mutate({ id: rotating.id, password })} />
+                )}
+                {login && <LoginDialog login={login} orgId={orgId} onClose={() => setLogin(null)} />}
+            </Section>
+        </>
     );
 }
 

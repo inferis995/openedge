@@ -9,7 +9,7 @@ import { ScanInput } from '@/components/scan/ScanInput';
 import { showApiError } from '@/lib/api-error-handler';
 import { fmtHours, shiftEndsIn } from '@/lib/labor';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
-import { clockToast } from './clockToast';
+import { clockToast, scanFailed } from './clockToast';
 import { useNow } from './useNow';
 
 /**
@@ -55,7 +55,7 @@ export default function LaborPanelCard({ asset }: { asset: number }) {
             if (on) clock.mutate({ action: 'out', badge: code.replace(/^OE:B:/i, ''), entry_id: on.entry_id, source: 'badge' });
             else badge(code);
         } catch (e) {
-            showApiError(e, t('lab.scan_failed'));
+            scanFailed(t, e);
         }
     };
     const warn = me.data?.open.map((e) => shiftEndsIn(e, 15, now)).find((m) => m !== null && m !== undefined);

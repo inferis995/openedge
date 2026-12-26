@@ -206,13 +206,13 @@ export default function ScenesPage() {
                 breadcrumbs={[{ label: t('auto.schedules_title'), to: '/automation' }, { label: t('auto.scenes_title') }]}
                 actions={rows.length > 0 && create} />
             <QueryState isLoading={list.isLoading} error={list.data ? null : list.error} onRetry={() => void list.refetch()}>
-                <div className="rounded-lg border bg-card">
+                <div className="overflow-hidden rounded-lg border bg-card">
                     {rows.length === 0 ? <EmptyState icon={Clapperboard} title={t('auto.no_scenes')} description={t('auto.no_scenes_hint')} action={create || undefined} /> : (
                         <Table>
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>{t('auto.name')}</TableHead><TableHead>{t('auto.writes')}</TableHead><TableHead>{t('auto.log_status')}</TableHead>
-                                    <TableHead>{t('auto.on_deactivate')}</TableHead><TableHead aria-label={t('common.actions')} />
+                                    <TableHead>{t('auto.on_deactivate')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>{rows.map((s) => <SceneRow key={s.id} s={s} isAdmin={isAdmin} onEdit={() => setEditing(s)} onLog={() => setLogOf(s)} />)}</TableBody>

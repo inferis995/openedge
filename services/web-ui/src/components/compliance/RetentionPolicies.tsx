@@ -18,9 +18,9 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
-import { fmtTime } from '@/lib/mesFormat';
 import { DATA_CLASSES } from './dataClasses';
 import TabIntro from './TabIntro';
+import { stamp } from './stamp';
 
 const unit = (n: number, name: 'day' | 'year', lang: string, digits = 0) => new Intl.NumberFormat(lang, { style: 'unit', unit: name, unitDisplay: 'long', maximumFractionDigits: digits }).format(n);
 
@@ -62,7 +62,7 @@ export default function RetentionPolicies({ groups }: { groups: TagGroup[] }) {
                         <Table>
                             <TableHeader><TableRow>
                                 <TableHead>{t('compliance.name')}</TableHead><TableHead>{t('compliance.status')}</TableHead><TableHead>{t('compliance.retention.class')}</TableHead>
-                                <TableHead>{t('compliance.retention.kept')}</TableHead><TableHead>{t('compliance.retention.last_run')}</TableHead><TableHead />
+                                <TableHead>{t('compliance.retention.kept')}</TableHead><TableHead>{t('compliance.retention.last_run')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                             </TableRow></TableHeader>
                             <TableBody>
                                 {list.map((p) => (
@@ -71,7 +71,7 @@ export default function RetentionPolicies({ groups }: { groups: TagGroup[] }) {
                                         <TableCell><StatusBadge tone={p.enabled ? 'good' : 'neutral'}>{p.enabled ? t('compliance.retention.on') : t('compliance.retention.off')}</StatusBadge></TableCell>
                                         <TableCell><div>{t(`compliance.class.${p.data_class}`)}<span className="block text-xs text-muted-foreground">{nameOf(p)}</span></div></TableCell>
                                         <TableCell><div>{kept(p.retain_days)}</div></TableCell>
-                                        <TableCell>{p.last_run_at ? <div>{fmtTime(p.last_run_at)}{p.last_result?.deleted !== undefined && <span className="block text-xs text-muted-foreground">{t('compliance.retention.last_result', { archived: (p.last_result.archived ?? 0).toLocaleString(lang), deleted: p.last_result.deleted.toLocaleString(lang) })}</span>}</div> : <span className="text-muted-foreground">{t('compliance.retention.never_run')}</span>}</TableCell>
+                                        <TableCell>{p.last_run_at ? <div>{stamp(p.last_run_at)}{p.last_result?.deleted !== undefined && <span className="block text-xs text-muted-foreground">{t('compliance.retention.last_result', { archived: (p.last_result.archived ?? 0).toLocaleString(lang), deleted: p.last_result.deleted.toLocaleString(lang) })}</span>}</div> : <span className="text-muted-foreground">{t('compliance.retention.never_run')}</span>}</TableCell>
                                         <TableCell>
                                             <RowActions label={p.name} actions={[
                                                 { id: 'edit', label: t('common.edit'), icon: Pencil, onSelect: () => setEdit(p) },

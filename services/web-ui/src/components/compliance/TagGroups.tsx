@@ -39,7 +39,7 @@ export default function TagGroups({ groups, isLoading, error, onRetry }: { group
                 <div className="rounded-lg border bg-card">
                     {groups.length === 0 ? <EmptyState icon={Tags} title={t('compliance.groups.empty')} description={t('compliance.groups.empty_hint')} action={<Button onClick={add}>{t('compliance.groups.new')}</Button>} /> : (
                         <Table>
-                            <TableHeader><TableRow><TableHead>{t('compliance.name')}</TableHead><TableHead className="text-right">{t('compliance.groups.count')}</TableHead><TableHead>{t('compliance.groups.tags')}</TableHead><TableHead /></TableRow></TableHeader>
+                            <TableHeader><TableRow><TableHead>{t('compliance.name')}</TableHead><TableHead className="text-right">{t('compliance.groups.count')}</TableHead><TableHead>{t('compliance.groups.tags')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead></TableRow></TableHeader>
                             <TableBody>
                                 {groups.map((g) => (
                                     <TableRow key={g.id}>

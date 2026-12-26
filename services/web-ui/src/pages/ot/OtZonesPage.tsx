@@ -30,7 +30,7 @@ function FindingsTable({ rows }: { rows: Finding[] }) {
     const end = (id: number | null, name: string, ip: string, zone: string) => (
         <div className="min-w-0">
             {id ? <Link className="font-medium hover:underline" to={`/ot/assets/${id}`}>{name}</Link> : <span className="font-mono text-xs">{ip}</span>}
-            <span className="block text-xs text-muted-foreground">{zone}</span>
+            <span className="block text-xs text-muted-foreground">{zone}{id && ip && <span className="font-mono">{zone && ', '}{ip}</span>}</span>
         </div>
     );
     return (
@@ -188,10 +188,10 @@ export default function OtZonesPage() {
                                         <TableBody>{conduits.map((c) => (
                                             <TableRow key={c.id} className={cn('cursor-pointer', sel.conduit === c.id && 'bg-primary/8 hover:bg-primary/8')} onClick={() => fromTable({ conduit: c.id })}>
                                                 <TableCell><button type="button" className="text-left font-medium hover:underline">{c.zone_a_name}, {c.zone_b_name}</button></TableCell>
-                                                <TableCell className={cn(!c.name && 'max-sm:hidden!')}>{c.name || none}</TableCell>
+                                                <TableCell>{c.name || none}</TableCell>
                                                 <TableCell><ConduitDirection conduit={c} /></TableCell>
                                                 <TableCell>{rulesText(c.rules, t('ota.any'))}</TableCell>
-                                                <TableCell className={cn(!c.enforced_by_name && 'max-sm:hidden!')}>{c.enforced_by_name || none}</TableCell>
+                                                <TableCell>{c.enforced_by_name || none}</TableCell>
                                                 <TableCell className={cn('text-right', c.findings > 0 && 'font-medium text-status-critical')}>{c.findings}</TableCell>
                                             </TableRow>
                                         ))}</TableBody>

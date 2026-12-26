@@ -469,7 +469,7 @@
     "status_change": "Da \"{{from}}\" a \"{{to}}\"",
     "need": {"personal": "Dati personali", "entity": "Dati dell'organizzazione", "entity_go": "Apri le impostazioni", "fields": "Dati dell'incidente", "fields_go": "Completa i dettagli"},
     "nothing_due": "Niente da inviare ora",
-    "nothing_due_help": "Le comunicazioni dovute sono state inviate. Scegline una dal calendario per rileggerla o prepararla.",
+    "nothing_due_help": "Nessuna comunicazione è dovuta in questo momento. Scegline una dal calendario per rileggerla o prepararla.",
     "send_without_delay": "Da inviare senza ingiustificato ritardo",
     "due_if": "In quel caso scade {{date}}.",
     "time_left": "Scade {{date}}",

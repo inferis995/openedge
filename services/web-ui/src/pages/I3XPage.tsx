@@ -66,7 +66,7 @@ export default function I3XPage() {
             <SettingsPageHeader title="i3X Access API" description={t('settingsUx.i3x.explorer_desc')} actions={(
                 <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                     {equipment.dataUpdatedAt > 0 && <span>{t('i3xPage.updated_at', { time: formatAt(new Date(equipment.dataUpdatedAt).toISOString()) })}</span>}
-                    <Button variant="outline" size="sm" disabled={fetching} onClick={() => void qc.invalidateQueries({ queryKey: ['i3x'] })}>
+                    <Button variant="outline" disabled={fetching} onClick={() => void qc.invalidateQueries({ queryKey: ['i3x'] })}>
                         <RefreshCw className="size-4" aria-hidden /> {t('i3xPage.refresh')}
                     </Button>
                 </div>
@@ -115,7 +115,7 @@ export function I3XSettingsPage() {
     return (
         <div className="space-y-6">
             <SettingsPageHeader title="i3X" description={t('settingsUx.i3x.config_desc')} secondaryActions={admin ? (
-                <Button variant="outline" size="sm" asChild><Link to="/settings/system/developer">{t('settingsUx.i3x.open_explorer')}</Link></Button>
+                <Button variant="outline" asChild><Link to="/settings/system/developer">{t('settingsUx.i3x.open_explorer')}</Link></Button>
             ) : undefined} />
             <SettingsCard title={t('settingsUx.i3x.access_title')} description={t('settingsUx.i3x.access_desc')}
                 actions={<StatusBadge tone="good">{t('settingsUx.i3x.enabled')}</StatusBadge>}>

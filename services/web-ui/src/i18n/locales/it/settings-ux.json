@@ -138,7 +138,7 @@
       "org_help": "L'organizzazione InfluxDB che possiede il bucket.",
       "bucket_help": "Dove finiscono i valori.",
       "batch_help": "Quanti valori per invio.",
-      "flush_help": "Ogni quanti secondi si invia anche un lotto incompleto.",
+      "flush_help": "Ogni quanti secondi si invia anche un blocco incompleto.",
       "err_url": "Un indirizzo che inizia con http:// o https://.",
       "err_required": "Obbligatorio quando l'esportazione è attiva.",
       "err_positive": "Un numero intero da 1 in su.",

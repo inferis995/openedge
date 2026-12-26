@@ -212,7 +212,7 @@ function TeamCard({ org, manager, onChanged }: { org: number; manager: boolean; 
                         <div className="overflow-hidden rounded-md border">
                             <Table>
                                 <TableHeader><TableRow>
-                                    <TableHead>{t('nis2.set.member')}</TableHead><TableHead>{t('nis2.set.officer')}</TableHead><TableHead>{t('nis2.set.contact')}</TableHead><TableHead />
+                                    <TableHead>{t('nis2.set.member')}</TableHead><TableHead>{t('nis2.set.officer')}</TableHead><TableHead>{t('nis2.set.contact')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                                 </TableRow></TableHeader>
                                 <TableBody>
                                     {rows.map((m) => {

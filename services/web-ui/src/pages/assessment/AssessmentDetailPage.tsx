@@ -49,7 +49,7 @@ export default function AssessmentDetailPage() {
     });
     const remove = useMutation({
         mutationFn: () => assessmentApi.remove(org as number, id),
-        onSuccess: () => { refresh(); navigate('/assessments'); },
+        onSuccess: () => { void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'asm-list' || (q.queryKey[0] === 'asm' && q.queryKey[3] !== id) }); navigate('/assessments'); },
         onError: (e) => showApiError(e, t('asm.delete_failed')),
     });
     const crumbs = [{ label: t('asm.title'), to: '/assessments' }];
@@ -110,14 +110,16 @@ export default function AssessmentDetailPage() {
                     {x.status === 'frozen' && writer && <Button variant="outline" disabled={act.isPending}
                         onClick={async () => { if (await confirmAction({ title: t('asm.reassess_confirm'), description: t('asm.reassess_help'), confirmLabel: t('asm.reassess_start') })) act.mutate('reassess'); }}>
                         {t('asm.reassess')}</Button>}
+                </>}
+                actions={<>
+                    {complete ? <Button disabled={act.isPending} onClick={() => void submit()}>{t('asm.submit')}</Button>
+                        : answering ? interview
+                            : x.status === 'review' && x.can_write ? <Button onClick={() => setSigning(true)}>{t('asm.signoff')}</Button> : null}
                     <MoreActions actions={[isAdmin && x.status !== 'frozen' && {
                         id: 'delete', label: t('asm.delete'), destructive: true,
                         onSelect: async () => { if (await confirmAction({ title: t('asm.delete_confirm', { number: x.number }), description: t('asm.delete_help'), confirmLabel: t('asm.delete'), destructive: true })) remove.mutate(); },
                     }]} />
-                </>}
-                actions={complete ? <Button disabled={act.isPending} onClick={() => void submit()}>{t('asm.submit')}</Button>
-                    : answering ? interview
-                        : x.status === 'review' && x.can_write ? <Button onClick={() => setSigning(true)}>{t('asm.signoff')}</Button> : undefined}>
+                </>}>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-sm text-muted-foreground">
                     <StatusPill status={x.status} />
                     <span>{x.organization}</span>

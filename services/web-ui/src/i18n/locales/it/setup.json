@@ -24,6 +24,10 @@
         "next_synoptic": "Disegnare un sinottico",
         "next_alarms": "Impostare gli allarmi sui tag",
         "dash_title": "Iniziamo",
-        "dash_desc": "L'impianto è ancora vuoto. La procedura guidata ti porta ai primi valori letti da un PLC in pochi minuti."
+        "dash_desc": "L'impianto è ancora vuoto. La procedura guidata ti porta ai primi valori letti da un PLC in pochi minuti.",
+        "test_blocked": "Le regole di uscita di questo server non permettono di chiamare quell'indirizzo. Se il dispositivo è nella rete dell'impianto, avvia il gateway e guarda il suo stato.",
+        "test_no_answer": "Nessuna risposta da {{address}}",
+        "test_answer": "Risposta da {{address}}",
+        "test_serial": "La porta seriale {{device}} si apre dal computer a cui è collegata: da qui non si può provare. Avvia il gateway e guarda il suo stato."
     }
 }

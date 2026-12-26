@@ -41,7 +41,7 @@ export default function AutomationLogPage() {
                 ]} />
             </Toolbar>
             <QueryState isLoading={runs.isLoading} error={runs.data ? null : runs.error} onRetry={() => void runs.refetch()}>
-                <div className="rounded-lg border bg-card">
+                <div className="overflow-hidden rounded-lg border bg-card">
                     {(runs.data ?? NONE).length === 0
                         ? <EmptyState icon={ScrollText} title={t('auto.log_none')} description={t('auto.log_none_hint')} />
                         : <RunsTable runs={pager.visible} showRef />}

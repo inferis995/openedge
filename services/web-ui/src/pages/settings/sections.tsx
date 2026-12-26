@@ -96,19 +96,17 @@ export function AccessSettings() {
 
 export function MqttLoginsSettings() {
     return (
-        <>
-            <SettingsHeader />
-            <WithOrg>{(org) => <MqttClientsPanel key={org.id} orgId={org.id} />}</WithOrg>
-        </>
+        <WithOrg header={<SettingsHeader />}>
+            {(org) => <MqttClientsPanel key={org.id} orgId={org.id} />}
+        </WithOrg>
     );
 }
 
 export function MqttForwardsSettings() {
     return (
-        <>
-            <SettingsHeader />
-            <WithOrg>{(org) => <MqttForwardsPanel key={org.id} orgId={org.id} />}</WithOrg>
-        </>
+        <WithOrg header={<SettingsHeader />}>
+            {(org) => <MqttForwardsPanel key={org.id} orgId={org.id} />}
+        </WithOrg>
     );
 }
 

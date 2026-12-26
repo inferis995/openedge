@@ -211,8 +211,9 @@
       "no_operators_hint": "A user becomes an operator with the first clocking.",
       "new_supervisor": "New supervisor",
       "remove_supervisor_q": "Remove {{name}} from the supervisors?",
-      "delete_q": "Delete {{name}}?",
-      "privacy": "Privacy"
+      "delete_q": "Delete “{{name}}”?",
+      "privacy": "Privacy",
+      "code_wrong": "Lowercase letters without accents, digits and _; it starts with a letter."
     },
     "start_help": "Scan an order, an operation or a work order.",
     "export": "Export CSV",
@@ -222,6 +223,10 @@
     "add_help": "For whoever forgot to clock.",
     "reason_hint": "Required: it stays in the register, with before and after.",
     "unnamed": "Not given",
-    "eff_formula": "Planned: (setup + cycle time × pieces made) × crew. Actual: the hours credited to the operation. Efficiency: planned ÷ actual."
+    "eff_formula": "Planned: (setup + cycle time × pieces made) × crew. Actual: the hours credited to the operation. Efficiency: planned ÷ actual.",
+    "end_before_start": "The end must be after the start.",
+    "in_future": "A time is in the future.",
+    "over_a_day": "An entry lasts at most 24 hours.",
+    "scan_unknown": "No badge, order, machine or activity has this code."
   }
 }

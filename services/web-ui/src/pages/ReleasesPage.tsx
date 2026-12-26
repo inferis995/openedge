@@ -119,7 +119,7 @@ const ReleasesPage = () => {
     };
 
     const publishButton = (
-        <Button size="sm" onClick={() => openDialog(true)}>
+        <Button onClick={() => openDialog(true)}>
             <Plus size={16} aria-hidden />{t('releasesPage.publish_release')}
         </Button>
     );

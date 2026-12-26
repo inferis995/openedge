@@ -101,7 +101,7 @@ export default function RemoteSitesPage() {
                 </KpiGrid>
                 {/* One table for all the sites: the site's row carries the totals of
                     its gateways in the same columns, so two sites compare by eye. */}
-                <div className="rounded-lg border bg-card">
+                <div className="overflow-hidden rounded-lg border bg-card">
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -124,8 +124,8 @@ export default function RemoteSitesPage() {
                                         <TableCell className="font-normal"><Quality q={site.quality} /></TableCell>
                                         <TableCell className="text-right font-normal"><When ts={site.last_contact} /></TableCell>
                                         <TableCell />
-                                        <TableCell className="text-right font-normal">{formatLag(site.max_lag_ms)}</TableCell>
-                                        <TableCell className="text-right font-normal">{formatBytes(site.backlog_bytes)}</TableCell>
+                                        <TableCell className="whitespace-nowrap text-right font-normal">{formatLag(site.max_lag_ms)}</TableCell>
+                                        <TableCell className="whitespace-nowrap text-right font-normal">{formatBytes(site.backlog_bytes)}</TableCell>
                                         {hasLinks && <TableCell />}
                                     </TableRow>
                                     {site.gateways.map((g) => (
@@ -138,8 +138,8 @@ export default function RemoteSitesPage() {
                                             <TableCell><Quality q={g.quality} /></TableCell>
                                             <TableCell className="text-right"><When ts={g.last_contact} /></TableCell>
                                             <TableCell className="text-right"><When ts={g.last_source_time} /></TableCell>
-                                            <TableCell className="text-right">{formatLag(g.lag_ms)}</TableCell>
-                                            <TableCell className="text-right">{formatBytes(g.backlog_bytes)}</TableCell>
+                                            <TableCell className="whitespace-nowrap text-right">{formatLag(g.lag_ms)}</TableCell>
+                                            <TableCell className="whitespace-nowrap text-right">{formatBytes(g.backlog_bytes)}</TableCell>
                                             {hasLinks && (
                                                 <TableCell>
                                                     {g.link ? (

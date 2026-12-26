@@ -31,6 +31,9 @@ export function shiftEndsIn(e: Pick<Entry, 'open' | 'shift_end'>, warnMin: numbe
     return left <= warnMin ? Math.max(0, Math.round(left)) : null;
 }
 
+/** What the server takes as the code of an activity or a role (internal/labor/store.go). */
+export const isLaborCode = (s: string | undefined): boolean => /^[a-z][a-z0-9_]{0,39}$/.test(s ?? '');
+
 /** Efficiency as the badge colours it: at least 95 % good, 80 % watch, below that poor. */
 export function efficiencyTone(e: number | null | undefined): 'good' | 'warning' | 'critical' | 'neutral' {
     if (e === null || e === undefined) return 'neutral';
