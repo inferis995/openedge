@@ -225,7 +225,13 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     const liveSwitch = <LiveSwitch live={view.live} connected={data.connected} onLive={() => dispatch({ type: 'live', on: !view.live, window: nowWindow() })} />;
     const savedViews = (
         <SavedViews orgId={orgId} query={query} opened={opened} onOpened={setOpened}
-            onOpen={v => { const next = decodeView(new URLSearchParams(v.query)); if (next) { dispatch({ type: 'open', view: next, own: true }); setOpened(v); } }} />
+            onOpen={v => {
+                const next = decodeView(new URLSearchParams(v.query));
+                if (!next) return;
+                dispatch({ type: 'open', view: next, own: true });
+                // Written as the page writes it: one saved by hand, or by the command line, is not changed for that.
+                setOpened({ ...v, query: encodeView(next) });
+            }} />
     );
     const more = (
         <MoreActions actions={[

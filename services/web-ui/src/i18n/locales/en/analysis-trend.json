@@ -233,6 +233,7 @@
     "view_saved": "View {{name}} saved",
     "view_save_failed": "The view could not be saved",
     "view_tags_gone": "The view has tags that no longer exist: it could not be saved",
+    "view_name_taken": "There is a view with this name already",
     "view_not_yours": "This view is another user's: only they or an administrator can change it",
     "view_replace_title": "Replace the view {{name}}?",
     "view_replace_text": "There is a view with this name already. The previous one is lost.",

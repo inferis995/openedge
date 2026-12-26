@@ -233,6 +233,7 @@
     "view_saved": "Vista {{name}} salvata",
     "view_save_failed": "La vista non si è potuta salvare",
     "view_tags_gone": "La vista ha tag che non esistono più: non si è potuta salvare",
+    "view_name_taken": "C'è già una vista con questo nome",
     "view_not_yours": "Questa vista è di un altro utente: solo lui o un amministratore può cambiarla",
     "view_replace_title": "Sostituire la vista {{name}}?",
     "view_replace_text": "C'è già una vista con questo nome. Quella di prima va persa.",

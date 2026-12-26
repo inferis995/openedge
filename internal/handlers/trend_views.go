@@ -40,7 +40,8 @@ type TrendView struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-const maxTrendViewQuery = 8192
+// maxTrendViewQuery is what the table takes.
+const maxTrendViewQuery = 4096
 
 // trendViewKeys are the parameters a trend view may carry (see the web UI's
 // lib/trendView.ts). Anything else is refused rather than stored.
@@ -49,7 +50,7 @@ var trendViewKeys = map[string]bool{
 	"live": true, "cmp": true, "y": true, "lay": true, "fc": true, "show": true, "tab": true, "xy": true,
 }
 
-// trendViewTags are the tags of a view's pens: "12~3b82f6,15" names 12 and 15.
+// trendViewTags are the tags of a view's pens: "12~c1.h,15" names 12 and 15.
 func trendViewTags(q string) []int {
 	vals, _ := url.ParseQuery(q)
 	var out []int
@@ -101,7 +102,7 @@ func (h *TrendViewsHandler) List(c *gin.Context) {
 		return
 	}
 	rows, err := h.db.QueryContext(c.Request.Context(), `
-		SELECT v.id, v.name, v.query, v.created_by, COALESCE(u.full_name, u.username, ''), v.updated_at
+		SELECT v.id, v.name, v.query, v.created_by, COALESCE(NULLIF(u.full_name, ''), u.username, ''), v.updated_at
 		FROM trend_views v LEFT JOIN users u ON u.id = v.created_by
 		WHERE v.org_id = $1 ORDER BY lower(v.name)`, orgID)
 	if err != nil {
@@ -131,8 +132,15 @@ func (h *TrendViewsHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
+// mayChange: a view is its author's, and the administrators'.
+func mayChange(c *gin.Context, author sql.NullInt64) bool {
+	userID, _ := middleware.GetUserID(c)
+	return callerIsAdmin(c) || (author.Valid && int(author.Int64) == userID)
+}
+
 // Save handles POST /api/trend-views: creates a view, or replaces the one
-// with the same name when the caller wrote it or is an admin.
+// with the same name when the caller wrote it or is an admin. With the id of a
+// view it gives that one another name, and leaves the rest of it as it is.
 func (h *TrendViewsHandler) Save(c *gin.Context) {
 	orgID, ok := middleware.GetOrganizationID(c)
 	if !ok {
@@ -144,6 +152,7 @@ func (h *TrendViewsHandler) Save(c *gin.Context) {
 		Query string `json:"query"`
 		// Replace a view that has the same name; without it that is a 409.
 		Replace bool `json:"replace"`
+		ID      int  `json:"id"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "name and query are required"})
@@ -152,6 +161,10 @@ func (h *TrendViewsHandler) Save(c *gin.Context) {
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" || len([]rune(req.Name)) > 100 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "the name must be 1 to 100 characters"})
+		return
+	}
+	if req.ID != 0 {
+		h.rename(c, orgID, req.ID, req.Name)
 		return
 	}
 	if !validTrendViewQuery(req.Query) {
@@ -198,7 +211,7 @@ func (h *TrendViewsHandler) Save(c *gin.Context) {
 		log.Printf("[trend-views] lookup: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save the view"})
 	default:
-		if !callerIsAdmin(c) && (!author.Valid || int(author.Int64) != userID) {
+		if !mayChange(c, author) {
 			c.JSON(http.StatusForbidden, gin.H{"error": "another user's view: save it under another name"})
 			return
 		}
@@ -213,6 +226,33 @@ func (h *TrendViewsHandler) Save(c *gin.Context) {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"id": existing})
+	}
+}
+
+func (h *TrendViewsHandler) rename(c *gin.Context, orgID, id int, name string) {
+	ctx := c.Request.Context()
+	var author sql.NullInt64
+	err := h.db.QueryRowContext(ctx, `SELECT created_by FROM trend_views WHERE id = $1 AND org_id = $2`, id, orgID).Scan(&author)
+	if errors.Is(err, sql.ErrNoRows) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "view not found"})
+		return
+	}
+	if err == nil {
+		if !mayChange(c, author) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "only its author or an admin can rename this view"})
+			return
+		}
+		_, err = h.db.ExecContext(ctx, `UPDATE trend_views SET name = $1 WHERE id = $2 AND org_id = $3`, name, id, orgID)
+	}
+	var pqErr *pq.Error
+	switch {
+	case errors.As(err, &pqErr) && pqErr.Code == "23505":
+		c.JSON(http.StatusConflict, gin.H{"error": "there is a view with this name already", "code": "name_taken"})
+	case err != nil:
+		log.Printf("[trend-views] rename: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to rename the view"})
+	default:
+		c.JSON(http.StatusOK, gin.H{"id": id})
 	}
 }
 
@@ -239,8 +279,7 @@ func (h *TrendViewsHandler) Delete(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete the view"})
 		return
 	}
-	userID, _ := middleware.GetUserID(c)
-	if !callerIsAdmin(c) && (!author.Valid || int(author.Int64) != userID) {
+	if !mayChange(c, author) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "only its author or an admin can delete this view"})
 		return
 	}
