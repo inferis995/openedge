@@ -457,6 +457,7 @@ func scanResource(sc interface{ Scan(...interface{}) error }) (Resource, error) 
 
 // resources reads the resources of a condition, with their services.
 func (st *Store) resources(ctx context.Context, org int, where string, args ...interface{}) ([]Resource, error) {
+	//nolint:gosec // G202: where is one of this package's constants, the values are arguments
 	rows, err := st.DB.QueryContext(ctx, `SELECT `+resourceCols+` FROM resources WHERE org_id = $1 `+where+` ORDER BY code`, append([]interface{}{org}, args...)...)
 	if err != nil {
 		return nil, err
@@ -815,6 +816,7 @@ func heldOff(mode string) string {
 // EndOverrides gives back to their bookings the resources whose override is
 // over.
 func (st *Store) EndOverrides(ctx context.Context, now time.Time) error {
+	//nolint:gosec // G202: a constant, no text from outside
 	_, err := st.DB.ExecContext(ctx, `UPDATE resources SET `+heldOff("'auto'")+`, mode = 'auto', mode_until = NULL, mode_by = 'expired'
 		WHERE mode <> 'auto' AND mode_until <= $1`, now)
 	return err
