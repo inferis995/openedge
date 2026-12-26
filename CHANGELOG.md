@@ -224,8 +224,9 @@ How this file is kept (docs/development/RELEASES.md):
   address.**
 
 - **Photos and files over 1 MB are accepted** in incidents, assessments, work
-  orders, synoptics, tag sheets and the asset inventory. The web server in
-  front refused them with error 413, whatever limit the page showed.
+  orders, synoptics, tag sheets, a sensor's batches, network logs and the asset
+  inventory. The web server in front refused them with error 413, whatever limit
+  the page showed.
 
 - **MQTT logins and permissions are checked against what the broker has** at
   every connection. A broker brought back with older files gets the current
