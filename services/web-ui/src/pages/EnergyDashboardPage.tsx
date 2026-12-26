@@ -15,6 +15,7 @@ import {
     type Amount, type BalanceNode, type CarrierKey, type Period,
 } from '@/api/energy';
 import { PeriodPicker, Tile } from '@/components/energy/common';
+import { coverageText, isPartial } from '@/lib/coverage';
 import { apiError, fmt, money } from '@/lib/energyFormat';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '@/components/ui/page-header';
@@ -28,20 +29,25 @@ import { NativeSelect } from '@/components/ui/native-select';
 
 function BalanceRows({ node, depth, bands, lang }: { node: BalanceNode; depth: number; bands: string[]; lang: string }) {
     const { t } = useTranslation();
+    const partly = (a: Amount) => isPartial(a.coverage) && (
+        <span className="block text-xs font-normal text-status-warning">{t('vx.data_for', { value: coverageText(a.coverage, lang) })}</span>
+    );
+    // A meter without readings has measured nothing: that is not a zero.
+    const amount = node.amount.days > 0 ? node.amount : null;
     return (
         <>
             <TableRow>
-                <TableCell style={{ paddingLeft: 12 + depth * 18 }} className={cn(depth === 0 && 'font-semibold')}>{node.meter.name}</TableCell>
+                <TableCell style={{ paddingLeft: 12 + depth * 18 }} className={cn(depth === 0 && 'font-semibold')}>{node.meter.name}{partly(node.amount)}</TableCell>
                 <TableCell className="text-muted-foreground">{t(`energy.carriers.${node.meter.carrier}`)}</TableCell>
-                <TableCell className="text-right tabular-nums">{fmt(node.amount.quantity, 1, lang)}</TableCell>
-                {bands.map((b) => <TableCell key={b} className="text-right tabular-nums">{fmt(node.amount.by_band?.[b] ?? 0, 1, lang)}</TableCell>)}
-                <TableCell className="text-right tabular-nums">{money(node.amount.cost, lang)}</TableCell>
+                <TableCell className="text-right tabular-nums">{fmt(amount?.quantity, 1, lang)}</TableCell>
+                {bands.map((b) => <TableCell key={b} className="text-right tabular-nums">{fmt(amount && (amount.by_band?.[b] ?? 0), 1, lang)}</TableCell>)}
+                <TableCell className="text-right tabular-nums">{money(amount?.cost, lang)}</TableCell>
             </TableRow>
             {(node.children ?? []).map((c) => <BalanceRows key={c.meter.id} node={c} depth={depth + 1} bands={bands} lang={lang} />)}
             {node.unmetered && (
                 <TableRow className="text-muted-foreground italic">
                     <TableCell style={{ paddingLeft: 12 + (depth + 1) * 18 }}>
-                        {t('energy.unmetered')}{node.unmetered_pct != null && ` (${fmt(node.unmetered_pct, 1, lang)} %)`}
+                        {t('energy.unmetered')}{node.unmetered_pct != null && ` (${fmt(node.unmetered_pct, 1, lang)} %)`}{partly(node.unmetered)}
                     </TableCell>
                     <TableCell />
                     <TableCell className="text-right tabular-nums">{fmt(node.unmetered.quantity, 1, lang)}</TableCell>
@@ -117,7 +123,11 @@ export default function EnergyDashboardPage() {
             yAxis: themedAxis(ct, { type: 'value' as const, name: 'kWh' }),
             series: carriers.map((c) => ({
                 name: t(`energy.carriers.${c}`), type: 'bar', stack: 'kwh', itemStyle: { color: carrierColor[c] },
-                data: days.map((d) => data?.days.find((x) => x.day === d && x.carrier === c)?.kwh ?? 0),
+                data: days.map((d) => {
+                    const x = data?.days.find((y) => y.day === d && y.carrier === c);
+                    if (!x || x.coverage === 0) return null;
+                    return isPartial(x.coverage) ? { value: x.kwh, itemStyle: { opacity: 0.5 } } : x.kwh;
+                }),
             })),
         };
     }, [data, t, ct, carrierColor]);
@@ -222,13 +232,19 @@ export default function EnergyDashboardPage() {
                             <Tile label={t('energy.tiles.tep')} value={fmt(balance?.totals.tep, 3, lang)} unit="tep" hint={periodLabel} help={t('vx.energy.kpi.tep')} />
                             <Tile label={t('energy.tiles.unmetered')} value={fmt(unmeteredPct, 1, lang)} unit="%" hint={periodLabel} help={t('vx.energy.kpi.unmetered')} />
                         </KpiGrid>
+                        {isPartial(balance?.totals.coverage) && (
+                            <p className="text-sm text-status-warning">{t('vx.energy.partial', { value: coverageText(balance.totals.coverage, lang) })}</p>
+                        )}
                         {balance && balance.roots.length === 0 && <p className="text-sm text-muted-foreground">{t('energy.no_data')}</p>}
                     </Section>
 
                     <div className="grid gap-4 lg:grid-cols-3">
                         <Card className="lg:col-span-2">
                             <CardHeader className="pb-2"><CardTitle className="text-base">{t('energy.by_carrier_day')}</CardTitle></CardHeader>
-                            <CardContent><ReactECharts option={dailyOption} style={{ height: 280 }} notMerge /></CardContent>
+                            <CardContent>
+                                <ReactECharts option={dailyOption} style={{ height: 280 }} notMerge />
+                                {data?.days.some((d) => isPartial(d.coverage) && d.coverage > 0) && <p className="text-xs text-muted-foreground">{t('vx.energy.partial_days')}</p>}
+                            </CardContent>
                         </Card>
                         <Card>
                             <CardHeader className="pb-2"><CardTitle className="text-base">{t('energy.by_band')}</CardTitle></CardHeader>
@@ -244,9 +260,10 @@ export default function EnergyDashboardPage() {
                                 {enpis.map((e, i) => {
                                     const r = enpiReports[i]?.data;
                                     const imp = r?.improvement_pct;
+                                    const hint = imp != null ? t('vx.energy.vs_baseline', { pct: fmt(imp, 1, lang) }) : periodLabel;
                                     return (
                                         <Tile key={e.id} label={e.name} value={fmt(r?.value, 3, lang)} unit={e.unit}
-                                            hint={imp != null ? t('vx.energy.vs_baseline', { pct: fmt(imp, 1, lang) }) : periodLabel}
+                                            hint={isPartial(r?.coverage) ? `${hint}, ${t('vx.data_for', { value: coverageText(r.coverage, lang) })}` : hint}
                                             help={t('vx.energy.kpi.enpi', { unit: e.unit || '—' })} />
                                     );
                                 })}
@@ -274,6 +291,7 @@ export default function EnergyDashboardPage() {
                                             </div>
                                         )}
                                         <ReactECharts option={cusumOption} style={{ height: 300 }} notMerge />
+                                        {(cusum?.skipped_days ?? 0) > 0 && <p className="text-xs text-muted-foreground">{t('vx.energy.skipped_days', { count: cusum?.skipped_days })}</p>}
                                     </>
                                 )}
                             </CardContent>

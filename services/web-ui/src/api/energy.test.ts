@@ -9,7 +9,7 @@ const meter = (id: number, name: string, parent: number | null, carrier: Meter['
 });
 
 const amount = (kwh: number, bands?: Record<string, number>) => ({
-    quantity: kwh, kwh, primary_kwh: 0, tep: 0, co2_location: 0, co2_market: 0, cost: 0, by_band: bands, days: 1,
+    quantity: kwh, kwh, primary_kwh: 0, tep: 0, co2_location: 0, co2_market: 0, cost: 0, by_band: bands, days: 1, known_hours: 24, period_hours: 24, coverage: 1,
 });
 
 describe('energy helpers', () => {

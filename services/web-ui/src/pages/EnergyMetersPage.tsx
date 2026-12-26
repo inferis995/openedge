@@ -56,6 +56,7 @@ function ProfileDialog({ meter, onClose }: { meter: Meter; onClose: () => void }
             series: [{ type: 'bar', data: pts.map((p) => (kw ? p.average_kw : p.quantity)), itemStyle: { color: ct.series[0] } }],
         };
     }, [data, meter, lang, ct]);
+    const known = (data?.points ?? []).filter((p) => p.quantity !== null);
     return (
         <Dialog open onOpenChange={(v) => !v && onClose()}>
             <DialogContent className="max-w-4xl">
@@ -65,7 +66,7 @@ function ProfileDialog({ meter, onClose }: { meter: Meter; onClose: () => void }
                     <Input type="date" value={picked || (data?.day ?? '')} onChange={(e) => e.target.value && setDay(e.target.value)} />
                 </label>
                 <ReactECharts option={option} style={{ height: 320 }} notMerge />
-                <p className="text-xs text-muted-foreground">{data?.timezone}, Σ {fmt((data?.points ?? []).reduce((s, p) => s + (p.quantity ?? 0), 0), 2, lang)}</p>
+                <p className="text-xs text-muted-foreground">{data?.timezone}, Σ {fmt(known.length > 0 ? known.reduce((s, p) => s + (p.quantity ?? 0), 0) : null, 2, lang)}</p>
             </DialogContent>
         </Dialog>
     );
