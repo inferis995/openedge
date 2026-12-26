@@ -1,6 +1,6 @@
 import { CHART_FONT } from '@/hooks/useChartTheme';
 import { common, gapsOf, hasUncertain } from '@/lib/trendData';
-import { drawCurve, drawForecast, drawLimit, type Pencil } from './paintCurves';
+import { drawCurve, drawForecast, drawLimits, type Pencil } from './paintCurves';
 import { drawStates } from './paintStates';
 import { colorOf, rangeOf, xOf, yOf, type ChartPen, type ChartSpec, type Scene, type SceneData, type SceneLane } from './scene';
 
@@ -79,11 +79,12 @@ function paintLane(ctx: CanvasRenderingContext2D, s: Scene, lane: SceneLane, spe
     ctx.clip();
     // The one looked at is drawn last, over the others.
     const order = [...lane.pens].sort((a, b) => Number(a === spec.highlighted) - Number(b === spec.highlighted));
+    const alpha = (id: number) => (spec.highlighted !== null && spec.highlighted !== id && lane.pens.length > 1 ? 0.3 : 1);
+    if (!lane.states) drawLimits(ctx, s, lane, spec, order.flatMap(id => pens.get(id) ?? []), alpha);
     for (const id of order) {
         const pen = pens.get(id);
         if (!pen) continue;
         const trace = data.traces.get(id), other = data.others.get(id);
-        const faded = spec.highlighted !== null && spec.highlighted !== id && lane.pens.length > 1;
         if (lane.states) {
             if (trace) drawStates(ctx, s, lane, pen, trace, spec, other ? { y: 0, h: 0.68 } : { y: 0, h: 1 });
             if (other) drawStates(ctx, s, lane, pen, other, spec, { y: 0.74, h: 0.26 });
@@ -91,8 +92,7 @@ function paintLane(ctx: CanvasRenderingContext2D, s: Scene, lane: SceneLane, spe
         }
         const range = rangeOf(lane, id);
         if (!range) continue;
-        const pencil: Pencil = { ctx, scene: s, lane, range, color: colorOf(theme, pen.slot), alpha: faded ? 0.3 : 1 };
-        if (pen.limits) for (const x of pen.lines ?? []) drawLimit(pencil, x, spec, lane.pens.length > 1 ? pen.label : '');
+        const pencil: Pencil = { ctx, scene: s, lane, range, color: colorOf(theme, pen.slot), alpha: alpha(id) };
         if (other) drawCurve(pencil, other, { width: 1, slot: pen.slot, other: true });
         const forecast = data.forecasts.get(id);
         if (forecast) drawForecast(pencil, forecast);

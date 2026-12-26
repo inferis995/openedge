@@ -87,20 +87,26 @@ describe('a scene', () => {
 
 describe('what is written on the chart', () => {
     const written = (pens: ChartPen[], o: Partial<ChartSpec> = {}) => {
-        const said: string[] = [];
+        const said: { text: string; x: number; y: number }[] = [];
         const ctx = new Proxy({}, {
-            get: (_, key) => (key === 'measureText' ? (s: string) => ({ width: measure(s) }) : key === 'fillText' ? (s: string) => { said.push(s); } : () => {}),
+            get: (_, key) => (key === 'measureText' ? (s: string) => ({ width: measure(s) }) : key === 'fillText' ? (text: string, x: number, y: number) => { said.push({ text, x, y }); } : () => {}),
             set: () => true,
         }) as unknown as CanvasRenderingContext2D;
         const what = data({ traces: new Map(pens.map(p => [p.id, trace(p.id, [20, 24])])) });
         const one = spec(pens, o);
         paint(ctx, layScene(one, what, size, measure), one, what);
-        return said;
+        return said.filter(s => s.text.startsWith('H '));
     };
     const limited = (id: number, unit: string, at: number) => ({ ...pen(id, unit, { limits: true }), lines: [{ value: at, label: `H ${at}`, tone: 'warning' as const }] });
     it('is whose a threshold is, when there are other curves beside it', () => {
-        expect(written([limited(1, '°C', 68), limited(2, 'bar', 6)]).filter(s => s.startsWith('H '))).toEqual(['H 68', 'H 6']);
-        expect(written([limited(1, '°C', 68), limited(2, '°C', 70)]).filter(s => s.startsWith('H '))).toEqual(['H 68 T1', 'H 70 T2']);
-        expect(written([limited(1, '°C', 68), pen(2, 'bar')], { layout: 'overlay' }).filter(s => s.startsWith('H '))).toEqual(['H 68 T1']);
+        expect(written([limited(1, '°C', 68), limited(2, 'bar', 6)]).map(s => s.text)).toEqual(['H 68', 'H 6']);
+        expect(written([limited(1, '°C', 68), limited(2, '°C', 70)]).map(s => s.text)).toEqual(['H 68 T1', 'H 70 T2']);
+        expect(written([limited(1, '°C', 68), pen(2, 'bar')], { layout: 'overlay' }).map(s => s.text)).toEqual(['H 68 T1']);
+    });
+    it('does not lie over what is written already: thresholds near each other are named side by side', () => {
+        const [a, b, c] = written([limited(1, '°C', 68), limited(2, '°C', 68.2), limited(3, '°C', 40)]);
+        expect(Math.abs(a.y - b.y)).toBeLessThan(14);
+        expect(b.x).toBeGreaterThan(a.x + measure(a.text));
+        expect(c.x).toBe(a.x);
     });
 });
