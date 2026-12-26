@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { HistoryAnswer } from '@/api/history';
@@ -6,13 +6,15 @@ import { Loader2 } from '@/components/icons';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/page-state';
-import { formatInstant } from '@/lib/trendFormat';
+import { renewal } from '@/hooks/useTrendData';
+import { formatApiError } from '@/lib/api-error-handler';
+import { formatInstant, formatSpan } from '@/lib/trendFormat';
 import type { Stage } from './chart/stage';
 import { useStage } from './chart/useStage';
 import { cameLive, nearest, useSpan, whatIsThere } from './readingsThere';
 
 /** What the chart has to say instead of a curve, or over it. */
-export function ChartNotices({ orgId, stage, ids, answer, error, loading, fetching, offline, tz, onRetry, onGo }: {
+export function ChartNotices({ orgId, stage, ids, answer, error, loading, settled, fetching, offline, tz, onRetry, onGo }: {
     orgId: number;
     stage: Stage;
     /** The pens on screen. */
@@ -20,6 +22,8 @@ export function ChartNotices({ orgId, stage, ids, answer, error, loading, fetchi
     answer: HistoryAnswer | undefined;
     error: unknown;
     loading: boolean;
+    /** The answer is to the period asked for: until then the curves are of the one before. */
+    settled: boolean;
     fetching: boolean;
     /** Live, and nothing arrives. */
     offline: boolean;
@@ -48,14 +52,15 @@ export function ChartNotices({ orgId, stage, ids, answer, error, loading, fetchi
             {!!error && !!answer && (
                 <Alert variant="warning" className="absolute inset-x-3 top-2 z-10 mx-auto flex w-auto max-w-2xl items-center gap-3 py-2">
                     <AlertDescription className="flex flex-1 flex-wrap items-center justify-between gap-2">
-                        {t('trendPage.renew_failed', { time: formatInstant(answer.now, tz, i18n.language) })}
+                        {settled ? t('trendPage.renew_failed', { time: formatInstant(answer.now, tz, i18n.language) }) : `${t('trendPage.load_failed')}. ${formatApiError(error).message}`}
                         <Button size="sm" variant="outline" onClick={onRetry}>{t('common.retry')}</Button>
                     </AlertDescription>
                 </Alert>
             )}
             {/* Beside the name of the first lane, where there is no curve. */}
             <div className="pointer-events-none absolute right-2 top-0.5 z-10 flex max-w-[70%] flex-col items-end gap-1 text-xs *:pointer-events-auto *:rounded-md *:border *:bg-card *:px-2 *:py-0.5">
-                {!error && offline && <p className="border-status-warning/35 text-status-warning" role="status">{t('trendPage.live_lost')}</p>}
+                {!error && !loading && !settled && <Late><p className="flex items-center gap-1.5 text-muted-foreground" role="status"><Loader2 size={16} className="animate-spin" />{t('trendPage.loading')}</p></Late>}
+                {!error && offline && <p className="border-status-warning/35 text-status-warning" role="status">{t('trendPage.live_lost', { every: formatSpan(renewal(answer ? answer.end - answer.start : 0), i18n.language) })}</p>}
                 {unread && there.value && <Until stage={stage} ids={ids}><p role="status">{text}{go('ml-2 font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11 pointer-coarse:min-h-11')}</p></Until>}
             </div>
             {unread && !there.value && (
@@ -70,6 +75,16 @@ export function ChartNotices({ orgId, stage, ids, answer, error, loading, fetchi
             )}
         </>
     );
+}
+
+/** Only what takes long enough to be noticed. */
+function Late({ children }: { children: ReactNode }) {
+    const [late, setLate] = useState(false);
+    useEffect(() => {
+        const id = setTimeout(() => setLate(true), 400);
+        return () => clearTimeout(id);
+    }, []);
+    return late ? children : null;
 }
 
 /** There was nothing to read, until something comes live. */

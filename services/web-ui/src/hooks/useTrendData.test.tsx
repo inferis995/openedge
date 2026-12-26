@@ -81,6 +81,19 @@ describe('the readings of a trend', () => {
         expect(h.result.current.stage.traces.size).toBe(2);
         expect(h.result.current.missing).toEqual([2]);
     });
+    it('of the period before stay on screen until those of another one come, and are not taken for them', async () => {
+        const h = open({ live: false, period: { from: 1000 * HOUR, to: 1001 * HOUR } });
+        await waitFor(() => expect(h.result.current.settled).toBe(true));
+        let come: (a: HistoryAnswer) => void = () => {};
+        vi.mocked(historyApi.query).mockImplementation(p => { asked.push(p); return new Promise(ok => { come = ok; }); });
+        h.rerender({ live: false, period: { from: 999 * HOUR, to: 1000 * HOUR } });
+        await waitFor(() => expect(asked).toHaveLength(2));
+        expect(h.result.current.settled).toBe(false);
+        expect(h.result.current.answer?.start).toBe(1000 * HOUR);
+        act(() => come(answer(asked[1])));
+        await waitFor(() => expect(h.result.current.settled).toBe(true));
+        expect(h.result.current.answer?.start).toBe(999 * HOUR);
+    });
     it('of a calendar day wait for the plant\'s zone: today begins at its midnight', async () => {
         const h = open({ period: { preset: 'today' } });
         await waitFor(() => expect(h.result.current.answer).toBeDefined());

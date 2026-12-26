@@ -76,7 +76,7 @@
     "live_off": "Fermo",
     "live_stop": "Ferma il grafico",
     "live_start": "Segui in diretta",
-    "live_lost": "Connessione persa: aggiorno ogni minuto",
+    "live_lost": "Connessione persa: aggiorno ogni {{every}}",
     "view_back": "Vista precedente",
     "view_forward": "Vista successiva",
     "zoom_in": "Ingrandisci",

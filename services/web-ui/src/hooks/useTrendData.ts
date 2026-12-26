@@ -35,6 +35,8 @@ export interface TrendData {
     error: unknown;
     /** There is nothing on screen yet. */
     loading: boolean;
+    /** It is the answer to the period asked for, and not still to the one before. */
+    settled: boolean;
     fetching: boolean;
     refetch: () => void;
     /** The instant of the other period under one of this; null without one. */
@@ -62,8 +64,9 @@ export async function ask(pens: TrendQuestion['pens'], w: Window, points: number
 /** The live channel may be away this long before the page says so. */
 const SILENCE = 5000;
 
-/** How often a live window is asked again, for the intervals to stay right. */
-export const renewal = (span: number) => Math.min(600_000, Math.max(60_000, span / 500));
+const MINUTE = 60_000;
+/** How often a live window is asked again, for the intervals to stay right: in whole minutes, because the page says it. */
+export const renewal = (span: number) => Math.min(10, Math.max(1, Math.round(span / 500 / MINUTE))) * MINUTE;
 
 /** The readings of a trend: asked for, kept up to date, and followed live. */
 export function useTrendData({ orgId, pens, period, live, compare = 'off', points, tz: given, ahead = 0 }: TrendQuestion): TrendData {
@@ -86,15 +89,15 @@ export function useTrendData({ orgId, pens, period, live, compare = 'off', point
     const span = 'preset' in period ? 0 : period.to - period.from;
     const query = useQuery({
         queryKey: ['trend', orgId, who, when, live, points],
-        queryFn: ({ signal }) => ask(pens, resolvePeriod(period, serverNow(), zone.data ?? given ?? 'UTC'), points, signal),
+        queryFn: async ({ signal }) => ({ when, answer: await ask(pens, resolvePeriod(period, serverNow(), zone.data ?? given ?? 'UTC'), points, signal) }),
         enabled: !!orgId && pens.length > 0 && points > 0 && (!calendar || !!zone.data || !!zone.error),
         placeholderData: keepPreviousData,
         staleTime: 15_000, refetchOnWindowFocus: false, refetchOnReconnect: true,
-        refetchInterval: q => (live ? renewal(q.state.data ? q.state.data.end - q.state.data.start : span) : false),
+        refetchInterval: q => (live ? renewal(q.state.data ? q.state.data.answer.end - q.state.data.answer.start : span) : false),
         retry: (n, e) => n < 2 && !historyErrorCode(e),
     });
     const { data, refetch } = query;
-    const answer = pens.length ? data : undefined;
+    const answer = pens.length ? data?.answer : undefined;
     const tz = answer?.tz ?? zone.data ?? given;
 
     // ── The other period ────────────────────────────────────────────────────
@@ -196,7 +199,7 @@ export function useTrendData({ orgId, pens, period, live, compare = 'off', point
     }, [query.error]);
     return {
         stage, tz, tags, answer, error: pens.length ? query.error : null,
-        loading: pens.length > 0 && !answer && !query.error, fetching: query.isFetching,
+        loading: pens.length > 0 && !answer && !query.error, settled: data?.when === when, fetching: query.isFetching,
         refetch: again, under: overlaid?.shift.under ?? null, missing, feed: { onBatch, onConnected }, connected,
     };
 }

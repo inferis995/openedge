@@ -76,7 +76,7 @@
     "live_off": "Stopped",
     "live_stop": "Stop the chart",
     "live_start": "Follow live",
-    "live_lost": "Connection lost: updating every minute",
+    "live_lost": "Connection lost: updated every {{every}}",
     "view_back": "Previous view",
     "view_forward": "Next view",
     "zoom_in": "Zoom in",

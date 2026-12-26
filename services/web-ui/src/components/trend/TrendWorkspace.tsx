@@ -131,9 +131,12 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     const markRows = (['alarm', 'outage', 'note'] as const).filter(k => marks.some(m => m.kind === k));
 
     const shown = answer && { from: answer.start, to: answer.end };
-    const stats = useTrendStats(orgId, asked, shown ?? null, 'window');
-    const { under } = data;
-    const other = useMemo(() => (view.compare !== 'off' && under && answer ? { from: Math.round(under(answer.start)), to: Math.round(under(answer.end)) } : null), [view.compare, under, answer]);
+    // What the figures are of. Until its curves are here, not the window they still show.
+    const figured = !('preset' in view.period) ? view.period : data.settled ? shown : undefined;
+    const stats = useTrendStats(orgId, asked, figured ?? null, 'window');
+    const looked = figured ?? shown;
+    const { under, settled } = data;
+    const other = useMemo(() => (view.compare !== 'off' && under && answer && settled ? { from: Math.round(under(answer.start)), to: Math.round(under(answer.end)) } : null), [view.compare, under, answer, settled]);
     const otherStats = useTrendStats(orgId, asked, other, 'other');
     const between = useTrendStats(orgId, asked, useSettled(measure.a, measure.b), 'between', false);
     const span = useSpan(orgId, ids);
@@ -198,7 +201,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     // ── The page ────────────────────────────────────────────────────────────
     const empty = !view.pens.length;
     const colors = pens.map(p => ({ id: p.id, color: colorOf(theme, p.slot) }));
-    const period = view.live || !shown ? resolvedWindow(view.period, tz, shown) : shown;
+    const period = figured ?? resolvePeriod(view.period, serverNow(), tz);
     const visible = pens.filter(p => !p.hidden);
     const label = t('trendPage.chart_label', { period: formatWindow(period.from, period.to, tz, lang), pens: visible.map(p => p.label).join(', ') });
     const today = (() => { const w = toWall(serverNow(), tz); return `${w.year}-${String(w.month).padStart(2, '0')}-${String(w.day).padStart(2, '0')}`; })();
@@ -230,8 +233,8 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
             phone && canExport && { id: 'export', label: t('trendPage.export'), icon: Download, onSelect: () => setExporting(true), disabled: empty },
             { id: 'link', label: t('trendPage.copy_link'), icon: Link2, onSelect: () => void share(), disabled: empty },
             { id: 'note', label: t('trendPage.note_add'), icon: MessageSquarePlus, onSelect: () => newNote(), disabled: empty },
-            { id: 'png', label: t('trendPage.save_picture'), icon: Picture, onSelect: () => void picture.save(), disabled: empty || !answer },
-            { id: 'print', label: t('trendPage.print'), icon: Printer, onSelect: () => void picture.print(), disabled: empty || !answer },
+            { id: 'png', label: t('trendPage.save_picture'), icon: Picture, onSelect: () => void picture.save(), disabled: empty || !settled },
+            { id: 'print', label: t('trendPage.print'), icon: Printer, onSelect: () => void picture.print(), disabled: empty || !settled },
             !phone && { id: 'help', label: t('trendPage.help'), icon: HelpCircle, onSelect: () => setHelp(true) },
         ]} />
     );
@@ -309,7 +312,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                             <div ref={chartBox} className={cn('flex min-h-0 flex-col', phone ? 'h-[58dvh] min-h-80' : 'flex-1')}>
                                 <TrendChart className="flex-1" stage={stage} spec={spec} label={label} marks={marks} markRows={markRows} onMark={goMark} measure={measure} onMeasure={setMeasure}
                                     hand={hand} until={until} onLook={look} onBack={() => dispatch({ type: 'back' })} onStep={step} onZoom={zoom} onNote={newNote} onScene={onScene}>
-                                    <ChartNotices orgId={orgId} stage={stage} ids={visible.map(p => p.id)} answer={answer} error={data.error} loading={data.loading} fetching={data.fetching}
+                                    <ChartNotices orgId={orgId} stage={stage} ids={visible.map(p => p.id)} answer={answer} error={data.error} loading={data.loading} settled={settled} fetching={data.fetching}
                                         offline={view.live && !data.connected} tz={tz} onRetry={data.refetch} onGo={go} />
                                     {!visible.length && <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">{t('trendPage.all_hidden')}</p>}
                                 </TrendChart>
@@ -318,11 +321,11 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                             {!phone && <Divider height={panelHeight} max={Math.max(0, room - 330)} onHeight={setPanel} onReset={() => setPanel(AS_NEEDED)} />}
                             <div className="flex flex-col overflow-hidden" style={phone ? undefined : { height: panelHeight }}>
                                 <BottomPanel tab={view.tab} onTab={tab => dispatch({ type: 'tab', tab })} measure={measure} onMeasure={setMeasure} onLook={look} table={table} phone={phone} tz={tz}
-                                    analysis={v => (shown ? (
-                                        <AnalysisPanel pens={colors} period={shown} tz={tz} view={v} onViewChange={tab => dispatch({ type: 'tab', tab })}
+                                    analysis={v => (looked ? (
+                                        <AnalysisPanel pens={colors} period={looked} tz={tz} view={v} onViewChange={tab => dispatch({ type: 'tab', tab })}
                                             xy={view.xy} onXyChange={xy => dispatch({ type: 'xy', xy })} onInstant={go} />
                                     ) : null)}
-                                    readings={() => (shown ? <ReadingsTable pens={colors} period={shown} tz={tz} onInstant={go} /> : null)}
+                                    readings={() => (looked ? <ReadingsTable pens={colors} period={looked} tz={tz} onInstant={go} /> : null)}
                                     events={() => (
                                         <EventsPanel marks={happened} now={serverNow()} tz={tz} loading={events.loading} error={events.error} tooMany={events.tooMany}
                                             onRetry={() => { events.renewAlarms(); events.renewNotes(); data.refetch(); }} onAdd={() => newNote()}
@@ -343,17 +346,12 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                     {sheet === 'tags' ? tagPicker() : options}
                 </DialogContent>
             </Dialog>
-            {exporting && shown && (
-                <ExportDialog open onOpenChange={setExporting} period={{ start: shown.from, end: shown.to }} tz={tz} tags={answer?.series.filter(s => ids.includes(s.id)) ?? []} />
+            {exporting && looked && (
+                <ExportDialog open onOpenChange={setExporting} period={{ start: looked.from, end: looked.to }} tz={tz} tags={answer?.series.filter(s => ids.includes(s.id)) ?? []} />
             )}
             {help && <ChartHelp onClose={() => setHelp(false)} />}
             {note && <NoteDialog draft={note} tz={tz} pens={pens} onClose={() => setNote(null)} onSaved={events.renewNotes} />}
             <p className="sr-only" role="status">{answer ? t('trendPage.updated', { time: formatInstant(answer.now, tz, lang, 'minute'), zone: zoneOf(answer.now, tz, lang) }) : ''}</p>
         </div>
     );
-}
-
-/** The window of a period that follows now, for the words that describe it. */
-function resolvedWindow(period: Parameters<typeof resolvePeriod>[0], tz: string, shown: { from: number; to: number } | undefined) {
-    return shown ?? resolvePeriod(period, serverNow(), tz);
 }
