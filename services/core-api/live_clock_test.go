@@ -65,4 +65,12 @@ func TestALiveValueFollowsAClockThatWentBack(t *testing.T) {
 	if v := readLive(rc, "realtime:1"); v.Value != 7.0 || v.Timestamp < now {
 		t.Errorf("a new reading: %+v", v)
 	}
+
+	m.mu.Lock()
+	m.keys["realtime:1"] = fmt.Sprintf(`{"tag_id":1,"v":5,"ts":%d,"q":0}`, now+3_600_000)
+	m.mu.Unlock()
+	handleDataUpdate("uns/1/s/a/l/m/t", fmt.Appendf(nil, `{"tag_id":1,"v":8,"ts":%d,"q":0}`, now), false, rc)
+	if v := readLive(rc, "realtime:1"); v.Value != 8.0 {
+		t.Errorf("after one kept with a time an hour ahead: %+v", v)
+	}
 }

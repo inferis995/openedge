@@ -1930,7 +1930,7 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 
 	// A sample older than the current value (a batch of past readings, a late
 	// message) is history only: it must not replace what the screens show.
-	if stored.Timestamp > update.Timestamp {
+	if stored.Timestamp > update.Timestamp && !stored.ofTheFuture(now) {
 		return
 	}
 
