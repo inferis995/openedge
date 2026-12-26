@@ -841,8 +841,7 @@ jobs:
           again() {
             grep -q 'address already in use' /tmp/compose-vps-up.log || return 1
             taken
-            # Removed, not stopped: started again it would come up without its ports.
-            docker compose rm -sf traefik
+            docker compose stop traefik
             wait_for_ports
             start
           }
