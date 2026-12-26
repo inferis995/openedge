@@ -30,7 +30,7 @@ import { cn } from '@/lib/utils';
 import { AnalysisPanel } from './AnalysisPanel';
 import { BottomPanel, Divider } from './BottomPanel';
 import { ChartHelp } from './ChartHelp';
-import { ChartNotices, NotStored } from './ChartNotices';
+import { ChartNotices } from './ChartNotices';
 import { useSpan } from './readingsThere';
 import { within } from './chart/gestures';
 import { colorOf, type ChartPen, type ChartSpec } from './chart/scene';
@@ -40,6 +40,7 @@ import { EventsPanel } from './EventsPanel';
 import { ExportDialog } from './ExportDialog';
 import { LiveFeed } from './LiveFeed';
 import { NoteDialog, type NoteDraft } from './NoteDialog';
+import { ComparedWith, Incomplete, NotStored } from './OverChart';
 import type { PenTableProps } from './PenTable';
 import { ReadingsTable } from './ReadingsTable';
 import { SavedViews } from './SavedViews';
@@ -135,8 +136,8 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     const figured = !('preset' in view.period) ? view.period : data.settled ? shown : undefined;
     const stats = useTrendStats(orgId, asked, figured ?? null, 'window');
     const looked = figured ?? shown;
-    const { under, settled } = data;
-    const other = useMemo(() => (view.compare !== 'off' && under && answer && settled ? { from: Math.round(under(answer.start)), to: Math.round(under(answer.end)) } : null), [view.compare, under, answer, settled]);
+    const { under, settled } = data, compared = settled && !!data.other?.settled;
+    const other = useMemo(() => (compared && under && answer ? { from: Math.round(under(answer.start)), to: Math.round(under(answer.end)) } : null), [compared, under, answer]);
     const otherStats = useTrendStats(orgId, asked, other, 'other');
     const between = useTrendStats(orgId, asked, useSettled(measure.a, measure.b), 'between', false);
     const span = useSpan(orgId, ids);
@@ -309,6 +310,9 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                     ) : (
                         <>
                             <NotStored names={pens.filter(p => data.tags.get(p.id)?.historize === false).map(p => p.label)} />
+                            <ComparedWith other={data.other} ids={visible.map(p => p.id)} tz={tz} onOff={() => dispatch({ type: 'compare', mode: 'off' })} />
+                            {!data.error && !!events.error && view.tab !== 'events' && <Incomplete what="marks" onRetry={events.retry} />}
+                            {!data.error && !!stats.error && <Incomplete what="figures" onRetry={stats.refetch} />}
                             <div ref={chartBox} className={cn('flex min-h-0 flex-col', phone ? 'h-[58dvh] min-h-80' : 'flex-1')}>
                                 <TrendChart className="flex-1" stage={stage} spec={spec} label={label} marks={marks} markRows={markRows} onMark={goMark} measure={measure} onMeasure={setMeasure}
                                     hand={hand} until={until} onLook={look} onBack={() => dispatch({ type: 'back' })} onStep={step} onZoom={zoom} onNote={newNote} onScene={onScene}>
@@ -328,7 +332,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                                     readings={() => (looked ? <ReadingsTable pens={colors} period={looked} tz={tz} onInstant={go} /> : null)}
                                     events={() => (
                                         <EventsPanel marks={happened} now={serverNow()} tz={tz} loading={events.loading} error={events.error} tooMany={events.tooMany}
-                                            onRetry={() => { events.renewAlarms(); events.renewNotes(); data.refetch(); }} onAdd={() => newNote()}
+                                            onRetry={events.retry} onAdd={() => newNote()}
                                             onGo={m => look(around(m.from, m.to ?? (m.open ? null : m.from), serverNow()))} onNote={goMark} />
                                     )} />
                             </div>

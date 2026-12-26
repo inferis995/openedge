@@ -135,6 +135,8 @@ export function useTrendMarks({ orgId, ids, gateways, answer, show, listed, name
         loading: (alarms.isLoading || events.isLoading || before.isLoading || notes.isLoading) && on,
         /** The server gives the latest 500. */
         tooMany: (alarms.data?.length ?? 0) >= 500,
+        /** Those that did not come. */
+        retry: () => { for (const q of [alarms, events, before, notes]) if (q.error) void q.refetch(); },
         renewAlarms: () => void client.invalidateQueries({ queryKey: ['trend-alarms', orgId] }),
         renewNotes: () => void client.invalidateQueries({ queryKey: ['trend-notes', orgId] }),
     };

@@ -94,6 +94,24 @@ describe('the readings of a trend', () => {
         await waitFor(() => expect(h.result.current.settled).toBe(true));
         expect(h.result.current.answer?.start).toBe(999 * HOUR);
     });
+    it('of another period are laid over, and say when they are still those of the window before', async () => {
+        const day = 24 * HOUR, at = Date.UTC(2026, 10, 10);
+        const h = open({ live: false, compare: '7d', period: { from: at, to: at + HOUR } });
+        await waitFor(() => expect(h.result.current.other?.settled).toBe(true));
+        expect(h.result.current.other?.window).toMatchObject({ from: at - 7 * day, to: at - 7 * day + HOUR });
+        expect([...h.result.current.stage.others.keys()]).toEqual([1, 2]);
+        let fail: (e: Error) => void = () => {};
+        vi.mocked(historyApi.query).mockImplementation(p => (Number(p.start) < at - day ? new Promise((_, no) => { fail = no; }) : Promise.resolve(answer(p))));
+        h.rerender({ period: { from: at + HOUR, to: at + 2 * HOUR } });
+        await waitFor(() => expect(h.result.current.settled).toBe(true));
+        expect(h.result.current.other?.settled).toBe(false);
+        const refused = Object.assign(new AxiosError('no', '400'), { response: { status: 400, data: { code: 'bad_period' } } });
+        act(() => fail(refused));
+        await waitFor(() => expect(h.result.current.other?.error).toBe(refused));
+        expect(h.result.current.stage.others.size).toBe(0);
+        h.rerender({ compare: 'off' });
+        expect(h.result.current.other).toBeNull();
+    });
     it('of a calendar day wait for the plant\'s zone: today begins at its midnight', async () => {
         const h = open({ period: { preset: 'today' } });
         await waitFor(() => expect(h.result.current.answer).toBeDefined());

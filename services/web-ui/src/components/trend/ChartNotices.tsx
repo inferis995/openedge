@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { HistoryAnswer } from '@/api/history';
 import { Loader2 } from '@/components/icons';
@@ -91,16 +90,4 @@ function Late({ children }: { children: ReactNode }) {
 function Until({ stage, ids, children }: { stage: Stage; ids: number[]; children: ReactNode }) {
     useStage(stage, false, 1000);
     return cameLive(stage, ids) ? null : children;
-}
-
-/** Pens whose tags are not stored: what is seen of them, and where to change it. */
-export function NotStored({ names }: { names: string[] }) {
-    const { t } = useTranslation();
-    if (!names.length) return null;
-    return (
-        <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">
-            {t('trendPage.not_stored_long', { count: names.length, names: names.slice(0, 3).join(', ') + (names.length > 3 ? '…' : '') })}{' '}
-            <Link to="/history-storage" className="font-medium text-primary underline-offset-4 hover:underline">{t('trendPage.storage_settings')}</Link>
-        </p>
-    );
 }

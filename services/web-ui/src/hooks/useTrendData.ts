@@ -25,6 +25,17 @@ export interface TrendQuestion {
     ahead?: number;
 }
 
+/** Another period, laid over the one on screen. */
+export interface OtherPeriod {
+    /** null: it is the very period on screen; undefined: not here yet. */
+    window: { from: number; to: number } | null | undefined;
+    answer: HistoryAnswer | undefined;
+    /** It is the one asked for, and not still the one laid over the period before. */
+    settled: boolean;
+    error: unknown;
+    refetch: () => void;
+}
+
 export interface TrendData {
     stage: Stage;
     /** The plant's zone; undefined until it is known. */
@@ -41,6 +52,8 @@ export interface TrendData {
     refetch: () => void;
     /** The instant of the other period under one of this; null without one. */
     under: ((t: number) => number) | null;
+    /** null: none was asked for. */
+    other: OtherPeriod | null;
     /** Tags that are not there any more, or not for this user. */
     missing: number[];
     /** To be told by the live channel (LiveFeed). */
@@ -118,7 +131,8 @@ export function useTrendData({ orgId, pens, period, live, compare = 'off', point
         refetchInterval: q => (live && q.state.data ? renewal(q.state.data.answer.end - q.state.data.answer.start) : false),
         retry: (n, e) => n < 2 && !historyErrorCode(e),
     });
-    const overlaid = compare === 'off' || !pens.length ? null : other.data ?? null;
+    const compared = compare !== 'off' && pens.length > 0;
+    const overlaid = compared ? other.data ?? null : null;
 
     // ── On the stage ────────────────────────────────────────────────────────
     const place = useCallback(() => {
@@ -200,6 +214,8 @@ export function useTrendData({ orgId, pens, period, live, compare = 'off', point
     return {
         stage, tz, tags, answer, error: pens.length ? query.error : null,
         loading: pens.length > 0 && !answer && !query.error, settled: data?.when === when, fetching: query.isFetching,
-        refetch: again, under: overlaid?.shift.under ?? null, missing, feed: { onBatch, onConnected }, connected,
+        refetch: again, under: overlaid?.shift.under ?? null, missing,
+        other: compared ? { window: other.data && other.data.shift, answer: other.data?.answer, settled: !!other.data && !other.isPlaceholderData, error: other.error, refetch: () => void other.refetch() } : null,
+        feed: { onBatch, onConnected }, connected,
     };
 }
