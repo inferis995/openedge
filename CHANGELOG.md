@@ -196,8 +196,10 @@ How this file is kept (docs/development/RELEASES.md):
 
 - **`make update` updates OpenEdge.** It always stopped at its first step. It
   now takes a backup, installs the new version, checks that values reach the
-  history, and goes back by itself if they do not. The TimescaleDB extension
-  follows its image, also with a plain `docker compose pull && up -d`.
+  history, and goes back by itself if they do not. The database, the broker and
+  the HTTPS proxy start again when a release changes their configuration files.
+  The TimescaleDB extension follows its image, also with a plain
+  `docker compose pull && up -d`.
 
 - **An upgrade of the database completes, or says that it did not.** It could
   stop halfway, for example during a backup, while the server reported itself

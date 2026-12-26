@@ -308,6 +308,7 @@ rollback() {
     COMPOSE=(docker compose)
     compose_init
     compose_add_profiles
+    stop_outdated
     "${COMPOSE[@]}" up -d --remove-orphans || warn "not every service started."
     wait_ready || {
         warn "the previous version is not ready either. Look at: ${COMPOSE[*]} logs --tail 100 core-api"
@@ -333,6 +334,26 @@ rollback() {
 
 # ── Start and check ──────────────────────────────────────────────────────────
 compose_add_profiles() { local p; for p in "${OE_PROFILES[@]}"; do COMPOSE+=(--profile "$p"); done; }
+
+# stop_outdated: the services whose file in this folder is newer than they are. They read
+# it when they start, and `up`, which looks at what the compose files say of a container,
+# would leave them running with the old one; stopped, it starts them again.
+stop_outdated() {
+    local service files id started
+    while read -r service files; do
+        id=$(service_container "$service" --filter status=running)
+        [ -n "$id" ] || continue
+        started=$(date -d "$(docker inspect -f '{{.State.StartedAt}}' "$id")" +%s) || continue
+        # shellcheck disable=SC2086 # several files
+        [ -n "$(cd "$OE_ROOT" && find $files -newerct "@${started}" 2>/dev/null | head -n 1)" ] || continue
+        log "${service} starts again, to read its new configuration."
+        docker stop "$id" >/dev/null || true
+    done <<'EOT'
+postgres postgres/postgresql.conf
+mosquitto mosquitto/config/mosquitto.conf mosquitto/docker-entrypoint.sh
+caddy caddy/Caddyfile.onprem
+EOT
+}
 
 wait_ready() { # core-api answers /ready within TIMEOUT, or stops trying to start
     local deadline=$((SECONDS + TIMEOUT)) core="" told=0
@@ -409,6 +430,7 @@ update_timescale() { # core-api does it at start; this is for a core-api that co
 
 start_and_check() {
     local rc=0
+    stop_outdated
     "${COMPOSE[@]}" up -d --remove-orphans || rc=$?
     # A long migration makes core-api look unhealthy, and compose gives up on what
     # depends on it: wait for core-api first, then ask again.
