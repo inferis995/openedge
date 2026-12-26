@@ -167,7 +167,7 @@ func (s *HistorianService) liveReading(t *TagInfo) (r reading, lost, ok bool) {
 	if v.Lost {
 		v.Q = uncertain
 	}
-	at, _ := s.sampleTime(t, time.Now().UnixMilli(), v.Ts)
+	at, _ := s.sampleTime(time.Now().UnixMilli(), v.Ts)
 	r = reading{at: at, source: "mqtt"}
 	r.value, r.quality = usable(v.V, v.Q, t.DataType)
 	return r, v.Lost, r.quality != bad && !v.Lost

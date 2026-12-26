@@ -135,7 +135,7 @@ func (d *DB) Refresh() {
 	for _, v := range []string{"tag_history_1m", "tag_history_1h", "tag_history_1d"} {
 		var err error
 		for range 50 { // again when its own policy is refreshing it
-			if _, err = d.ExecContext(context.Background(), `CALL refresh_continuous_aggregate('`+v+`', NULL, NULL)`); err == nil {
+			if err = appdb.RefreshRollup(context.Background(), d.DB, v, time.Time{}, time.Time{}); err == nil {
 				break
 			}
 			time.Sleep(100 * time.Millisecond)

@@ -88,9 +88,7 @@ type HistorianService struct {
 
 	topicLog, eventLog, cloudLog, valueLog throttled
 
-	// clockLog is when each gateway was last said to have a wrong clock.
-	clockMu  sync.Mutex
-	clockLog map[int]time.Time
+	clocks clocks
 
 	// aliases names the metrics of the Sparkplug nodes of others.
 	aliases aliases
@@ -785,10 +783,15 @@ func (s *HistorianService) unsRows(m message) ([]historyRow, error) {
 // lost with its gateway it still is; and otherwise it is news, which came
 // while nobody was here.
 func (s *HistorianService) date(t *TagInfo, m *message, p *MQTTPayload) bool {
+	if !m.Retained {
+		at, ok := s.takenAt(t, m.At, p.Ts)
+		p.Ts = at
+		return ok
+	}
 	timed := p.Ts != 0
-	at, own := s.sampleTime(t, m.At, p.Ts)
+	at, own := s.sampleTime(m.At, p.Ts)
 	p.Ts = at
-	if !m.Retained || own && timed {
+	if own && timed {
 		return true
 	}
 	cache := s.cacheOrRedis()
@@ -827,28 +830,6 @@ func (s *HistorianService) offer(t *TagInfo, p MQTTPayload, source string, m *me
 	}
 	longest, _ := s.storing()
 	return s.base.offer(t, s.cacheOrRedis(), r, time.UnixMilli(m.At), longest)
-}
-
-// sampleTime is the instant a reading was taken: the first of its times that
-// can be true, or else when it arrived (own is false).
-func (s *HistorianService) sampleTime(t *TagInfo, arrived int64, times ...int64) (at int64, own bool) {
-	_, kept := s.storing()
-	at, own = uns.ReadingTime(time.UnixMilli(arrived), kept, times...)
-	if own {
-		return at, true
-	}
-	s.history.health.redated.Add(1)
-	s.clockMu.Lock()
-	defer s.clockMu.Unlock()
-	if now := time.Now(); now.Sub(s.clockLog[t.GatewayID]) >= time.Hour {
-		if s.clockLog == nil {
-			s.clockLog = map[int]time.Time{}
-		}
-		s.clockLog[t.GatewayID] = now
-		log.Printf("[HISTORIAN] gateway %d: tag %d (%s) says a reading was taken at %d, which cannot be: it is stored at the time it arrived. The clock of the device, or its time zone here, is wrong",
-			t.GatewayID, t.ID, t.Alias, times[0])
-	}
-	return at, false
 }
 
 // handleSystemSettingsReload triggered when the web-ui publishes to sys/command/settings-reload

@@ -74,8 +74,8 @@ func (d *tagDirectory) allOf(group, node string) ([]TagInfo, error) {
 	var out []TagInfo
 	_, err := d.ofNode(group, node, "", func(g *gatewayTags) (TagInfo, bool) {
 		out = out[:0]
-		for _, t := range g.byID {
-			out = append(out, t)
+		for id := range g.byID {
+			out = append(out, g.byID[id])
 		}
 		return TagInfo{}, len(out) > 0
 	})

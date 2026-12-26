@@ -173,7 +173,7 @@ func TestASampleFromTheFuture(t *testing.T) {
 		{"no time", 0, arrived, 0},
 	} {
 		before := s.history.health.redated.Load()
-		if got, _ := s.sampleTime(f.tag, arrived, c.ts); got != c.want {
+		if got, _ := s.takenAt(f.tag, arrived, c.ts); got != c.want {
 			t.Errorf("%s: stored at %+d ms from its arrival, want %+d", c.name, got-arrived, c.want-arrived)
 		}
 		if n := s.history.health.redated.Load() - before; n != c.isCounted {
@@ -181,11 +181,91 @@ func TestASampleFromTheFuture(t *testing.T) {
 		}
 	}
 
-	redated, _ := s.sampleTime(f.tag, arrived, arrived+7200_000)
+	redated, _ := s.takenAt(f.tag, arrived, arrived+7200_000)
 	f.sample(20.0, redated, 0)
 	f.sample(20.0, arrived+1000, 0) // unchanged, not a late one to keep whatever it says
 	f.sample(21.0, arrived+2000, 0)
 	wantRows(t, "after a wrong clock", f.got(), "20 mqtt", "21 mqtt")
+}
+
+// Readings from before what the history keeps: of a log that is emptied they
+// are left out, for they are not of this minute; a device that is weeks behind
+// is heard now, whatever it says.
+func TestReadingsOlderThanTheHistory(t *testing.T) {
+	const day = 86400_000
+	now := time.Now().UnixMilli()
+	for _, c := range []struct {
+		name          string
+		known         bool // the tag has a row of 50 days ago
+		n             int64
+		every, behind func(i int64) int64
+		want          []string
+		left, redated int64
+	}{
+		{name: "a log that goes on from the last row", known: true, n: 46,
+			every: func(i int64) int64 { return i * 10 }, behind: func(i int64) int64 { return (45 - i) * day },
+			want: numbers(15, 45), left: 15},
+		{name: "a clock 45 days behind", n: 40,
+			every: func(i int64) int64 { return i * 10_000 }, behind: func(int64) int64 { return 45 * day },
+			want: numbers(0, 39), redated: 40},
+		{name: "a clock 45 days behind, of a tag that had a good one", known: true, n: 40,
+			every: func(i int64) int64 { return i * 10_000 }, behind: func(i int64) int64 { return 60*day - i%3*200 },
+			want: numbers(0, 39), redated: 40},
+		{name: "a clock that was set back", n: 20,
+			every: func(i int64) int64 { return i * 10_000 }, behind: func(i int64) int64 { return (45 + i/10*300) * day },
+			want: numbers(0, 19), redated: 20},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFeed(keepingAMonth(t, map[bool]int64{true: now - 50*day}[c.known]), 0)
+			s := f.s
+			for i := range c.n {
+				arrived := now + c.every(i)
+				if at, ok := s.takenAt(f.tag, arrived, arrived-c.behind(i)); ok {
+					f.rows = append(f.rows, s.offer(f.tag, MQTTPayload{V: float64(i), Ts: at}, "mqtt", &message{At: arrived})...)
+				}
+			}
+			wantRows(t, "stored", f.got(), c.want...)
+			if h := s.history.health; h.expired.Load() != c.left || h.redated.Load() != c.redated {
+				t.Errorf("%d left out and %d redated, want %d and %d", h.expired.Load(), h.redated.Load(), c.left, c.redated)
+			}
+		})
+	}
+}
+
+// keepingAMonth is a service that keeps thirty days, and has a row of the tag
+// taken at last (0: none).
+func keepingAMonth(t *testing.T, last int64) *HistorianService {
+	redis := map[string]string{}
+	if last != 0 {
+		saved, _ := json.Marshal(savedBaseline{V: -1.0, Ts: last})
+		redis[lastRowKey(42)] = string(saved)
+	}
+	s := historian(t, redis)
+	s.history = testWriter(nil, nil)
+	s.kept = 30 * 24 * time.Hour
+	return s
+}
+
+func numbers(from, to int) (rows []string) {
+	for ; from <= to; from++ {
+		rows = append(rows, strconv.Itoa(from)+" mqtt")
+	}
+	return rows
+}
+
+// A Sparkplug metric of a log says when it was read, and its message when it
+// was sent, which is no time for the reading.
+func TestALogInSparkplugMessages(t *testing.T) {
+	const day = 86400_000
+	now := time.Now().UnixMilli()
+	s := keepingAMonth(t, now-50*day)
+	f, data := newFeed(s, 0), &sparkplug.TopicInfo{MessageType: sparkplug.MessageTypeDDATA}
+	for i := range int64(3) {
+		m := &sparkplug.Metric{Value: 2.0, Timestamp: now - 45*day + i*day}
+		if p, ok := s.metricSample(f.tag, data, m, now, now+i); ok {
+			t.Errorf("a reading of 45 days ago is one of %s", time.UnixMilli(p.Ts))
+		}
+	}
 }
 
 // An installation that already has a last value from the future, in Redis,

@@ -139,6 +139,43 @@ func migrateRollups(ctx context.Context, db Execer) ([]rollup, error) {
 	return fill, nil
 }
 
+// batch is how many buckets of a rollup are computed in one transaction. By
+// itself TimescaleDB takes ten: a year of minutes is fifty thousand of them,
+// and takes twelve times as long as a day at a time (a day is one chunk of the
+// readings). It counts when a table is filled, and when a gateway comes back
+// with a week of readings.
+func batch(view string) int {
+	switch view {
+	case "tag_history_1m":
+		return 24 * 60
+	case "tag_history_1h":
+		return 24
+	}
+	return 10
+}
+
+// RefreshRollup computes a rollup again from the readings between two
+// instants; a zero one is the first, or the last.
+func RefreshRollup(ctx context.Context, db Execer, view string, from, to time.Time) error {
+	at := func(t time.Time) string {
+		if t.IsZero() {
+			return "NULL"
+		}
+		return "'" + t.UTC().Format(time.RFC3339Nano) + "'::timestamptz"
+	}
+	args := fmt.Sprintf(`'%s', %s, %s`, view, at(from), at(to))
+	var options bool // older releases have none
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_proc
+		WHERE proname = 'refresh_continuous_aggregate' AND 'options' = ANY (proargnames))`).Scan(&options); err != nil {
+		return err
+	}
+	if options {
+		args += fmt.Sprintf(`, options => '{"buckets_per_batch": %d}'`, batch(view))
+	}
+	_, err := db.ExecContext(ctx, `CALL refresh_continuous_aggregate(`+args+`)`)
+	return err
+}
+
 // fillRollups computes rollups over the readings there already are and then
 // has them kept up to date.
 //
@@ -167,8 +204,7 @@ func fillRollups(ctx context.Context, conn *sql.Conn, fill []rollup, progress fu
 		if oldest.Valid {
 			for from := oldest.Time.UTC().Truncate(24 * time.Hour); from.Before(now); from = from.Add(slice) {
 				progress(r.view + " from " + from.Format(time.DateOnly))
-				if _, err := conn.ExecContext(ctx, fmt.Sprintf(`CALL refresh_continuous_aggregate('%s', '%s'::timestamptz, '%s'::timestamptz)`,
-					r.view, from.Format(time.RFC3339), from.Add(slice).Format(time.RFC3339))); err != nil {
+				if err := RefreshRollup(ctx, connExecer{conn}, r.view, from, from.Add(slice)); err != nil {
 					return fmt.Errorf("%s: %w", r.view, err)
 				}
 			}
@@ -177,6 +213,14 @@ func fillRollups(ctx context.Context, conn *sql.Conn, fill []rollup, progress fu
 			end_offset => INTERVAL '%s', schedule_interval => INTERVAL '%s', if_not_exists => TRUE)`,
 			r.view, r.start, r.end, r.every)); err != nil {
 			return fmt.Errorf("%s: %w", r.view, err)
+		}
+		if _, err := conn.ExecContext(ctx, `
+			SELECT alter_job(j.job_id, config => j.config || jsonb_build_object('buckets_per_batch', $2::int))
+			FROM timescaledb_information.continuous_aggregates ca
+			JOIN timescaledb_information.jobs j ON j.proc_name = 'policy_refresh_continuous_aggregate'
+			 AND j.hypertable_name IN (ca.view_name, ca.materialization_hypertable_name)
+			WHERE ca.view_name = $1`, r.view, batch(r.view)); err != nil {
+			log.Printf("[HISTORIAN] %s is refreshed in small steps: %v", r.view, err)
 		}
 		if d := time.Since(began); oldest.Valid && d > time.Second {
 			log.Printf("[HISTORIAN] %s filled in %s", r.view, d.Round(time.Second))

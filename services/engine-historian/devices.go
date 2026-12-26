@@ -120,15 +120,15 @@ func (d *devices) die(t *sparkplug.TopicInfo, at int64) []deviceTag {
 	defer d.mu.Unlock()
 	var out []deviceTag
 	for k, tags := range d.tags {
-		if k != key && !(node && strings.HasPrefix(k, key)) {
+		if k != key && (!node || !strings.HasPrefix(k, key)) {
 			continue
 		}
 		if d.dead == nil {
 			d.dead = map[string]int64{}
 		}
 		d.dead[k] = at
-		for _, tag := range tags {
-			out = append(out, tag)
+		for id := range tags {
+			out = append(out, tags[id])
 		}
 	}
 	return out
@@ -146,8 +146,8 @@ func (d *devices) gone() []goneDevice {
 	out := make([]goneDevice, 0, len(d.dead))
 	for k, at := range d.dead {
 		g := goneDevice{at: at}
-		for _, t := range d.tags[k] {
-			g.tags = append(g.tags, t.info)
+		for id := range d.tags[k] {
+			g.tags = append(g.tags, d.tags[k][id].info)
 		}
 		out = append(out, g)
 	}

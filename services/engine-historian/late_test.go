@@ -72,12 +72,12 @@ func TestWhatWasReadWhileTheLinkWasLost(t *testing.T) {
 func inOrder(rows []historyRow) []historyRow {
 	var out []historyRow
 next:
-	for _, r := range rows {
-		at := len(out)
+	for n := range rows {
+		r, at := &rows[n], len(out)
 		for i := range out {
 			if out[i].at.Equal(r.at) {
 				if r.replace {
-					out[i] = r
+					out[i] = *r
 				}
 				continue next
 			}
@@ -86,7 +86,7 @@ next:
 				break
 			}
 		}
-		out = append(out[:at], append([]historyRow{r}, out[at:]...)...)
+		out = append(out[:at], append([]historyRow{*r}, out[at:]...)...)
 	}
 	return out
 }

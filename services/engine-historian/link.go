@@ -226,9 +226,9 @@ func (s *HistorianService) linkChanged(m message) (rows []historyRow, changed bo
 	// change is gone through: the process before may have stopped half way.
 	switch {
 	case isDown(status):
-		tags, err := s.gatewayTags(k)
-		if err != nil {
-			return nil, false, err
+		tags, unknown := s.gatewayTags(k)
+		if unknown != nil {
+			return nil, false, unknown
 		}
 		s.recall(tags)
 		for i := range tags {

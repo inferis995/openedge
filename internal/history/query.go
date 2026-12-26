@@ -182,8 +182,9 @@ const (
 	DefaultPoints   = 1_000
 	MaxRaw          = 100_000
 	DefaultRaw      = 10_000
-	chartRows       = 20_000  // rows read per tag for a chart
+	chartRows       = 20_000  // readings of a tag read for a chart
 	calculationRows = 600_000 // and for figures
+	minuteRows      = 600_000 // minutes, for both: more than a year
 )
 
 // Check fills in what was left out and refuses what cannot be answered.

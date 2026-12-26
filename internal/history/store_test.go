@@ -214,6 +214,7 @@ func TestRollupsAgreeWithTheReadings(t *testing.T) {
 		($1::timestamptz + interval '299980 seconds', 4, NULL, 2)`, from)
 
 	f.refresh()
+	f.minutes = 100
 
 	for _, c := range []struct {
 		name       string
@@ -253,6 +254,32 @@ func TestRollupsAgreeWithTheReadings(t *testing.T) {
 					t.Fatalf("%s, tag %d, interval %d:\n%+v\n%+v", c.name, id, i, *e, *q)
 				}
 			}
+		}
+	}
+}
+
+// A tag stored on change has its readings where it changes: a pump that works
+// for ten minutes in an hour is off in the average of the hour, over a month
+// as over a day.
+func TestTheAverageOfABusyMomentIsNotTheHours(t *testing.T) {
+	f := testStore(t)
+	// Every 16 s for ten minutes in each hour, and then still at 0 until it
+	// starts again.
+	f.exec(`INSERT INTO tag_history (time, tag_id, value) SELECT h + make_interval(secs => LEAST(16 * g, 609) + CASE g WHEN 39 THEN 2990 ELSE 0 END), 1,
+			CASE WHEN g > 37 THEN 0 ELSE 5 + (g % 3) * 0.1 END
+		FROM generate_series($1::timestamptz - INTERVAL '30 days', $1::timestamptz - INTERVAL '1 hour', INTERVAL '1 hour') h, generate_series(0, 39) g`, testNow)
+	f.refresh()
+	for _, days := range []time.Duration{7, 30} {
+		got := f.ask(1, Query{Start: testNow.Add(-days * day), End: testNow, Points: 1000})
+		if got.Mode != Intervals {
+			t.Fatalf("%d days: %d readings", days, len(got.Times))
+		}
+		var sum float64
+		for _, v := range got.Columns["value"] {
+			sum += v
+		}
+		if avg := sum / float64(len(got.Times)); !within(avg, 0.85, 0.02) {
+			t.Errorf("%d days from %s, by %s: %.3f on average, want 0.85", days, got.Source, got.Interval, avg)
 		}
 	}
 }

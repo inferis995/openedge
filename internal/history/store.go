@@ -25,10 +25,11 @@ type Store struct {
 	mu      sync.Mutex
 	kept    kept
 	checked time.Time
+	minutes int64 // read of a tag at most, instead of its readings
 }
 
 // New makes a Store.
-func New(db *sql.DB) *Store { return &Store{db: db, now: time.Now} }
+func New(db *sql.DB) *Store { return &Store{db: db, now: time.Now, minutes: minuteRows} }
 
 // Tag is what the historian needs to know of a tag.
 type Tag struct {
@@ -214,10 +215,14 @@ type segment struct {
 // bad.
 const maxBroken = 60
 
-// plan decides where a tag's window is read from: the finest level that is
-// kept and has no more than budget rows, and a coarser one only where its
-// buckets fit into the intervals asked for. The estimate comes from the
-// 1-hour rollup's counts, so a tag with few readings is always read exactly.
+// plan decides where a tag's window is read from: the readings if there are no
+// more than budget, or else the minutes if there are no more than s.minutes,
+// and so on, and a coarser level only where its buckets fit into the intervals
+// asked for. A rollup takes the readings of a bucket as evenly spaced, which
+// for a tag stored on change they are not: inside a minute that is nothing, in
+// an hour of which ten minutes were busy the average is of those. The estimate
+// comes from the 1-hour rollup's counts, so a tag with few readings is always
+// read exactly.
 func (s *Store) plan(ctx context.Context, tag *Tag, bounds []int64, budget int64) ([]segment, error) {
 	lo, hi := bounds[0], bounds[len(bounds)-1]
 	k, err := s.keeps(ctx)
@@ -247,7 +252,7 @@ func (s *Store) plan(ctx context.Context, tag *Tag, bounds []int64, budget int64
 		if rows <= budget || !fits(bounds, levels[l].width) {
 			break
 		}
-		best = l
+		best, budget = l, max(budget, s.minutes)
 	}
 	segs := k.segments(best, lo, hi)
 	if len(broken) <= maxBroken {

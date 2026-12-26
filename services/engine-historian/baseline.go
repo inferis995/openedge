@@ -329,26 +329,34 @@ func (b *baselines) adopt(tagID int, rows []reading) {
 		b.setLocked(tagID, &last)
 		return
 	}
-	next := baseline{known: true, safe: true, value: r.value, quality: r.quality, at: r.at, linear: last.linear}
+	next := stateAfter(rows)
+	next.linear = last.linear
 	if w := last.waiting; w != nil && w.at > r.at {
 		next.waiting, next.due = w, last.due
 	}
-	gap := rows[1:]
-	if r.source == sourceHeld && r.quality == uncertain {
-		next.resumedAt, next.resumedFrom = r.at, r.at-1
-	} else {
-		gap = rows
-	}
-	if len(gap) > 0 && gap[0].quality == bad && gap[0].source == sourceOffline && len(gap) > 1 && gap[1].quality != bad {
-		if next.resumedAt != 0 {
-			next.resumedFrom = gap[1].at
-		} else {
-			next.ended, next.held, next.heldAt = sourceOffline, gap[1].value, gap[1].at
-		}
-	} else if r.source == sourceOff && r.quality == bad {
-		next.ended = sourceOff
-	}
 	b.setLocked(tagID, &next)
+}
+
+// stateAfter is the state a tag's last rows leave it in, newest first: its
+// value lost with its gateway or taken up again.
+func stateAfter(rows []reading) baseline {
+	r, gap := rows[0], rows
+	bl := baseline{known: true, safe: true, value: r.value, quality: r.quality, at: r.at}
+	if r.source == sourceHeld && r.quality == uncertain {
+		bl.resumedAt, bl.resumedFrom = r.at, r.at-1
+		gap = rows[1:]
+	}
+	switch {
+	case len(gap) > 1 && gap[0].quality == bad && gap[0].source == sourceOffline && gap[1].quality != bad:
+		if bl.resumedAt != 0 {
+			bl.resumedFrom = gap[1].at
+		} else {
+			bl.ended, bl.held, bl.heldAt = sourceOffline, gap[1].value, gap[1].at
+		}
+	case r.source == sourceOff && r.quality == bad:
+		bl.ended = sourceOff
+	}
+	return bl
 }
 
 func (b *baselines) setLocked(tagID int, bl *baseline) {
