@@ -111,6 +111,7 @@ function Kept({ tag, from, tz }: { tag: number; from: number; tz: string }) {
         enabled: from < now - 86400e3, staleTime: 10 * 60_000, retry: false,
     });
     const since = days ? now - days * 86400e3 : -Infinity;
-    if (from >= since) return null;
+    // To the day: "the last year" of readings kept for a year is all there.
+    if (from > since - 86400e3) return null;
     return <p className="text-sm text-status-warning">{t('historyTools.readings.kept', { days: formatNumber(days, 0, i18n.language), since: formatDay(since, tz, i18n.language) })}</p>;
 }

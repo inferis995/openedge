@@ -121,6 +121,10 @@ describe('ReadingsTable', () => {
         const { again } = show();
         await screen.findByRole('table');
         expect(screen.queryByText(/si conservano/)).toBeNull();
+        again({ period: { from: Date.now() - 30 * 24 * H - 60_000, to } });
+        await waitFor(() => expect(historyApi.storage.list).toHaveBeenCalled());
+        await act(async () => {});
+        expect(screen.queryByText(/si conservano/)).toBeNull();
         again({ period: { from: Date.now() - 40 * 24 * H, to } });
         expect(await screen.findByText(/Le letture si conservano 30 giorni/)).toBeInTheDocument();
     });

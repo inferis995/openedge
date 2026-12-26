@@ -106,6 +106,12 @@ function ExportForm({ tags: given, period: asked, tz, onClose }: Omit<ExportDial
     };
     // The dialog was closed: nobody is waiting for the file any more.
     useEffect(() => () => stop.current?.abort(), []);
+    // On a phone the form is longer than the screen, and what the server answered is at its end.
+    const answer = useRef<HTMLDivElement>(null);
+    const answered = run.error ?? run.data;
+    useEffect(() => {
+        if (answered) answer.current?.scrollIntoView?.({ block: 'center' });
+    }, [answered]);
 
     const count = useQuery({
         queryKey: ['history', 'count', ids, period.start, period.end],
@@ -220,20 +226,22 @@ function ExportForm({ tags: given, period: asked, tz, onClose }: Omit<ExportDial
                 </Section>
             </fieldset>
 
-            {problem && bounds && (
-                <Problem problem={problem} choice={choice} bounds={bounds} tags={ids.length} tz={tz} names={given}
-                    onChange={change}
-                    onShorter={(p) => { run.reset(); setShorter(p); }}
-                    onRemove={(gone) => { run.reset(); setRemoved(new Set([...removed, ...gone])); }}
-                    onRetry={() => run.mutate(choice)} />
-            )}
-            {run.data && (
-                <Alert variant="success">
-                    <CheckCircle aria-hidden />
-                    <AlertTitle className="break-all">{t('historyTools.export.done')}</AlertTitle>
-                    <AlertDescription className="break-all">{t('historyTools.export.done_file', { name: run.data.name, rows: n(run.data.rows) })}</AlertDescription>
-                </Alert>
-            )}
+            <div ref={answer} className="empty:hidden">
+                {problem && bounds && (
+                    <Problem problem={problem} choice={choice} bounds={bounds} tags={ids.length} tz={tz} names={given}
+                        onChange={change}
+                        onShorter={(p) => { run.reset(); setShorter(p); }}
+                        onRemove={(gone) => { run.reset(); setRemoved(new Set([...removed, ...gone])); }}
+                        onRetry={() => run.mutate(choice)} />
+                )}
+                {run.data && (
+                    <Alert variant="success">
+                        <CheckCircle aria-hidden />
+                        <AlertTitle className="break-all">{t('historyTools.export.done')}</AlertTitle>
+                        <AlertDescription className="break-all">{t('historyTools.export.done_file', { name: run.data.name, rows: n(run.data.rows) })}</AlertDescription>
+                    </Alert>
+                )}
+            </div>
 
             <DialogFooter className="items-center max-sm:items-stretch">
                 <p className="mr-auto text-sm text-muted-foreground max-sm:order-last max-sm:mb-1" aria-live="polite">

@@ -82,8 +82,12 @@ describe('ExportDialog', () => {
         const send = vi.spyOn(historyApi, 'export')
             .mockRejectedValueOnce(refused(422, { code: 'not_kept', since, interval: '1h' }))
             .mockResolvedValue({ blob: new Blob(), name: 'a.xlsx', rows: 1 });
+        const seen = vi.fn();
+        Element.prototype.scrollIntoView = seen;
         open();
+        expect(seen).not.toHaveBeenCalled();
         submit();
+        await waitFor(() => expect(seen).toHaveBeenCalledTimes(1));
         expect(await screen.findByRole('alert')).toHaveTextContent('Le letture prima del 24/11/2026 06:00 non ci sono più');
         expect(screen.getByRole('button', { name: 'Esportare solo una parte: dal 24/11/2026 06:00 al 24/12/2026 06:00' })).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Scrivere un valore ogni ora' }));
