@@ -107,12 +107,11 @@ export function OrgModulesField({ orgId }: { orgId: number }) {
                 const name = localName(pack.name, lang);
                 return (
                     <section key={pack.key} className="rounded-lg border bg-card" aria-labelledby={`pack-${pack.key}`}>
-                        <header className="flex items-start justify-between gap-4 border-b bg-muted/40 px-4 py-3 sm:px-5">
-                            <div className="min-w-0 space-y-0.5">
-                                <h2 id={`pack-${pack.key}`} className="text-base font-semibold">{name}</h2>
-                                <p className="max-w-[80ch] text-sm text-muted-foreground">{localName(pack.description, lang)}</p>
-                            </div>
-                            <div className="flex shrink-0 items-center gap-3 pt-0.5">
+                        <header className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 border-b bg-muted/40 px-4 py-3 sm:px-5">
+                            <h2 id={`pack-${pack.key}`} className="text-base font-semibold">{name}</h2>
+                            {/* On a phone the description takes the whole width, under the switch. */}
+                            <p className="row-start-2 max-w-[80ch] text-sm text-muted-foreground max-sm:col-span-2">{localName(pack.description, lang)}</p>
+                            <div className="flex items-center gap-3 self-start pt-0.5 sm:row-span-2">
                                 <span className="text-right text-sm text-muted-foreground">{t('modulesPage.pack_count', { on, total: mods.length })}</span>
                                 {canEdit && (
                                     <Switch checked={on === mods.length} disabled={busy} aria-label={t('modulesPage.pack_switch', { pack: name })}

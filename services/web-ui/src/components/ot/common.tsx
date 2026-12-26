@@ -1,40 +1,46 @@
-// Pieces the OT inventory pages share (docs/modules/OT_ASSETS.md): badges for the
-// sources, exposure and severity, the inventory zones an assessment can
-// take its zones from, the report download.
-import { useState } from 'react';
+// Pieces the OT inventory pages share (docs/modules/OT_ASSETS.md): the
+// sources, exposure and severity in words, the inventory zones an assessment
+// can take its zones from, the report download.
+import { Fragment, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Download, Layers } from '@/components/icons';
+import { Download } from '@/components/icons';
 import { otApi, type Zone } from '@/api/otAssets';
 import { Button } from '@/components/ui/button';
+import { RangeBar } from '@/components/ui/range-bar';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { showApiError } from '@/lib/api-error-handler';
 import { PriorityLabel } from '@/components/ui/priority-mark';
 import { confidenceTone, download, exposureTone } from '@/lib/otAssets';
 import { severityPriority } from '@/lib/status';
 import { cn } from '@/lib/utils';
 
+/** Where the values of an asset came from, each explained on hover. */
 export function SourceBadges({ sources, className }: { sources: string[]; className?: string }) {
     const { t } = useTranslation();
     return (
-        <span className={cn('flex flex-wrap gap-1', className)}>
-            {sources.map((s) => (
-                <span key={s} className="rounded border px-1.5 py-0.5 text-xs text-muted-foreground" title={t(`ota.source_help.${s}`, { defaultValue: '' })}>
-                    {t(`ota.source.${s}`, { defaultValue: s })}
-                </span>
+        <span className={cn('text-sm', className)}>
+            {sources.map((s, i) => (
+                <Fragment key={s}>
+                    {i > 0 && ', '}
+                    <span title={t(`ota.source_help.${s}`, { defaultValue: '' })}>{t(`ota.source.${s}`, { defaultValue: s })}</span>
+                </Fragment>
             ))}
         </span>
     );
 }
 
-export function ExposureBadge({ value }: { value: number }) {
+/** The exposure (0 to 100) on its scale. `plain` where a severity beside it already carries the colour. */
+export function ExposureBadge({ value, plain }: { value: number; plain?: boolean }) {
     const { t, i18n } = useTranslation();
-    if (!value) return <span className="text-xs text-muted-foreground">—</span>;
+    if (!value) return <span className="text-muted-foreground">–</span>;
+    const tone = exposureTone(value);
     return (
-        <StatusBadge tone={exposureTone(value)}>
-            <span className="tabular-nums" title={t('ota.exposure_help')}>{new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 }).format(value)}</span>
-        </StatusBadge>
+        <span className="inline-flex items-center gap-2" title={t('ota.exposure_help')}>
+            <span className="w-[3ch] text-right tabular-nums">{new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 }).format(value)}</span>
+            <RangeBar value={value} tone={plain || tone === 'info' ? 'neutral' : tone} className="h-1.5 w-14" />
+        </span>
     );
 }
 
@@ -47,9 +53,11 @@ export function SeverityBadge({ severity, score }: { severity: string; score: nu
     );
 }
 
+/** How sure a match is: in colour only when it is weak and a person should look twice. */
 export function ConfidenceBadge({ value }: { value: number }) {
     const { t } = useTranslation();
-    return <StatusBadge tone={confidenceTone(value)} dot={false}><span title={t('ota.vuln.confidence_help')}>{value} %</span></StatusBadge>;
+    const text = <span title={t('ota.vuln.confidence_help')}>{value} %</span>;
+    return confidenceTone(value) === 'warning' ? <StatusBadge tone="warning">{text}</StatusBadge> : text;
 }
 
 export function KevBadge() {
@@ -57,8 +65,8 @@ export function KevBadge() {
     return <StatusBadge tone="critical"><span title={t('ota.kev_help')}>KEV</span></StatusBadge>;
 }
 
-/** The report of the inventory, vulnerabilities by zone, zones and conduits. */
-export function ReportButton({ org }: { org: number }) {
+/** The report of the inventory, vulnerabilities by zone, zones and conduits. `extra`: what else the page downloads. */
+export function ReportButton({ org, extra = [] }: { org: number; extra?: { label: string; onSelect: () => void }[] }) {
     const { t, i18n } = useTranslation();
     const [busy, setBusy] = useState(false);
     const get = async (format: 'pdf' | 'xlsx', lang: string) => {
@@ -75,12 +83,14 @@ export function ReportButton({ org }: { org: number }) {
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" disabled={busy}><Download className="size-4" aria-hidden />{t('ota.report')}</Button>
+                <Button variant="outline" disabled={busy}><Download className="size-4" aria-hidden />{t('ota.report')}</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => void get('pdf', lang)}>PDF</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void get('xlsx', lang)}>Excel</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void get('pdf', lang === 'it' ? 'en' : 'it')}>PDF ({lang === 'it' ? 'English' : 'italiano'})</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void get('pdf', lang)}>{t('ota.report_pdf')}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void get('pdf', lang === 'it' ? 'en' : 'it')}>{t('ota.report_pdf_other')}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void get('xlsx', lang)}>{t('ota.report_xlsx')}</DropdownMenuItem>
+                {extra.length > 0 && <DropdownMenuSeparator />}
+                {extra.map((x) => <DropdownMenuItem key={x.label} onSelect={x.onSelect}>{x.label}</DropdownMenuItem>)}
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -101,16 +111,15 @@ export function InventoryZonePicker({ org, onPick, taken }: {
     const free = (zones.data ?? []).filter((z: Zone) => !taken.includes(z.id));
     if (zones.isError || !zones.data || zones.data.length === 0) return null;
     return (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed p-2 text-sm">
-            <Layers className="size-4 text-muted-foreground" aria-hidden />
+        <div className="flex flex-wrap items-center gap-2 border-y py-2 text-sm">
             <span className="text-muted-foreground">{t('ota.pick_zones')}</span>
             {free.map((z) => (
                 <Button key={z.id} type="button" size="sm" variant="outline"
                     onClick={() => onPick({ name: z.name, sl_target: z.sl_target, description: z.description, zone_ref: z.id })}>
-                    {z.name} · SL {z.sl_target}
+                    {z.name} (SL {z.sl_target})
                 </Button>
             ))}
-            {free.length === 0 && <span className="text-xs text-muted-foreground">{t('ota.pick_zones_all')}</span>}
+            {free.length === 0 && <span className="text-muted-foreground">{t('ota.pick_zones_all')}</span>}
         </div>
     );
 }

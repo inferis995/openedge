@@ -63,7 +63,7 @@
     "system": "Settings",
     "diagnostics": "Diagnostics",
     "users": "Users",
-    "mqtt_monitor": "MQTT Monitor",
+    "mqtt_monitor": "MQTT monitor",
     "audit_log": "Audit log",
     "edge_agents": "Edge Agents",
     "plans": "Plans",

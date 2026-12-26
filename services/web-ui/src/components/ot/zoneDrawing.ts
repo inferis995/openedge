@@ -43,7 +43,7 @@ const COL_GAP = 96;
 const ROW_GAP = 84;
 
 /** A row of zones per level, the highest on top, each row centred on the widest. */
-export function levelLayout(zones: { id: number; assets: number; level: Level }[], maxWidth = 1100): Record<number, Layout> {
+export function levelLayout(zones: { id: number; assets: number; level: Level }[], maxWidth = 860): Record<number, Layout> {
     const rows: { id: number; w: number; h: number }[][] = [];
     for (const l of LEVELS) {
         let row: { id: number; w: number; h: number }[] = [];
@@ -278,7 +278,7 @@ export function pathOf(pts: Pt[], r = 5): string {
 
 /** Text cut to the room it has, in pixels. */
 export function fitText(s: string, room: number, size = 12): string {
-    const n = Math.floor(room / (size * 0.52));
+    const n = Math.floor(room / (size * 0.47));
     return s.length <= n ? s : `${s.slice(0, Math.max(1, n - 1)).trimEnd()}…`;
 }
 

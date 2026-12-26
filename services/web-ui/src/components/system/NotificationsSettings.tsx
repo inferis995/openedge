@@ -250,7 +250,7 @@ const NotificationsSettings = ({ initial, onSaved }: Props) => {
                             </Field>
                             <Field htmlFor="em-pass" label={t('notificationsSettings.password')}
                                 hint={<>{keep} <Trans i18nKey="notificationsSettings.gmail_hint"
-                                    components={{ link: <ExternalLink href="https://myaccount.google.com/apppasswords" /> }} /></>}>
+                                    components={{ ext: <ExternalLink href="https://myaccount.google.com/apppasswords" /> }} /></>}>
                                 <PasswordInput id="em-pass" value={emailPassword} onChange={(e) => setEmailPassword(e.target.value)} autoComplete="new-password" />
                             </Field>
                             <Field htmlFor="em-from" label={t('notificationsSettings.from')} error={errorFor(emailErrors, t('notificationsSettings.err_from'))}>
@@ -273,7 +273,7 @@ const NotificationsSettings = ({ initial, onSaved }: Props) => {
                         setup={<Trans
                             i18nKey="notificationsSettings.tg_setup"
                             values={{ url: 'https://api.telegram.org/bot<TOKEN>/getUpdates' }}
-                            components={{ code: <code className="break-all font-mono text-xs text-foreground" />, link: <ExternalLink href="https://t.me/BotFather" /> }}
+                            components={{ code: <code className="font-mono text-xs text-foreground [overflow-wrap:anywhere]" />, ext: <ExternalLink href="https://t.me/BotFather" /> }}
                         />}>
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                             <Field htmlFor="tg-token" label={t('notificationsSettings.bot_token')} hint={keep}>
@@ -354,6 +354,7 @@ const NotificationsSettings = ({ initial, onSaved }: Props) => {
     );
 };
 
+/** In the texts it is <ext>: <link> is an empty element in HTML and would lose its words. */
 function ExternalLink({ href, children }: { href: string; children?: ReactNode }) {
     return <a className="font-medium text-primary underline-offset-4 hover:underline" href={href} target="_blank" rel="noreferrer">{children}</a>;
 }

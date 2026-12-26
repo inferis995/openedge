@@ -22,6 +22,14 @@ const LIMIT = 500;
 
 const None = () => <span className="text-muted-foreground">–</span>;
 
+/** A list of words reads as a list; anything deeper keeps its shape, aligned to the left. */
+function Value({ value }: { value: unknown }) {
+    if (typeof value === 'string') return <>{value}</>;
+    if (Array.isArray(value) && value.every((v) => v === null || typeof v !== 'object')) return value.length ? <>{value.join(', ')}</> : <None />;
+    if (value && typeof value === 'object') return <code className="inline-block text-left font-mono text-xs">{JSON.stringify(value, null, 2)}</code>;
+    return <>{JSON.stringify(value)}</>;
+}
+
 /** What the server wrote about the action, field by field, with its own names. */
 function Details({ log }: { log: AuditLog }) {
     const { t } = useTranslation();
@@ -31,7 +39,7 @@ function Details({ log }: { log: AuditLog }) {
             <DetailItem label={t('auditPage.code')}><code className="break-all font-mono text-xs">{log.action}</code></DetailItem>
             {fields.map(([k, v]) => (
                 <DetailItem key={k} label={<code className="font-mono text-xs">{k}</code>}>
-                    <span className="whitespace-pre-wrap break-all font-normal">{typeof v === 'string' ? v : JSON.stringify(v, null, v && typeof v === 'object' ? 2 : 0)}</span>
+                    <span className="whitespace-pre-wrap font-normal [overflow-wrap:anywhere]"><Value value={v} /></span>
                 </DetailItem>
             ))}
             {log.ip_address && <DetailItem label={t('auditPage.col_ip')}><code className="font-mono text-xs">{log.ip_address}</code></DetailItem>}
@@ -91,11 +99,11 @@ export default function AuditPage() {
 
             <div className="space-y-3">
                 <Toolbar>
-                    <SearchInput value={search} onValueChange={setSearch} placeholder={t('auditPage.search')} className="sm:w-56" />
+                    <SearchInput value={search} onValueChange={setSearch} placeholder={t('auditPage.search')} className="sm:w-48" />
                     <Segmented label={t('auditPage.period')} value={rangeHours} onValueChange={setRangeHours}
                         options={RANGES.map((h) => ({ value: h as number, label: t(`auditPage.short_${h}`), title: t(`auditPage.range_${h}`) }))} />
                     <Select value={actionFilter || 'all'} onValueChange={(v) => setActionFilter(v === 'all' ? '' : v)}>
-                        <SelectTrigger className="w-48 max-sm:w-full" aria-label={t('auditPage.col_action')}><SelectValue /></SelectTrigger>
+                        <SelectTrigger className="w-44 max-sm:w-full" aria-label={t('auditPage.col_action')}><SelectValue /></SelectTrigger>
                         <SelectContent>
                             <SelectItem value="all">{t('auditPage.all_actions')}</SelectItem>
                             {options.map((o) => <SelectItem key={o.code} value={o.code}>{o.twin ? `${o.name} (${o.code})` : o.name}</SelectItem>)}

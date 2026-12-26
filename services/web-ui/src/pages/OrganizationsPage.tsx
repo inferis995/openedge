@@ -117,7 +117,7 @@ const OrganizationsPage = () => {
                                 {organizations.map((org) => (
                                     <TableRow key={org.id}>
                                         <TableCell>
-                                            <div className="flex items-center gap-3">
+                                            <div className="flex min-w-0 items-center gap-3">
                                                 <OrgMark org={org} />
                                                 <span className="font-medium">{org.name}</span>
                                             </div>

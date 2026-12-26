@@ -21,7 +21,7 @@
       "invalid": "Not an IANA time zone (e.g. Europe/Rome).",
       "server": "the server's time zone",
       "org_zone": "the organization's time zone ({{zone}})",
-      "org_help": "The zone the days, shifts and months of reports, energy and production fall in when they have none of their own. Empty: the server's zone, as before."
+      "org_help": "The zone the days, shifts and months of reports, energy and production fall in when they have none of their own."
     },
     "org": {
       "name_help": "How the organization appears to its users and in the MQTT topics.",

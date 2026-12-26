@@ -21,7 +21,7 @@
       "invalid": "Non è un fuso orario IANA (es. Europe/Rome).",
       "server": "il fuso del server",
       "org_zone": "il fuso dell'organizzazione ({{zone}})",
-      "org_help": "In che fuso cadono giorni, turni e mesi di report, energia e produzione quando non ne hanno uno proprio. Vuoto: il fuso del server, come finora."
+      "org_help": "In che fuso cadono giorni, turni e mesi di report, energia e produzione quando non ne hanno uno proprio."
     },
     "org": {
       "name_help": "Come l'organizzazione appare ai suoi utenti e nei topic MQTT.",

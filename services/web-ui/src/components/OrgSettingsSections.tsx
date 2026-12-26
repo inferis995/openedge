@@ -373,7 +373,7 @@ function NewWebhookDialog({ org, onClose, onCreated }: { org: Org; onClose: () =
                             {t('orgInfra.wh_secret_hint_before')}<code className="font-mono">X-OpenEdge-Signature</code>{t('orgInfra.wh_secret_hint_after')}
                         </DialogDescription>
                     </DialogHeader>
-                    <CopyField value={secret} label={t('orgInfra.wh_secret_title')} />
+                    <CopyField value={secret} label={t('orgInfra.wh_secret_title')} secret />
                     <DialogFooter><Button onClick={onClose}>{t('orgInfra.saved_it')}</Button></DialogFooter>
                 </DialogContent>
             </Dialog>
