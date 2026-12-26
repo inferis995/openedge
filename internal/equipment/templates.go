@@ -11,9 +11,9 @@
 // made.
 package equipment
 
-// A synoptic colours what runs, what stands still and its readings by itself
+// A synoptic colors what runs, what stands still and its readings by itself
 // (services/web-ui/src/components/synoptics/plantColors.ts). A template says a
-// colour only where the lamp or the pipe means something of its own.
+// color only where the lamp or the pipe means something of its own.
 const (
 	faultColor    = "#D82018" // a lamp that lights up for a fault or an alarm
 	severeColor   = "#D57113"

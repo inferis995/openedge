@@ -1,6 +1,6 @@
 // Package brand holds what the pages and the documents written by the server
 // need to look like the web interface (docs/development/UI.md): its letters,
-// its mark and its colours.
+// its mark and its colors.
 package brand
 
 import (
@@ -18,14 +18,15 @@ var (
 	SofiaSansSemiBold []byte
 )
 
-// Mark is the logo without the name, in the colour of the text around it.
+// Mark is the logo without the name, in the color of the text around it.
 const Mark template.HTML = `<svg class="mark" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="4.5" aria-hidden="true">` +
 	`<path d="M23.6 7.4A11.5 11.5 0 1 0 23.6 24.6"/><path d="M12.5 16H30"/></svg>`
 
 // CSS is the start of the style of a page that stands alone: the letters,
-// inside the page because it asks nothing of the network, and the colours of
+// inside the page because it asks nothing of the network, and the colors of
 // the day. Night adds the others. A page with a Content-Security-Policy needs
 // font-src data:.
+// #nosec G203 -- fonts and constants of this package, nothing from outside.
 var CSS = template.CSS(`
   @font-face { font-family:"Sofia Sans"; font-weight:400; src:url(data:font/ttf;base64,` + b64(SofiaSansRegular) + `) format("truetype"); }
   @font-face { font-family:"Sofia Sans"; font-weight:600; src:url(data:font/ttf;base64,` + b64(SofiaSansSemiBold) + `) format("truetype"); }

@@ -112,7 +112,6 @@
       "due_yearly_help": "La prima scadenza: poi si ripete ogni anno nello stesso giorno.",
       "source": "Fonte o riferimento",
       "ended": "Non più dovuto",
-      "delete_own": "Eliminare questo adempimento?",
       "delete_own_help": "Se ha già registrazioni non si elimina: segnalo come non più dovuto.",
       "state": {
         "overdue": "In ritardo",
@@ -134,7 +133,6 @@
       "one": "Documento",
       "new": "Nuovo documento",
       "create": "Crea documento",
-      "filter_current": "In uso",
       "filter_approved": "Approvati",
       "filter_draft": "Da approvare",
       "filter_overdue": "Riesame scaduto",
@@ -157,7 +155,6 @@
       "review_default_one": "Vuoto: {{count}} mese dopo l'approvazione.",
       "review_default_other": "Vuoto: {{count}} mesi dopo l'approvazione.",
       "retired": "Ritirato: non è più in uso",
-      "delete": "Eliminare il documento e le sue bozze?",
       "versions": "Versioni e approvazioni",
       "new_version": "Nuova versione",
       "no_versions": "Nessuna versione: aggiungi la prima, con il file o con il posto in cui si trova.",
@@ -180,7 +177,6 @@
       "approved_by": "Approvata da {{name}} ({{role}}) il {{day}}",
       "signed": "firma elettronica di {{name}}",
       "recorded": "registrata da {{name}}",
-      "versions_help": "Le versioni approvate restano nella cronologia.",
       "state": {
         "draft": "Bozza",
         "approved": "Approvato",
@@ -205,7 +201,6 @@
     "sup": {
       "one": "Fornitore",
       "new": "Nuovo fornitore",
-      "filter_all": "Attivi",
       "filter_relevant": "Rilevanti",
       "filter_unset": "Rilevanza da valutare",
       "never_reviewed": "Mai valutato",
@@ -243,7 +238,6 @@
       "remote_note": "Come accede",
       "remote_help": "A che cosa, con quale mezzo e quali protezioni.",
       "assets": "Asset OT collegati",
-      "assets_help": "Ctrl o Cmd per sceglierne più d'uno.",
       "no_assets": "L'inventario OT è vuoto.",
       "contact": "Contatto per la sicurezza",
       "contact_name": "Nome",
@@ -260,7 +254,6 @@
         "na": "Non serve"
       },
       "ended": "Non è più un fornitore",
-      "delete": "Eliminare il fornitore?",
       "last_review": "Ultima valutazione",
       "reviews": "Valutazioni del rischio",
       "new_review": "Nuova valutazione",
@@ -287,14 +280,12 @@
     },
     "tr": {
       "new": "Registra formazione",
-      "filter_all": "Tutte",
       "filter_valid": "Valide",
       "filter_expired": "Scadute",
       "filter_left": "Non più in organico",
       "valid_of": "{{valid}} su {{people}} con formazione valida",
       "expired_people": "Scaduta: {{names}}",
       "without": "Utenti senza formazione valida",
-      "who": "Chi",
       "group": "Gruppo",
       "all_groups": "Tutti i gruppi",
       "empty": "Nessuna formazione registrata",
@@ -357,7 +348,6 @@
       "threshold": "Soglia",
       "threshold_example": "oltre 4 ore",
       "sites": "Siti",
-      "delete": "Eliminare l'attività?",
       "search": "Cerca attività o servizio",
       "source": "Fonte della categorizzazione",
       "to_pick": "Da scegliere",
@@ -393,7 +383,6 @@
     "none_match": "Nessun risultato con questi filtri",
     "clear_filters": "Azzera filtri",
     "uploading": "Caricamento",
-    "remove_file_ask": "Eliminare {{name}}?",
     "to_verify_help": "La fonte di questo termine è ancora da controllare sul testo ufficiale.",
     "delete_ask": "Eliminare {{name}}?"
   }

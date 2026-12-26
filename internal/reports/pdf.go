@@ -39,7 +39,7 @@ const (
 	fontOther   = "go" // and "go-bold": the letters Sofia Sans does not have
 )
 
-// The series of a chart: the six colours of the web interface in their order,
+// The series of a chart: the six colors of the web interface in their order,
 // told apart also by who does not see red or green, then the same six lighter.
 var palette = [][3]uint8{
 	{0, 116, 185}, {213, 113, 19}, {0, 166, 146}, {100, 57, 157}, {131, 90, 0}, {175, 70, 135},

@@ -20,7 +20,7 @@
     "act_failed": "Operazione non riuscita",
     "incident_opened": "Incidente aperto",
     "kpi": {
-      "open": "Aperti",
+      "open": "Da seguire",
       "critical": "Critici o alti",
       "sensors": "Sensori attivi",
       "hosts": "Dispositivi visti",

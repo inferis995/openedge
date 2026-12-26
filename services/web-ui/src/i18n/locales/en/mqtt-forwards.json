@@ -34,6 +34,7 @@
         "group_data": "What to send",
         "prefix_hint": "The values arrive on",
         "sites_col": "Sites",
-        "status": "Status"
+        "status": "Status",
+        "topic_path": "<site>/<area>/<gateway>/<tag>"
     }
 }

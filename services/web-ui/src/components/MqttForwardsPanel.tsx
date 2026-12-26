@@ -189,7 +189,7 @@ function ForwardForm({ value, onChange, sites, hasPassword }: {
             </FieldGroup>
             <FieldGroup title={t('mqttForwards.group_data')}>
                 <Field label={t('mqttForwards.prefix')} htmlFor="fw-prefix" optional className="sm:col-span-2"
-                    hint={<>{t('mqttForwards.prefix_hint')} <span className="break-all font-mono">{forwardTopicExample(value.topic_prefix ?? '')}</span></>}>
+                    hint={<>{t('mqttForwards.prefix_hint')} <span className="break-all font-mono">{forwardTopicExample(value.topic_prefix ?? '', t('mqttForwards.topic_path'))}</span></>}>
                     <Input id="fw-prefix" value={value.topic_prefix ?? ''} placeholder="plant/line-1" className="font-mono" onChange={(e) => set('topic_prefix', e.target.value)} />
                 </Field>
                 <div role="group" aria-labelledby="fw-sites" className="space-y-1.5 sm:col-span-2">
