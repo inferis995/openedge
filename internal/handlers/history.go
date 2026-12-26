@@ -12,6 +12,7 @@ import (
 	_ "github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // ── Quality Codes (OPC-UA / Sparkplug B standard) ──────────────────────
@@ -1126,14 +1127,6 @@ func (h *HistoryHandler) QueryEvents(c *gin.Context) {
 		return
 	}
 
-	// Get list of active gateway IDs for this organization (to filter out deleted gateways)
-	activeGatewayIDs, err := h.getActiveGatewayIDs(orgID)
-	if err != nil {
-		log.Printf("[HISTORY] Failed to get active gateways: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get active gateways"})
-		return
-	}
-
 	startStr := c.Query("start")
 	if startStr == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "start query parameter is required (ISO 8601 format)"})
@@ -1166,22 +1159,15 @@ func (h *HistoryHandler) QueryEvents(c *gin.Context) {
 
 	log.Printf("[HISTORY] Querying events for org=%d, start=%s, end=%s", orgID, startTime.Format(time.RFC3339), endTime.Format(time.RFC3339))
 
-	// Query system_events table - join with gateways to get the name
-	// This ensures we show current gateway names
-	query := `
-		SELECT
-			EXTRACT(EPOCH FROM e.time)::BIGINT * 1000 as ts,
-			e.status,
-			e.message,
-			e.gateway_id,
-			COALESCE(g.name, '[deleted gateway]') as gateway_name
-		FROM system_events e
-		LEFT JOIN gateways g ON e.gateway_id = g.id
-		WHERE e.time >= $1 AND e.time <= $2
-		ORDER BY e.time ASC
-	`
-
-	rows, err := h.db.Query(query, startTime, endTime)
+	// The events of the gateways there are, under their current name.
+	rows, err := h.db.QueryContext(c.Request.Context(),
+		"SELECT EXTRACT(EPOCH FROM e.time)::BIGINT * 1000, e.status, e.message, g.name"+ // #nosec G202 -- Areas writes a condition of numbers only
+			` FROM system_events e
+			JOIN gateways g ON g.id = e.gateway_id
+			JOIN areas a ON a.id = g.area_id
+			JOIN sites s ON s.id = a.site_id
+			WHERE e.time >= $1 AND e.time <= $2 AND s.org_id = $3 AND `+plantscope.From(c).Areas("a.id")+`
+			ORDER BY e.time ASC`, startTime, endTime, orgID)
 	if err != nil {
 		log.Printf("[HISTORY] Failed to query system_events: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query events"})
@@ -1189,21 +1175,14 @@ func (h *HistoryHandler) QueryEvents(c *gin.Context) {
 	}
 	defer rows.Close()
 
-	// Parse results - filter to only include events from active gateways
-	var events []HistoryEvent
+	events := []HistoryEvent{}
 	for rows.Next() {
 		var ts int64
 		var status, message string
-		var gatewayID int
 		var gatewayName string
 
-		if err := rows.Scan(&ts, &status, &message, &gatewayID, &gatewayName); err != nil {
+		if err := rows.Scan(&ts, &status, &message, &gatewayName); err != nil {
 			log.Printf("[HISTORY] Error scanning event row: %v", err)
-			continue
-		}
-
-		// Skip events from deleted gateways
-		if !activeGatewayIDs[gatewayID] {
 			continue
 		}
 
@@ -1222,37 +1201,5 @@ func (h *HistoryHandler) QueryEvents(c *gin.Context) {
 		return
 	}
 
-	if events == nil {
-		events = []HistoryEvent{}
-	}
-
 	c.JSON(http.StatusOK, events)
-}
-
-// getActiveGatewayIDs returns a map of active gateway IDs for the organization
-func (h *HistoryHandler) getActiveGatewayIDs(orgID int) (map[int]bool, error) {
-	query := `
-		SELECT g.id
-		FROM gateways g
-		JOIN areas a ON g.area_id = a.id
-		JOIN sites s ON a.site_id = s.id
-		WHERE s.org_id = $1
-	`
-
-	rows, err := h.db.Query(query, orgID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	ids := make(map[int]bool)
-	for rows.Next() {
-		var id int
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids[id] = true
-	}
-
-	return ids, rows.Err()
 }

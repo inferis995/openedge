@@ -40,7 +40,9 @@ var Documents = map[string]string{
 	"automation_scenes": `SELECT id, to_jsonb(x) FROM automation_scenes x WHERE id = ANY($1)`,
 	"automation_schedules": `SELECT x.id, jsonb_build_object('schedule', to_jsonb(x), 'scene', to_jsonb(s))
 		FROM automation_schedules x LEFT JOIN automation_scenes s ON s.id = x.scene_id WHERE x.id = ANY($1)`,
-	"batches":          `SELECT id, jsonb_build_object('recipe', control_recipe, 'units', units) FROM batches WHERE id = ANY($1)`,
+	"batches": `SELECT id, jsonb_build_object('recipe', control_recipe, 'units', units) FROM batches WHERE id = ANY($1)`,
+	"batch_equipment_classes": `SELECT u.class_id, jsonb_agg(jsonb_build_object('area_id', a.area_id, 'tags', u.tags))
+		FROM batch_equipment_units u JOIN assets a ON a.id = u.asset_id WHERE u.class_id = ANY($1) GROUP BY 1`,
 	"batch_recipes":    `SELECT recipe_id, jsonb_agg(v.procedure) FROM batch_recipe_versions v WHERE v.recipe_id = ANY($1) GROUP BY 1`,
 	"synoptics":        `SELECT id, to_jsonb(x) FROM synoptics x WHERE id = ANY($1)`,
 	"energy_meters":    `SELECT id, to_jsonb(x) FROM energy_meters x WHERE id = ANY($1)`,
@@ -52,7 +54,8 @@ var Documents = map[string]string{
 		ARRAY(SELECT tag_id FROM special_points p WHERE p.system_id = x.id AND p.tag_id IS NOT NULL)) FROM special_systems x WHERE x.id = ANY($1)`,
 	"quality_characteristic": `SELECT x.id, to_jsonb(x) || jsonb_build_object('area_id', a.area_id)
 		FROM quality_characteristics x LEFT JOIN assets a ON a.id = x.asset_id WHERE x.id = ANY($1)`,
-	"haccp_ccps": `SELECT id, to_jsonb(x) FROM haccp_ccps x WHERE id = ANY($1)`,
+	"haccp_ccps":       `SELECT id, to_jsonb(x) FROM haccp_ccps x WHERE id = ANY($1)`,
+	"haccp_deviations": `SELECT d.id, to_jsonb(x) FROM haccp_deviations d JOIN haccp_ccps x ON x.id = d.ccp_id WHERE d.id = ANY($1)`,
 }
 
 // plantTables are the tables whose rows are things of the plant.

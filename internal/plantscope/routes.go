@@ -59,6 +59,11 @@ type Route struct {
 
 func id(table string) map[string]string { return map[string]string{"id": table} }
 
+var (
+	ccp     = map[string]string{"ccp_id": "haccp_ccps"}
+	machine = map[string]string{"asset_id": "assets"}
+)
+
 // Routes is the rule of every authenticated route. A test in core-api checks
 // that none is missing (TestEveryRouteHasAPlantScope).
 //
@@ -144,7 +149,8 @@ var Routes = []Route{
 	{Path: "/api/automation/runs", Access: Whole},
 	{Path: "/api/batches", Access: Part, Params: id("batches"), Rows: "batches", Files: true},
 	{Path: "/api/batch-recipes", Access: Part, Params: id("batch_recipes"), Rows: "batch_recipes"},
-	{Path: "/api/batch-equipment", Access: Part},
+	{Path: "/api/batch-equipment/classes", Access: Part, Params: id("batch_equipment_classes"), Rows: "batch_equipment_classes",
+		Partly: true, Refs: machine, Body: machine},
 
 	// Production figures by line.
 	{Path: "/api/oee", Access: Part, Refs: map[string]string{"profile_id": "oee_profiles"}},
@@ -188,7 +194,8 @@ var Routes = []Route{
 	{Path: "/api/cmms", Access: Part, Files: true},
 	{Path: "/api/cmms/assets", Access: Part, Params: id("cmms_assets"), Rows: "cmms_assets"},
 	{Path: "/api/custom-fields", Access: Part, Files: true},
-	{Path: "/api/haccp", Access: Part, Files: true},
+	{Path: "/api/haccp", Access: Part, Files: true, Query: ccp, Body: ccp, Refs: ccp},
+	{Path: "/api/haccp/deviations", Access: Part, Params: id("haccp_deviations"), Query: ccp, Refs: ccp},
 	{Path: "/api/haccp/ccps", Access: Part, Params: id("haccp_ccps"), Rows: "haccp_ccps"},
 	{Path: "/api/compliance", Access: Whole},
 	{Path: "/api/compliance/signatures", Access: Part, Files: true},
@@ -218,7 +225,7 @@ var Routes = []Route{
 	{Path: "/api/inventory", Access: Whole},
 	{Path: "/api/occupancy", Access: Whole},
 	{Method: "GET", Path: "/api/occupancy/spaces", Access: Part, Params: id("occupancy_spaces"), Rows: "occupancy_spaces"},
-	{Method: "GET", Path: "/api/occupancy/analytics", Access: Part, Needs: "site_id"},
+	{Method: "GET", Path: "/api/occupancy/analytics", Access: Part, Needs: "site_id", Refs: map[string]string{"space_id": "occupancy_spaces"}},
 	{Path: "/api/protocol-servers", Access: Whole},
 	{Path: "/api/releases", Access: Whole},
 	{Path: "/api/reports", Access: Whole},
