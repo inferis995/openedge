@@ -9,19 +9,18 @@ import { gatewaysApi } from '@/api/gateways';
 import { sitesApi } from '@/api/sites';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { severityPriority, type StatusTone } from '@/lib/status';
+import { severityPriority } from '@/lib/status';
 import { cn } from '@/lib/utils';
 
-import {
-    dashboardApi, oeeApi,
-    ActivityEvent, AlarmSummary, KPIWidget,
-    OEESnapshot, OEEOverview, type OEESource } from '@/api/dashboard';
+import { dashboardApi, type ActivityEvent, type AlarmSummary, type KPIWidget } from '@/api/dashboard';
+import { OEEPanel } from '@/components/oee/OEEPanel';
+import { formatKpi, kpiChange, kpiRemark } from '@/lib/kpi';
+import { formatPercent, MISSING } from '@/lib/oee';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { SeverityBadge } from '@/components/alarms/SeverityBadge';
 import { PriorityMark, type PriorityLevel } from '@/components/ui/priority-mark';
 import { MiniColumns, RangeBar } from '@/components/ui/range-bar';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import PinnedSynopticCard from '@/components/synoptics/PinnedSynopticCard';
 import { usePinnedSynoptics } from '@/hooks/usePinnedSynoptics';
 import { useTranslation } from 'react-i18next';
@@ -48,13 +47,16 @@ const KPI_DESTINATION: Record<string, string | undefined> = {
     writes_24h: undefined,        // niente pagina audit dedicata
     recipe_loads_24h: '/recipes',
     logins_24h: undefined,
-    bad_quality_1h: '/tags',
+    bad_quality: '/tags',
 };
+
+/** Of a custom KPI, the page it is defined on. */
+const kpiDestination = (key: string) => (key.startsWith('custom_') ? '/kpis' : KPI_DESTINATION[key]);
 
 type Overview = NonNullable<ReturnType<typeof useDashboard>['data']>;
 
 const formatDuration = (sec: number): string => {
-    if (!sec || sec < 0) return '—';
+    if (!sec || sec < 0) return '–';
     const d = Math.floor(sec / 86400);
     const h = Math.floor((sec % 86400) / 3600);
     const m = Math.floor((sec % 3600) / 60);
@@ -71,9 +73,6 @@ const formatRelative = (iso: string): string => {
     if (diffSec < 86400) return i18n.t('dashboardPage.ago_h', { n: Math.floor(diffSec / 3600) });
     return i18n.t('dashboardPage.ago_d', { n: Math.floor(diffSec / 86400) });
 };
-
-const decimal = (v: number, digits: number) =>
-    v.toLocaleString(i18n.language, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 /** "gio 24": the bucket is a UTC day, read as such. */
 const dayLabel = (iso: string) => new Date(iso).toLocaleDateString(i18n.language, { weekday: 'short', timeZone: 'UTC' });
@@ -156,7 +155,7 @@ const StatusStrip = ({ data, withShift }: { data: Overview; withShift: boolean }
                 </div>
             </Cell>
             <Cell to="/gateways" label={t('dashboardPage.gateways_connected')}>
-                <Figure>{gateways > 0 ? t('dashboardPage.n_of_m', { n: g.online, m: gateways }) : '—'}</Figure>
+                <Figure>{gateways > 0 ? t('dashboardPage.n_of_m', { n: g.online, m: gateways }) : '–'}</Figure>
                 <div className="mt-1.5 flex h-5 items-center text-sm text-muted-foreground">
                     {gateways === 0 ? t('dashboardPage.no_gateways')
                         : g.offline > 0
@@ -180,7 +179,7 @@ const StatusStrip = ({ data, withShift }: { data: Overview; withShift: boolean }
                         </>
                     ) : (
                         <>
-                            <Figure className="text-muted-foreground">—</Figure>
+                            <Figure className="text-muted-foreground">–</Figure>
                             <p className="mt-1.5 text-sm text-muted-foreground">{t('dashboardPage.no_shift')}</p>
                         </>
                     )}
@@ -198,172 +197,6 @@ const StatusStrip = ({ data, withShift }: { data: Overview; withShift: boolean }
     );
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// OEE — one row per line, the total on top: where it is, where it should be
-// (the notch), and which of the three factors holds it back. A bar stays grey
-// on target and turns amber under it; red is for alarms.
-// ─────────────────────────────────────────────────────────────────────────────
-const WORLD_CLASS = 85; // ISO 22400 reference, used when no target is set
-const oeeTone = (o: OEESnapshot): StatusTone => (o.oee >= (o.target ?? 65) ? 'neutral' : 'warning');
-
-/** The factor that costs the most, when something is lost at all. */
-const worstFactor = (o: OEESnapshot): 'availability' | 'performance' | 'quality' | null => {
-    const f = (['availability', 'performance', 'quality'] as const).filter((k) => o[`${k}_source`] !== 'none');
-    const low = f.sort((a, b) => o[a] - o[b])[0];
-    return low && o[low] < 95 ? low : null;
-};
-
-const Factor = ({ value, source, worst }: { value: number; source: OEESource; worst: boolean }) => {
-    const { t } = useTranslation();
-    // Not measured: the 100 behind it is a neutral factor, not a reading.
-    if (source === 'none') return <span className="text-muted-foreground" title={t('dashboardPage.source_none_hint')}>{t('dashboardPage.source_none')}</span>;
-    return (
-        <span className={cn(worst ? 'font-semibold' : 'text-muted-foreground')} title={source === 'fallback' ? t('dashboardPage.source_auto_hint') : undefined}>
-            {decimal(value, 0)}%{source === 'fallback' && <span className="font-normal text-muted-foreground"> {t('dashboardPage.source_auto')}</span>}
-        </span>
-    );
-};
-
-interface OEELine { key: string; name: string; area?: string; o: OEESnapshot; total?: boolean }
-
-const OEEFigure = ({ o, className }: { o: OEESnapshot; className?: string }) => (
-    <span className={cn('font-semibold', className)}>{decimal(o.oee, 1)}<span className="ml-0.5 text-[0.7em] font-medium text-muted-foreground">%</span></span>
-);
-
-const OEEPanel = ({ overview }: { overview: OEEOverview }) => {
-    const { t } = useTranslation();
-    const profiles = overview.mode === 'profiles' ? overview.profiles ?? [] : [];
-    const total = overview.mode === 'legacy' ? overview.legacy : overview.rollup;
-    const { data: history } = useQuery({
-        queryKey: ['oee-history'],
-        queryFn: oeeApi.history,
-        refetchInterval: 5 * 60_000,
-        placeholderData: (prev) => prev,
-    });
-    if (!total && profiles.length === 0) return null;
-
-    const lines: OEELine[] = [
-        ...(total ? [{ key: 'total', name: profiles.length > 0 ? t('dashboardPage.oee_overall') : t('dashboardPage.oee_plant'), o: total, total: true }] : []),
-        ...profiles.map((p) => ({ key: String(p.profile_id), name: p.name, area: p.area_name, o: p.snapshot })),
-    ];
-    const windowMin = lines[0].o.window_minutes;
-    const windowH = windowMin / 60;
-    const target = total?.target;
-    const estimated = overview.mode === 'legacy' && !!total
-        && [total.availability_source, total.performance_source, total.quality_source].every((s) => s !== 'tag');
-
-    return (
-        <Card>
-            <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
-                <CardTitle>{t('dashboardPage.oee_title', { count: windowH, hours: windowH.toLocaleString(i18n.language, { maximumFractionDigits: 1 }) })}</CardTitle>
-                <PanelLink to="/oee-profiles">{t('dashboardPage.oee_configure')}</PanelLink>
-            </CardHeader>
-            <CardContent className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
-                <div>
-                    {/* A table where there is room for one, blocks on a phone. */}
-                    <div className="hidden sm:block">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>{t('dashboardPage.oee_line')}</TableHead>
-                                <TableHead className="pr-0">OEE</TableHead>
-                                <TableHead className="w-[38%]" aria-hidden />
-                                <TableHead className="text-right">{t('dashboardPage.availability')}</TableHead>
-                                <TableHead className="text-right">{t('dashboardPage.performance')}</TableHead>
-                                <TableHead className="text-right">{t('dashboardPage.quality')}</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {lines.map((l) => {
-                                const worst = worstFactor(l.o);
-                                return (
-                                    <TableRow key={l.key}>
-                                        <TableCell>
-                                            <div className={cn('font-medium', l.total && 'font-semibold')}>{l.name}</div>
-                                            {l.area && <div className="text-xs text-muted-foreground">{l.area}</div>}
-                                        </TableCell>
-                                        {l.o.unplanned
-                                            ? <TableCell colSpan={5} className="text-muted-foreground">{t('dashboardPage.off_shift')}</TableCell>
-                                            : (
-                                                <>
-                                                    <TableCell className="whitespace-nowrap pr-0"><OEEFigure o={l.o} className={l.total ? 'text-2xl' : 'text-lg'} /></TableCell>
-                                                    <TableCell><RangeBar value={l.o.oee} target={l.o.target ?? WORLD_CLASS} tone={oeeTone(l.o)} label={`OEE ${l.name}`} className={l.total ? 'h-3' : undefined} /></TableCell>
-                                                    {(['availability', 'performance', 'quality'] as const).map((k) => (
-                                                        <TableCell key={k} className="text-right"><Factor value={l.o[k]} source={l.o[`${k}_source`]} worst={worst === k} /></TableCell>
-                                                    ))}
-                                                </>
-                                            )}
-                                    </TableRow>
-                                );
-                            })}
-                        </TableBody>
-                    </Table>
-                    </div>
-                    <ul className="divide-y sm:hidden">
-                        {lines.map((l) => {
-                            const worst = worstFactor(l.o);
-                            return (
-                                <li key={l.key} className="py-3 first:pt-0 last:pb-0">
-                                    <div className="flex items-baseline justify-between gap-3">
-                                        <div className="min-w-0">
-                                            <p className={cn('truncate font-medium', l.total && 'text-base font-semibold')}>{l.name}</p>
-                                            {l.area && <p className="truncate text-xs text-muted-foreground">{l.area}</p>}
-                                        </div>
-                                        {!l.o.unplanned && <OEEFigure o={l.o} className={l.total ? 'text-3xl' : 'text-xl'} />}
-                                    </div>
-                                    {l.o.unplanned
-                                        ? <p className="mt-1 text-sm text-muted-foreground">{t('dashboardPage.off_shift')}</p>
-                                        : (
-                                            <>
-                                                <RangeBar value={l.o.oee} target={l.o.target ?? WORLD_CLASS} tone={oeeTone(l.o)} label={`OEE ${l.name}`} className="my-2.5" />
-                                                <dl className="grid grid-cols-3 gap-2 text-sm">
-                                                    {(['availability', 'performance', 'quality'] as const).map((k) => (
-                                                        <div key={k}>
-                                                            <dt className="truncate text-xs text-muted-foreground">{t(`dashboardPage.${k}`)}</dt>
-                                                            <dd><Factor value={l.o[k]} source={l.o[`${k}_source`]} worst={worst === k} /></dd>
-                                                        </div>
-                                                    ))}
-                                                </dl>
-                                            </>
-                                        )}
-                                </li>
-                            );
-                        })}
-                    </ul>
-                    <p className="mt-3 text-xs text-muted-foreground">
-                        {target !== undefined
-                            ? t('dashboardPage.oee_notch_target', { value: decimal(target, 0) })
-                            : t('dashboardPage.oee_notch_reference', { value: WORLD_CLASS })}
-                    </p>
-                    {estimated && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                            {t('dashboardPage.nudge_before')} <Link to="/oee-profiles" className="font-medium text-primary underline underline-offset-2">{t('nav.oee_profiles')}</Link> {t('dashboardPage.nudge_after')}
-                        </p>
-                    )}
-                </div>
-                <div className="xl:border-l xl:pl-6">
-                    <p className="mb-2 text-sm font-medium">{t('dashboardPage.last_7_days')}</p>
-                    <MiniColumns
-                        height={112} max={100} target={target ?? WORLD_CLASS}
-                        format={(v) => decimal(v, 0)}
-                        items={(history ?? []).map((d) => ({
-                            key: d.bucket, label: dayLabel(d.bucket), value: d.unplanned ? null : d.oee,
-                            title: `${dayTitle(d.bucket)}: ${d.unplanned ? t('dashboardPage.off_shift') : `${decimal(d.oee, 1)}%`}`,
-                        }))}
-                    />
-                    {total && (total.critical_downtime_min > 0 || !!total.pieces_produced || !!total.pieces_good) && (
-                        <dl className="mt-4 space-y-1 text-sm">
-                            {total.critical_downtime_min > 0 && <Pair label={t('dashboardPage.critical_downtime')}>{decimal(total.critical_downtime_min, 0)} min</Pair>}
-                            {!!total.pieces_produced && <Pair label={t('dashboardPage.pieces_produced')}>{decimal(total.pieces_produced, 0)}</Pair>}
-                            {!!total.pieces_good && <Pair label={t('dashboardPage.pieces_good')}>{decimal(total.pieces_good, 0)}</Pair>}
-                        </dl>
-                    )}
-                </div>
-            </CardContent>
-        </Card>
-    );
-};
-
 const Pair = ({ label, children }: { label: ReactNode; children: ReactNode }) => (
     <div className="flex items-baseline justify-between gap-3">
         <dt className="text-muted-foreground">{label}</dt>
@@ -375,30 +208,33 @@ const Pair = ({ label, children }: { label: ReactNode; children: ReactNode }) =>
 // KPIs — a strip of gauges. The figure is black while it is on target.
 // ─────────────────────────────────────────────────────────────────────────────
 const KPICell = ({ k }: { k: KPIWidget }) => {
-    const { t } = useTranslation();
-    const good = k.trend === k.good_when;
-    const judged = k.good_when === 'up' || k.good_when === 'down';
-    const Arrow = k.trend === 'up' ? ArrowUp : k.trend === 'down' ? ArrowDown : null;
+    const { t, i18n: { language } } = useTranslation();
+    const change = kpiChange(k);
+    const remark = kpiRemark(k);
     const missed = k.target_met === false;
-    const value = decimal(k.value, Number.isInteger(k.value) ? 0 : 2);
+    const withUnit = (v: string) => (k.unit && v !== MISSING ? <>{v}<span className="ml-0.5 text-sm font-medium text-muted-foreground">{k.unit}</span></> : v);
+    const judged = k.good_when !== 'flat' && !(k.good_when === 'up' && k.target === 0);
     return (
-        <Opens to={KPI_DESTINATION[k.key]} className="flex flex-col bg-card px-4 py-3">
+        // Its three rows are the grid's: the figures stand in a line, however long the names are.
+        <Opens to={kpiDestination(k.key)} className="row-span-3 grid grid-rows-subgrid gap-0 border-b border-r px-4 py-3">
             <p className="text-sm leading-snug text-muted-foreground">{kpiLabel(k)}</p>
-            <p className="mt-auto flex items-baseline gap-2 pt-1.5">
-                <span className={cn('text-2xl font-semibold', missed && (k.key === 'open_critical' ? 'text-status-critical' : 'text-status-warning'))}>
-                    {value}{k.unit && <span className="ml-0.5 text-sm font-medium text-muted-foreground">{k.unit}</span>}
+            <p className="flex flex-wrap items-baseline gap-x-2 pt-1.5">
+                <span className={cn('text-2xl font-semibold', k.value === null && 'text-muted-foreground', missed && (k.key === 'open_critical' ? 'text-status-critical' : 'text-status-warning'))}>
+                    {withUnit(formatKpi(k.value, k.decimals, language))}
                 </span>
-                {Arrow && (
-                    <span className={cn('inline-flex items-center gap-0.5 text-xs', judged && !good ? 'text-status-warning' : 'text-muted-foreground')}
+                {change && (
+                    <span className={cn('inline-flex items-center gap-0.5 text-xs', change.bad ? 'text-status-warning' : 'text-muted-foreground')}
                         title={t('dashboardPage.vs_previous')}>
-                        <Arrow size={16} />{Math.abs(k.delta_pct).toFixed(0)}%
+                        {change.up ? <ArrowUp size={16} /> : <ArrowDown size={16} />}{formatKpi(change.pct, 0, language)}%
                     </span>
                 )}
             </p>
-            <p className="mt-0.5 h-[1.125rem] text-xs text-muted-foreground">
-                {k.target !== undefined && judged && !(k.good_when === 'up' && k.target === 0)
-                    && t(k.good_when === 'down' ? 'dashboardPage.target_max' : 'dashboardPage.target_min', { value: `${decimal(k.target, Number.isInteger(k.target) ? 0 : 2)}${k.unit}` })}
-            </p>
+            <div className="space-y-0.5 pt-0.5 text-xs text-muted-foreground">
+                {remark && <p>{t(`dashboardPage.kpi_${remark.key}`, { value: formatPercent(k.coverage, 0, language) })}</p>}
+                {k.target !== undefined && judged && (
+                    <p>{t(k.good_when === 'down' ? 'dashboardPage.target_max' : 'dashboardPage.target_min', { value: `${formatKpi(k.target, Number.isInteger(k.target) ? 0 : 2, language)}${k.unit && ` ${k.unit}`}` })}</p>
+                )}
+            </div>
         </Opens>
     );
 };
@@ -528,7 +364,7 @@ const useDashboard = (orgId: number | null) => {
         // Per organization: a global admin switching organization must not
         // see the previous one's numbers while the new ones load.
         queryKey: ['dashboard-overview', orgId],
-        queryFn: dashboardApi.overview,
+        queryFn: ({ signal }) => dashboardApi.overview(signal),
         refetchInterval: REFRESH_MS,
         placeholderData: (prev) => prev,
     });
@@ -640,11 +476,13 @@ const DashboardPage = () => {
 
             <PinnedSection />
 
-            {data.oee && modOn('oee') && <OEEPanel overview={data.oee} />}
+            {(data.oee || data.oee_error) && modOn('oee') && <OEEPanel overview={data.oee} error={data.oee_error} onRetry={() => void refetch()} />}
 
             {modOn('kpis') && data.kpi.length > 0 && (
-                <Card className="grid grid-cols-2 gap-px overflow-hidden bg-border md:grid-cols-3 xl:grid-cols-6">
-                    {data.kpi.map((k) => <KPICell key={k.key} k={k} />)}
+                <Card className="overflow-hidden">
+                    <div className="-mb-px -mr-px grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+                        {data.kpi.map((k) => <KPICell key={k.key} k={k} />)}
+                    </div>
                 </Card>
             )}
 

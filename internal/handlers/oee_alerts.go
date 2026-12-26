@@ -1,24 +1,18 @@
 // Package handlers — OEE alert rules.
 //
-// Permette all'admin di definire regole "OEE Linea A < 70% per 60 min →
-// avviso warning via email/Telegram". Valutate dal cron worker ogni 5
-// minuti su oee_history (bucket=hour).
+// A rule is a figure of a line, or of all of them together, held to a limit
+// for some hours in a row: "line A, OEE under 70% for two hours". The rules
+// are looked at every five minutes against the hours on record (oee_history);
+// one that is violated is notified, and again every two hours while it lasts.
 //
-// Anti-spam: una regola scatta una sola volta finché resta violata. Solo
-// quando la condizione "si ripiega" (last_state diventa 'normal'), un
-// nuovo trigger può fare scattare un altro alert.
-//
-// La notifica usa il Dispatcher esistente (internal/notifications/notifier.go)
-// — la regola sintetizza un Event con Severity + Description e lo passa al
-// dispatcher, che applica i filtri solo-sopra-soglia / rate limit / fuori
-// maintenance. Niente nuovo channel da implementare.
+// What goes out is an event of the alarms' dispatcher (internal/notifications),
+// with its channels, minimum severity and rate limit.
 package handlers
 
 import (
 	"context"
 	"database/sql"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -83,10 +77,8 @@ func scanAlertRule(sc interface{ Scan(...interface{}) error }) (AlertRule, error
 	return r, err
 }
 
-// ListAlertRules GET /api/oee/alert-rules — the caller's organization's
-// rules (every organization's for the global administrator with none
-// selected). The list had no organization: every admin saw, and could
-// change, every organization's rules.
+// List GET /api/oee/alert-rules — the caller's organization's rules (every
+// organization's for the global administrator with none selected).
 func (h *AlertsHandler) List(c *gin.Context) {
 	rows, err := h.db.QueryContext(c.Request.Context(), `
 		SELECT `+alertRuleColumns+`
@@ -94,15 +86,22 @@ func (h *AlertsHandler) List(c *gin.Context) {
 		WHERE ($1::int IS NULL OR org_id = $1)
 		ORDER BY profile_id NULLS FIRST, id`, oeeOrg(c))
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		oeeFailed(c, "OEE alert rules", err)
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []AlertRule{}
 	for rows.Next() {
-		if r, err := scanAlertRule(rows); err == nil {
-			out = append(out, r)
+		r, err := scanAlertRule(rows)
+		if err != nil {
+			oeeFailed(c, "OEE alert rules", err)
+			return
 		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		oeeFailed(c, "OEE alert rules", err)
+		return
 	}
 	c.JSON(http.StatusOK, out)
 }
@@ -276,27 +275,51 @@ func validateAlertRule(r AlertRuleRequest) error {
 
 // ── Evaluator (chiamato dal cron ogni 5 minuti) ─────────────────────────
 
-// EvaluateAlertRules è il worker che valuta tutte le regole abilitate
-// contro oee_history. Per ogni regola:
-//  1. Determina N = ceil(sustained_minutes / 60) ore da esaminare
-//  2. Legge le ultime N righe di oee_history per profile_id (o NULL=rollup)
-//  3. Se TUTTE violano la condizione → "violating"
-//  4. Se "violating" E (last_state != 'violating' OR last_notified > 2h fa)
-//     → invia notifica + aggiorna stato
-//  5. Se "normal" E last_state == 'violating' → registra clear (no notif)
+// alertRuleNow is a rule to be evaluated.
+type alertRuleNow struct {
+	id, sustainedMin                      int
+	orgID, profileID                      *int
+	name, metric, op, severity, lastState string
+	threshold                             float64
+	lastNotified                          *time.Time
+}
+
+// hours is how many hours in a row have to be beyond the threshold.
+func (r *alertRuleNow) hours() int { return max(1, (r.sustainedMin+59)/60) }
+
+// EvaluateAlertRules checks every enabled rule against the last planned hours
+// of the OEE history (hours without a shift are not in it). All of them
+// beyond the threshold: the rule is violated and notified, again every two
+// hours for as long as it lasts. A single one that is not beyond ends it.
 //
-// Anti-spam: ogni regola può notificare al massimo ogni 2h finché la
-// condizione resta violata (in pratica: una sola notifica quando si
-// entra in violazione, poi nulla finché non rientra).
-func EvaluateAlertRules(db *sql.DB, dispatcher *notifications.Dispatcher, now time.Time) error {
+// Nothing is decided, and the rule stays as it is, when an hour's figure is
+// not known, and when the hour that just ended is not in the history: a line
+// off shift since Friday is not notified all weekend long.
+func EvaluateAlertRules(ctx context.Context, db *sql.DB, dispatcher *notifications.Dispatcher, now time.Time) error {
 	if dispatcher == nil {
 		return nil
 	}
-	ctx := context.Background()
-	// A rule is its organization's: a factory rule was evaluated on the
-	// rollup of every organization's lines and notified with no
-	// organization. A rule on a profile whose org_id is not set yet takes
-	// the profile's.
+	rules, err := enabledAlertRules(ctx, db)
+	if err != nil {
+		return err
+	}
+	// Rules of organizations that switched OEE off are not evaluated.
+	off := modules.OrgsWithout(ctx, db, modules.OEE)
+	var failed error
+	for i := range rules {
+		r := &rules[i]
+		if r.orgID != nil && off[*r.orgID] {
+			continue
+		}
+		if err := r.evaluate(ctx, db, dispatcher, now); err != nil && failed == nil {
+			failed = fmt.Errorf("rule %d: %w", r.id, err)
+		}
+	}
+	return failed
+}
+
+func enabledAlertRules(ctx context.Context, db *sql.DB) ([]alertRuleNow, error) {
+	// A rule is its organization's, one on a profile the profile's.
 	rows, err := db.QueryContext(ctx, `
 		SELECT r.id, COALESCE(r.org_id, p.org_id), r.profile_id, r.name, r.metric, r.op,
 			r.threshold, r.sustained_minutes, r.severity, r.last_notified_at, r.last_state
@@ -304,137 +327,112 @@ func EvaluateAlertRules(db *sql.DB, dispatcher *notifications.Dispatcher, now ti
 		LEFT JOIN oee_profiles p ON p.id = r.profile_id
 		WHERE r.enabled = true`)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer rows.Close()
-
-	type ruleEval struct {
-		id, sustainedMin                      int
-		orgID, profileID                      *int
-		name, metric, op, severity, lastState string
-		threshold                             float64
-		lastNotified                          *time.Time
-	}
-	var rules []ruleEval
+	defer func() { _ = rows.Close() }()
+	var out []alertRuleNow
 	for rows.Next() {
-		var r ruleEval
+		var r alertRuleNow
 		if err := rows.Scan(
 			&r.id, &r.orgID, &r.profileID, &r.name, &r.metric, &r.op, &r.threshold,
 			&r.sustainedMin, &r.severity, &r.lastNotified, &r.lastState,
-		); err == nil {
-			rules = append(rules, r)
+		); err != nil {
+			return nil, err
 		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// judge says whether the rule is violated, and the figure of the last hour;
+// ok is false when it cannot be told.
+func (r *alertRuleNow) judge(ctx context.Context, db *sql.DB, now time.Time) (violated bool, last float64, ok bool, err error) {
+	rows, err := db.QueryContext(ctx, `
+		SELECT oee, availability, performance, quality, COALESCE(bucket_end, bucket_start + INTERVAL '1 hour')
+		FROM oee_history
+		WHERE bucket_size = 'hour' AND profile_id IS NOT DISTINCT FROM $1::int
+		  AND ($1::int IS NOT NULL OR org_id IS NOT DISTINCT FROM $2::int)
+		ORDER BY bucket_start DESC LIMIT $3`, r.profileID, r.orgID, r.hours())
+	if err != nil {
+		return false, 0, false, err
+	}
+	defer func() { _ = rows.Close() }()
+	n := 0
+	violated, ok = true, true
+	for rows.Next() {
+		var o, a, p, q *float64
+		var end time.Time
+		if err := rows.Scan(&o, &a, &p, &q, &end); err != nil {
+			return false, 0, false, err
+		}
+		v := pickMetric(o, a, p, q, r.metric)
+		// An hour is written when one ends in UTC: half an hour later where
+		// the clocks are half an hour off.
+		if v == nil || n == 0 && now.Sub(end) > 95*time.Minute {
+			ok = false
+			break
+		}
+		if n == 0 {
+			last = *v
+		}
+		n++
+		violated = violated && evalCondition(*v, r.op, r.threshold)
 	}
 	if err := rows.Err(); err != nil {
+		return false, 0, false, err
+	}
+	// Fewer hours than it takes are not a violation yet.
+	return violated && n == r.hours(), last, ok && n > 0, nil
+}
+
+func (r *alertRuleNow) evaluate(ctx context.Context, db *sql.DB, dispatcher *notifications.Dispatcher, now time.Time) error {
+	violated, last, ok, err := r.judge(ctx, db, now)
+	if err != nil || !ok {
 		return err
 	}
-	rows.Close()
-	// Rules of organizations that switched OEE off are not evaluated.
-	off := modules.OrgsWithout(ctx, db, modules.OEE)
-
-	for _, r := range rules {
-		if r.orgID != nil && off[*r.orgID] {
-			continue
+	if !violated {
+		if r.lastState != "violating" {
+			return nil
 		}
-		nHours := (r.sustainedMin + 59) / 60 // ceil
-		if nHours < 1 {
-			nHours = 1
-		}
-
-		var dbRows *sql.Rows
-		var qErr error
-		if r.profileID == nil {
-			// The rule's organization's rollup. A factory rule of no
-			// organization (left from before, on an installation with
-			// several) reads the platform's legacy rollup.
-			dbRows, qErr = db.QueryContext(ctx, `
-				SELECT oee, availability, performance, quality
-				FROM oee_history
-				WHERE profile_id IS NULL AND org_id IS NOT DISTINCT FROM $1 AND bucket_size='hour'
-				ORDER BY bucket_start DESC LIMIT $2`,
-				r.orgID, nHours,
-			)
-		} else {
-			dbRows, qErr = db.QueryContext(ctx, `
-				SELECT oee, availability, performance, quality
-				FROM oee_history WHERE profile_id = $1 AND bucket_size='hour'
-				ORDER BY bucket_start DESC LIMIT $2`,
-				*r.profileID, nHours,
-			)
-		}
-		if qErr != nil {
-			continue
-		}
-
-		violations := 0
-		samples := 0
-		var lastValue float64
-		for dbRows.Next() {
-			var o, a, p, q float64
-			if err := dbRows.Scan(&o, &a, &p, &q); err != nil {
-				continue
-			}
-			samples++
-			v := pickMetric(o, a, p, q, r.metric)
-			lastValue = v
-			if evalCondition(v, r.op, r.threshold) {
-				violations++
-			}
-		}
-		if err := dbRows.Err(); err != nil {
-			slog.Error("oee alert rule not judged", "rule", r.id, "err", err)
-			continue
-		}
-		dbRows.Close()
-
-		// Necessari N campioni TUTTI in violazione perché la regola scatti.
-		violating := samples >= nHours && violations == samples
-		if violating {
-			// Anti-spam: nota già notificata negli ultimi 2h → skip
-			if r.lastNotified != nil && now.Sub(*r.lastNotified) < 2*time.Hour {
-				continue
-			}
-			// Dispatch
-			profileLabel := "Fabbrica (rollup)"
-			if r.profileID != nil {
-				_ = db.QueryRowContext(ctx, `SELECT name FROM oee_profiles WHERE id=$1`,
-					*r.profileID).Scan(&profileLabel)
-			}
-			desc := fmt.Sprintf("Regola \"%s\": %s di %s %s %.1f%% per %d min (valore attuale: %.1f%%)",
-				r.name, r.metric, profileLabel, r.op, r.threshold, r.sustainedMin, lastValue)
-			dispatcher.Dispatch(notifications.Event{
-				AlarmID:     0, // synthetic, no row in alarm_events
-				TagAlias:    "OEE/" + r.metric,
-				Severity:    r.severity,
-				Status:      "ACTIVE",
-				Threshold:   r.threshold,
-				Value:       lastValue,
-				Description: desc,
-				OccurredAt:  now,
-				OrgID:       orgOrZero(r.orgID),
-			})
-			_, _ = db.ExecContext(ctx, `UPDATE oee_alert_rules
-				SET last_notified_at = $2, last_state = 'violating', updated_at = NOW()
-				WHERE id = $1`, r.id, now)
-		} else if r.lastState == "violating" {
-			// Rientro: passa a normal, niente notifica di "cleared"
-			_, _ = db.ExecContext(ctx, `UPDATE oee_alert_rules
-				SET last_state = 'normal', updated_at = NOW()
-				WHERE id = $1`, r.id)
+		// Back to normal: noted, not notified.
+		_, err = db.ExecContext(ctx, `UPDATE oee_alert_rules SET last_state = 'normal', updated_at = NOW() WHERE id = $1`, r.id)
+		return err
+	}
+	if r.lastNotified != nil && now.Sub(*r.lastNotified) < 2*time.Hour {
+		return nil
+	}
+	line := "Fabbrica (tutte le linee)"
+	if r.profileID != nil {
+		if err := db.QueryRowContext(ctx, `SELECT name FROM oee_profiles WHERE id = $1`, *r.profileID).Scan(&line); err != nil {
+			return err
 		}
 	}
-	return nil
+	dispatcher.Dispatch(notifications.Event{
+		AlarmID:   0, // no row in alarm_events
+		TagAlias:  "OEE/" + r.metric,
+		Severity:  r.severity,
+		Status:    "ACTIVE",
+		Threshold: r.threshold,
+		Value:     last,
+		Description: fmt.Sprintf("Regola \"%s\": %s di %s %s %.1f%% per %d min (ultima ora: %.1f%%)",
+			r.name, r.metric, line, r.op, r.threshold, r.sustainedMin, last),
+		OccurredAt: now,
+		OrgID:      idOrZero(r.orgID),
+	})
+	_, err = db.ExecContext(ctx, `UPDATE oee_alert_rules
+		SET last_notified_at = $2, last_state = 'violating', updated_at = NOW() WHERE id = $1`, r.id, now)
+	return err
 }
 
-// orgOrZero is the notification's organization: 0 is the platform's.
-func orgOrZero(org *int) int {
-	if org == nil {
+// idOrZero is an id that may not be set: 0 is none, or the platform's.
+func idOrZero(id *int) int {
+	if id == nil {
 		return 0
 	}
-	return *org
+	return *id
 }
 
-func pickMetric(o, a, p, q float64, name string) float64 {
+func pickMetric(o, a, p, q *float64, name string) *float64 {
 	switch name {
 	case "availability":
 		return a

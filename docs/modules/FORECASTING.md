@@ -191,10 +191,11 @@ va diviso dopo, a mano.
       c'è un turno): ore di marcia dal tag di marcia, pezzi e pezzi buoni dai
       contatori, con la **stessa formula** della pagina OEE sul periodo
       (disponibilità = ore in marcia / ore del periodo, prestazioni = pezzi /
-      (obiettivo/ora × ore), qualità = buoni / pezzi). Fascia da marcia e
-      pezzi; qualità alla mediana. Un ingresso senza previsione affidabile
-      conta 100%, come sulla pagina OEE, ed è dichiarato in `missing`; senza
-      pezzi non c'è previsione.
+      (obiettivo/ora × ore in marcia), qualità = buoni / pezzi). Fascia da
+      marcia e pezzi; qualità alla mediana. Un fattore senza previsione
+      affidabile resta fuori dal calcolo, come sulla pagina OEE, ed è
+      dichiarato in `missing` (senza le ore di marcia i pezzi si confrontano
+      con tutto il periodo); senza pezzi non c'è previsione.
 - [x] Dove si vedono: pagina Previsioni, scheda **Produzione**; scheda
       Previsione del tag (*Totali di periodo*); API `periods` su
       `/api/tags/{id}/forecast` e `/api/forecast/overview`,

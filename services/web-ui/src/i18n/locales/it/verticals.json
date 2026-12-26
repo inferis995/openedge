@@ -119,7 +119,7 @@
             "active_hint": "Attiva: l'operatore può sceglierla",
             "category_hint": "Pianificato: il fermo esce dal tempo disponibile dell'OEE (pause, cambi programmati). Non pianificato: abbassa la disponibilità."
         },
-        "oee_formula": "OEE = Disponibilità × Prestazione × Qualità. Disponibilità = tempo di marcia / tempo pianificato; Prestazione = (pezzi × tempo ciclo ideale) / tempo di marcia; Qualità = pezzi buoni / pezzi totali. Riferimento classe mondiale: 85 %.",
+        "oee_formula": "OEE = Disponibilità × Prestazioni × Qualità. Disponibilità: tempo di marcia diviso tempo pianificato, dove ci sono dati. Prestazioni: pezzi prodotti diviso quelli possibili in quel tempo di marcia alla cadenza massima. Qualità: pezzi buoni diviso pezzi prodotti. Riferimento internazionale: 85%.",
         "availability_formula": "Disponibilità = tempo di marcia / tempo pianificato (esclusi i fermi pianificati).",
         "performance_formula": "Prestazione = (pezzi prodotti × tempo ciclo ideale) / tempo di marcia.",
         "quality_formula": "Qualità = pezzi buoni / pezzi totali.",

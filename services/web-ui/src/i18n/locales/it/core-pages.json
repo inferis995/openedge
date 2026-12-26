@@ -6,7 +6,7 @@
             "writes_24h": "Scritture sul PLC (24h)",
             "recipe_loads_24h": "Ricette caricate (24h)",
             "logins_24h": "Accessi (24h)",
-            "bad_quality_1h": "Tag in errore (1h)"
+            "bad_quality": "Tag in errore"
         },
         "activity_write": "Scrittura sul PLC",
         "activity_login": "Accesso di {{who}}",

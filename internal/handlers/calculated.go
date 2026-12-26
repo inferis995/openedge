@@ -739,16 +739,24 @@ func (s *liveSource) Current(id int) (calc.Sample, bool) {
 	return s.current(id)
 }
 
-func (s *liveSource) Window(id int, from, to int64) []calc.Sample {
-	out, err := calc.History(s.ctx, s.db, id, from, to, calc.MaxSeriesSamples)
+// Window is not asked for: Measure answers.
+func (s *liveSource) Window(int, int64, int64) []calc.Sample { return nil }
+
+// Measure reads the whole window from the history, and the live value on top
+// when it is newer (a deadband kept it out).
+func (s *liveSource) Measure(id int, from, to int64, top float64) calc.Figures {
+	r := calc.NewSeries(to-from, top)
+	err := calc.Samples(s.ctx, s.db, id, from, to, func(x calc.Sample) {
+		x.Ts = max(x.Ts, from) // of the one held there, only that matters
+		r.Add(x)
+	})
 	if err != nil && s.err == nil {
 		s.err = err
 	}
-	// The live value, if newer than the history (a deadband kept it out).
-	if cur, ok := s.Current(id); ok && cur.Ts <= to && (len(out) == 0 || cur.Ts > out[len(out)-1].Ts) {
-		out = append(out, cur)
+	if cur, ok := s.Current(id); ok && cur.Ts <= to && cur.Ts > r.Latest() {
+		r.Add(cur)
 	}
-	return out
+	return r.Measure(from, to, top)
 }
 
 // TestResult is the answer of a test.
@@ -783,8 +791,8 @@ func (h *CalcHandler) evaluate(ctx context.Context, org int, prog *calc.Program)
 		v := r.V
 		out.Value = &v
 	}
-	if src.err != nil && out.Error == "" {
-		out.Error = "reading the history: " + src.err.Error()
+	if src.err != nil {
+		out.Value, out.Quality, out.Error = nil, calc.Bad, src.err.Error()
 	}
 	names, _ := h.tagNames(ctx, org, int64s(prog.Inputs))
 	for _, id := range prog.Inputs {

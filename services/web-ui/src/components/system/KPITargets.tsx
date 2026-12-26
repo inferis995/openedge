@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next';
 const TARGETS: { key: keyof GlobalSettings; label: string; direction: 'le' | 'ge'; unit?: string }[] = [
     { key: 'kpi_target_alarms_per_day' as keyof GlobalSettings,  label: 'kpiTargets.alarms_per_day', direction: 'le', unit: 'kpiTargets.per_day_unit' },
     { key: 'kpi_target_open_critical' as keyof GlobalSettings,   label: 'kpiTargets.open_critical', direction: 'le' },
-    { key: 'kpi_target_bad_quality_1h' as keyof GlobalSettings,  label: 'kpiTargets.bad_quality', direction: 'le' },
+    { key: 'kpi_target_bad_quality' as keyof GlobalSettings,  label: 'kpiTargets.bad_quality', direction: 'le' },
     { key: 'kpi_target_writes_24h_min' as keyof GlobalSettings,  label: 'kpiTargets.writes_min', direction: 'ge' },
     { key: 'kpi_target_recipe_loads_24h_min' as keyof GlobalSettings, label: 'kpiTargets.recipes_min', direction: 'ge' },
     { key: 'kpi_target_logins_24h_min' as keyof GlobalSettings,  label: 'kpiTargets.logins_min', direction: 'ge' },

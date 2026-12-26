@@ -88,13 +88,13 @@ export function ProductionSection({ tags }: { tags: ForecastOverviewTag[] }) {
                                         <TableRow key={tg.tag_id}>
                                             <TableCell className="align-top">
                                                 <div className="font-medium">{tg.alias}</div>
-                                                <div className="text-xs text-muted-foreground">{tg.site_name} · {tg.gateway_name}</div>
+                                                <div className="text-xs text-muted-foreground">{tg.site_name}, {tg.gateway_name}</div>
                                             </TableCell>
                                             {cols.map(c => {
                                                 const p = tg.periods?.find(x => x.period === c);
                                                 return (
                                                     <TableCell key={c} className="align-top">
-                                                        {p ? <PeriodValue p={p} kind={tg.kind} unit={tg.unit} compact /> : '—'}
+                                                        {p ? <PeriodValue p={p} kind={tg.kind} unit={tg.unit} compact /> : '–'}
                                                     </TableCell>
                                                 );
                                             })}
@@ -107,7 +107,7 @@ export function ProductionSection({ tags }: { tags: ForecastOverviewTag[] }) {
                             {totals.map(tg => (
                                 <div key={tg.tag_id} className="rounded-lg border bg-card p-4">
                                     <div className="font-medium">{tg.alias}</div>
-                                    <div className="mb-3 text-xs text-muted-foreground">{tg.site_name} · {tg.gateway_name}</div>
+                                    <div className="mb-3 text-xs text-muted-foreground">{tg.site_name}, {tg.gateway_name}</div>
                                     <dl className="space-y-2 text-sm">
                                         {(tg.periods ?? []).map(p => (
                                             <div key={p.period} className="flex items-start justify-between gap-3">
@@ -138,7 +138,7 @@ function OEECard({ o }: { o: OEEForecast }) {
                 <div className="min-w-0">
                     <div className="truncate font-medium">{o.name}</div>
                     <div className="text-xs text-muted-foreground">
-                        {o.period ? <>{o.period === 'shift' ? <PeriodName p={{ period: 'shift', name: o.period_name }} /> : t('forecast.period_day')} · {t('forecast.oee_until', { at: end })}</> : '—'}
+                        {o.period ? <>{o.period === 'shift' ? <PeriodName p={{ period: 'shift', name: o.period_name }} /> : t('forecast.period_day')}, {t('forecast.oee_until', { at: end })}</> : '–'}
                     </div>
                 </div>
                 {o.oee && (
@@ -165,7 +165,7 @@ function OEECard({ o }: { o: OEEForecast }) {
                     {o.produced && (
                         <p className="text-xs text-muted-foreground">
                             {t('forecast.oee_pieces', { value: formatLiveValue(o.produced.q50, 0) })}
-                            {o.good && <> · {t('forecast.oee_good', { value: formatLiveValue(o.good.q50, 0) })}</>}
+                            {o.good && <>, {t('forecast.oee_good', { value: formatLiveValue(o.good.q50, 0) })}</>}
                         </p>
                     )}
                     {o.extrapolated && <p className="text-xs text-muted-foreground">{t('forecast.period_extrapolated_hint')}</p>}
@@ -181,15 +181,15 @@ function OEECard({ o }: { o: OEEForecast }) {
 
 function Factor({ label, b, missing }: { label: string; b?: Band; missing?: boolean }) {
     const { t } = useTranslation();
-    if (!b) return null;
+    if (!b && !missing) return null;
     return (
         <div className="space-y-1">
             <div className="flex items-baseline justify-between gap-2 text-xs">
                 <span className="text-muted-foreground">{label}</span>
-                <span className="tabular-nums">{missing ? <span className="text-muted-foreground">{t('forecast.oee_not_forecast')}</span> : pct(b.q50)}</span>
+                <span className="tabular-nums">{b ? pct(b.q50) : <span className="text-muted-foreground">{t('forecast.oee_not_forecast')}</span>}</span>
             </div>
             <div className="relative h-1.5 overflow-hidden rounded-full bg-muted">
-                {!missing && <>
+                {b && <>
                     <div className="absolute inset-y-0 left-0 bg-primary/25" style={{ width: `${b.q90}%` }} />
                     <div className="absolute inset-y-0 left-0 bg-primary" style={{ width: `${b.q50}%` }} />
                 </>}

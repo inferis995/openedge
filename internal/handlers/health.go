@@ -1,11 +1,13 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"log"
 	"net/http"
 	"runtime"
+	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -142,55 +144,95 @@ func (h *HealthHandler) Detailed(c *gin.Context) {
 	})
 }
 
-// DBStats handles GET /api/db/stats — database size and historian statistics.
+// dbTable is a table with how much it holds.
+type dbTable struct {
+	Table  string  `json:"table"`
+	Rows   int64   `json:"rows"` // about
+	SizeMB float64 `json:"size_mb"`
+}
+
+// dbStats is the size of the database. The numbers of rows are the
+// database's own estimates: counting a historian takes minutes.
+type dbStats struct {
+	DBSizeMB        float64    `json:"db_size_mb"`
+	HistorianRows   int64      `json:"historian_rows"` // about
+	HistorianSizeMB float64    `json:"historian_size_mb"`
+	OldestTS        *time.Time `json:"oldest_ts,omitempty"`
+	NewestTS        *time.Time `json:"newest_ts,omitempty"`
+	Tables          []dbTable  `json:"tables"` // the largest
+}
+
+// plainTables are the tables of the database, with the planner's estimate of
+// their rows.
+const plainTables = `
+	SELECT c.relname::text AS name, GREATEST(c.reltuples, 0)::bigint AS rows, pg_total_relation_size(c.oid) AS bytes
+	FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+	WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND pg_table_is_visible(c.oid)`
+
+// timescaleTables are the same where some are hypertables: one row for all the
+// chunks of one, a continuous aggregate by its own name.
+const timescaleTables = plainTables + `
+	  AND NOT EXISTS (SELECT 1 FROM timescaledb_information.hypertables h WHERE h.hypertable_schema = n.nspname AND h.hypertable_name = c.relname)
+	UNION ALL
+	SELECT t.name, approximate_row_count(t.id), hypertable_size(t.id) FROM (
+		SELECT hypertable_name::text AS name, format('%I.%I', hypertable_schema, hypertable_name)::regclass AS id
+		FROM timescaledb_information.hypertables
+		WHERE pg_table_is_visible(format('%I.%I', hypertable_schema, hypertable_name)::regclass)
+		UNION ALL
+		SELECT view_name::text, format('%I.%I', materialization_hypertable_schema, materialization_hypertable_name)::regclass
+		FROM timescaledb_information.continuous_aggregates
+		WHERE pg_table_is_visible(format('%I.%I', view_schema, view_name)::regclass)
+	) t`
+
+// DBStats handles GET /api/db/stats: how large the database and the historian
+// are, and the period the historian covers.
 func (h *HealthHandler) DBStats(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	var dbSizeMB float64
-	_ = h.db.QueryRowContext(ctx, `SELECT pg_database_size(current_database()) / 1048576.0`).Scan(&dbSizeMB)
-
-	var histRows int64
-	var histSizeMB float64
-	_ = h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tag_history`).Scan(&histRows)
-	_ = h.db.QueryRowContext(ctx, `SELECT pg_total_relation_size('tag_history') / 1048576.0`).Scan(&histSizeMB)
-
-	var oldestTs, newestTs sql.NullTime
-	_ = h.db.QueryRowContext(ctx, `SELECT MIN(time), MAX(time) FROM tag_history`).Scan(&oldestTs, &newestTs)
-
-	type tableRow struct {
-		Table  string  `json:"table"`
-		Rows   int64   `json:"rows"`
-		SizeMB float64 `json:"size_mb"`
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
+	defer cancel()
+	out, err := h.dbStats(ctx)
+	if err != nil {
+		log.Printf("[HEALTH] database statistics: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "the statistics of the database could not be read"})
+		return
 	}
-	rows, _ := h.db.QueryContext(ctx, `
-		SELECT relname, n_live_tup, pg_total_relation_size(relid)/1048576.0
-		FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 6`)
-	var tables []tableRow
-	if rows != nil {
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			var t tableRow
-			if err := rows.Scan(&t.Table, &t.Rows, &t.SizeMB); err != nil {
-				log.Printf("Warning: health stats scan error: %v", err)
-				continue
-			}
-			tables = append(tables, t)
+	c.JSON(http.StatusOK, out)
+}
+
+func (h *HealthHandler) dbStats(ctx context.Context) (*dbStats, error) {
+	var timescale bool
+	out := &dbStats{Tables: []dbTable{}}
+	// A reading with a time in the future is a clock that is wrong, not the
+	// newest one; and a year of five digits cannot even be written in JSON.
+	if err := h.db.QueryRowContext(ctx, `
+		SELECT pg_database_size(current_database()) / 1048576.0, EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'timescaledb'),
+		       (SELECT min(time) FROM tag_history WHERE time <= now()), (SELECT max(time) FROM tag_history WHERE time <= now())`,
+	).Scan(&out.DBSizeMB, &timescale, &out.OldestTS, &out.NewestTS); err != nil {
+		return nil, err
+	}
+	tables := plainTables
+	if timescale {
+		tables = timescaleTables
+	}
+	rows, err := h.db.QueryContext(ctx, `SELECT name, rows, bytes / 1048576.0 FROM (`+tables+`) t
+		ORDER BY name <> 'tag_history', bytes DESC NULLS LAST LIMIT 7`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var t dbTable
+		var size sql.NullFloat64
+		if err := rows.Scan(&t.Table, &t.Rows, &size); err != nil {
+			return nil, err
 		}
+		t.SizeMB = size.Float64
+		if t.Table == "tag_history" {
+			out.HistorianRows, out.HistorianSizeMB = t.Rows, t.SizeMB
+		}
+		out.Tables = append(out.Tables, t)
 	}
-
-	resp := gin.H{
-		"db_size_mb":        dbSizeMB,
-		"historian_rows":    histRows,
-		"historian_size_mb": histSizeMB,
-		"tables":            tables,
-	}
-	if oldestTs.Valid {
-		resp["oldest_ts"] = oldestTs.Time
-	}
-	if newestTs.Valid {
-		resp["newest_ts"] = newestTs.Time
-	}
-	c.JSON(200, resp)
+	slices.SortStableFunc(out.Tables, func(a, b dbTable) int { return cmp.Compare(b.SizeMB, a.SizeMB) })
+	return out, rows.Err()
 }
 
 // EdgeHeartbeat handles POST /api/edge/heartbeat.

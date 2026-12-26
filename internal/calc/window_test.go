@@ -89,9 +89,9 @@ func TestCounterDeltaRolloverAndReset(t *testing.T) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
-	// Bad samples are skipped, not taken as a reset.
+	// Bad samples are skipped, not taken as a reset, and leave a doubt.
 	s := []Sample{{Ts: 0, V: 100}, {Ts: 1, V: 0, Q: Bad}, {Ts: 2, V: 120}}
-	if got, q, _ := WindowCounterDelta(s, -1, 3, 0); got != 20 || q != Good {
+	if got, q, _ := WindowCounterDelta(s, 0, 3, 0); got != 20 || q != Uncertain {
 		t.Fatalf("got %v q %v", got, q)
 	}
 }
@@ -113,12 +113,12 @@ func TestCounterDeltaThroughAnExpression(t *testing.T) {
 
 func TestSeriesKeepsWhatTheWindowNeeds(t *testing.T) {
 	r := NewSeries(1000)
-	for ts := int64(0); ts <= 5000; ts += 100 {
+	for ts := int64(-100_000); ts <= 5000; ts += 100 {
 		r.Add(Sample{Ts: ts, V: float64(ts)})
 	}
-	// Kept: the last second plus the value held when it opens.
-	if r.Oldest() != 4000 || r.Len() != 11 {
-		t.Fatalf("oldest %d len %d", r.Oldest(), r.Len())
+	// Kept: the last second and what a window opening a minute earlier needs.
+	if r.Keep() != 61_062 || r.Oldest() != -56_100 || r.Len() != 612 {
+		t.Fatalf("keep %d oldest %d len %d", r.Keep(), r.Oldest(), r.Len())
 	}
 	w := r.Window(4500, 5000)
 	if len(w) != 6 || w[0].Ts != 4500 {
@@ -130,12 +130,127 @@ func TestSeriesKeepsWhatTheWindowNeeds(t *testing.T) {
 	if w := r.Window(4500, 4600); len(w) != 3 || w[1].V != -2 {
 		t.Fatalf("window %v", w)
 	}
-	big := NewSeries(int64(MaxWindow / 1e6))
-	for i := 0; i < MaxSeriesSamples+100; i++ {
-		big.Add(Sample{Ts: int64(i)})
+}
+
+const day = int64(24 * 60 * minute)
+
+// A window of any length is worked out over the whole of it: 24 hours of a tag
+// sampled ten times a second, against the same figures from all the samples.
+func TestSeriesCoversTheWholeWindow(t *testing.T) {
+	const top = 999
+	from := int64(1_700_000_000_000)
+	r := NewSeries(day, top)
+	var all []Sample
+	counter := 0.0
+	for i := int64(0); i < day/100; i++ {
+		counter++
+		if i%5000 == 4999 {
+			counter = 3 // a reset, or a rollover at 999
+		}
+		x := Sample{Ts: from + i*100, V: math.Mod(counter, top+1)}
+		switch {
+		case i == 200_000:
+			x.V = -7 // for a tenth of a second, five hours in
+		case i/36_000 == 10:
+			x.Q = Bad // the eleventh hour
+		}
+		all = append(all, x)
+		if !r.Add(x) {
+			t.Fatal("a sample in order is taken")
+		}
 	}
-	if big.Len() != MaxSeriesSamples {
-		t.Fatalf("bounded: %d", big.Len())
+	if r.Len() > MaxSeriesSamples || len(r.blocks) > seriesBlocks+200 {
+		t.Fatalf("not bounded: %d samples, %d blocks", r.Len(), len(r.blocks))
+	}
+	to := from + day
+	for name, w := range map[string][2]int64{
+		"the day": {from, to}, "12 h": {to - day/2, to}, "one that has ended": {from + day/4, to - day/8},
+		"among the samples": {to - 10*minute, to}, "an odd length": {to - 20_000_123, to},
+	} {
+		for _, max := range []float64{0, top} {
+			got := r.Measure(w[0], w[1], max)
+			want := Measure(window(all, w[0], w[1]), w[0], w[1], max)
+			tol := 0.0005 // of a block, where the window opens
+			if name == "the day" || name == "among the samples" {
+				tol = 1e-9
+			}
+			check := func(what string, g, w float64) {
+				t.Helper()
+				if math.Abs(g-w) > tol*math.Abs(w)+1e-9 {
+					t.Errorf("%s (%v), %s: %v, want %v", name, max, what, g, w)
+				}
+			}
+			check("known", float64(got.Known), float64(want.Known))
+			check("area", got.area, want.area)
+			check("advance", got.up, want.up)
+			check("min", got.min, want.min)
+			check("max", got.max, want.max)
+			if w[1] == to {
+				check("last", got.last, want.last)
+			}
+			if got.quality() != want.quality() {
+				t.Errorf("%s: quality %d, want %d", name, got.quality(), want.quality())
+			}
+		}
+	}
+}
+
+func window(s []Sample, from, to int64) []Sample {
+	r := Series{s: s}
+	return r.Window(from, to)
+}
+
+// What is not known of a window makes its figures uncertain; nothing known at
+// all, bad.
+func TestUnknownPartOfAWindow(t *testing.T) {
+	cases := []struct {
+		name string
+		s    []Sample
+		q    int
+		avg  float64
+	}{
+		{"all known", []Sample{{Ts: 0, V: 10}, {Ts: 30 * minute, V: 20}}, Good, 15},
+		{"known from its half on", []Sample{{Ts: 30 * minute, V: 20}}, Uncertain, 20},
+		{"a gap in the middle", []Sample{{Ts: 0, V: 10}, {Ts: 10 * minute, Q: Bad}, {Ts: 50 * minute, V: 20}}, Uncertain, 15},
+		{"an uncertain reading", []Sample{{Ts: 0, V: 10}, {Ts: 30 * minute, V: 20, Q: Uncertain}}, Uncertain, 15},
+		{"nothing", nil, Bad, 0},
+		{"nothing good", []Sample{{Ts: 0, Q: Bad}}, Bad, 0},
+	}
+	for _, c := range cases {
+		v, q, ok := WindowAvg(c.s, 0, 60*minute)
+		if q != c.q || ok != (c.q != Bad) || !near(v, c.avg) {
+			t.Errorf("%s: %v quality %d, want %v quality %d", c.name, v, q, c.avg, c.q)
+		}
+	}
+}
+
+// What the history knows goes before what came since, and what only the
+// series received stays.
+func TestFillFromTheHistory(t *testing.T) {
+	stored, live, all := NewSeries(day), NewSeries(day), []Sample(nil)
+	for i := int64(0); i <= day/1000; i++ {
+		x := Sample{Ts: i * 1000, V: float64(i % 100)}
+		if i%10 == 0 || i < day/2000 { // half of the day the historian kept one in ten
+			stored.Add(x)
+		} else if i < day/1000-500 {
+			continue
+		}
+		all = append(all, x)
+		if i >= day/1000-500 {
+			live.Add(x)
+		}
+	}
+	live.Fill(stored)
+	if live.Len() > MaxSeriesSamples || live.Latest() != day || live.Oldest() != 0 {
+		t.Fatalf("%d samples from %d to %d", live.Len(), live.Oldest(), live.Latest())
+	}
+	got, want := live.Measure(0, day, 0), Measure(all, 0, day, 0)
+	if got.Known != want.Known || !near(got.area/want.area, 1) || !near(got.up, want.up) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+	// A value for the morning now would have to change what is only a block.
+	if live.Add(Sample{Ts: 1500, V: 5}) {
+		t.Fatal("it cannot be counted")
 	}
 }
 

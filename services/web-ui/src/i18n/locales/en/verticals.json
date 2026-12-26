@@ -119,7 +119,7 @@
             "active_hint": "Active: the operator can pick it",
             "category_hint": "Planned: the stop leaves the OEE available time (breaks, scheduled changes). Unplanned: it lowers availability."
         },
-        "oee_formula": "OEE = Availability × Performance × Quality. Availability = run time / planned time; Performance = (pieces × ideal cycle time) / run time; Quality = good pieces / total pieces. World-class reference: 85 %.",
+        "oee_formula": "OEE = Availability × Performance × Quality. Availability: run time over planned time, where there is data. Performance: pieces produced over those possible in that run time at the top rate. Quality: good pieces over pieces produced. International reference: 85%.",
         "availability_formula": "Availability = run time / planned time (planned stops excluded).",
         "performance_formula": "Performance = (pieces made × ideal cycle time) / run time.",
         "quality_formula": "Quality = good pieces / total pieces.",

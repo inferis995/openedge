@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lib/pq"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
@@ -1537,31 +1536,17 @@ func (h *TagsHandler) GetShadow(c *gin.Context) {
 		}
 	}
 
-	// Fallback: last row in tag_history
-	var val sql.NullString
-	var ts int64
-	err = h.db.QueryRowContext(c.Request.Context(),
-		`SELECT value, EXTRACT(EPOCH FROM time)::BIGINT * 1000
-		 FROM tag_history WHERE tag_id = $1 ORDER BY time DESC LIMIT 1`, id,
-	).Scan(&val, &ts)
+	last, err := lastReadings(c.Request.Context(), h.db, []int64{int64(id)})
 	if err != nil {
-		c.JSON(http.StatusOK, TagShadowResponse{TagID: id, Source: "unknown"})
+		slog.Error("tag shadow from the history", "tag", id, "error", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "db error"})
 		return
 	}
-
-	var parsed interface{}
-	if val.Valid {
-		if err := json.Unmarshal([]byte(val.String), &parsed); err != nil {
-			parsed = val.String
-		}
+	if r, ok := last[id]; ok {
+		c.JSON(http.StatusOK, r.shadow(id))
+		return
 	}
-	c.JSON(http.StatusOK, TagShadowResponse{
-		TagID:   id,
-		Value:   parsed,
-		Quality: 64, // Uncertain — data from history, not live
-		Ts:      ts,
-		Source:  "historic",
-	})
+	c.JSON(http.StatusOK, TagShadowResponse{TagID: id, Source: "unknown"})
 }
 
 // GetShadowBatch handles GET /api/tags/shadows[?gateway_id=X]
@@ -1597,32 +1582,6 @@ func (h *TagsHandler) GetShadowBatch(c *gin.Context) {
 	var rows *sql.Rows
 	var err error
 	orgFilter := middleware.GetOrgFilterForQuery(c)
-	// Data freshness per gateway: a shadow older than the gateway's
-	// stale_after_minutes is painted BAD (quality 2, red) even when the
-	// stored quality is still good — a silent device must not look alive.
-	staleByGw := map[int]float64{}
-	if srows, serr := h.db.QueryContext(c.Request.Context(),
-		`SELECT id, (connection_config->>'stale_after_minutes')::float FROM gateways`); serr == nil {
-		defer func() { _ = srows.Close() }()
-		for srows.Next() {
-			var gid int
-			var sm sql.NullFloat64
-			if srows.Scan(&gid, &sm) == nil && sm.Valid && sm.Float64 > 0 {
-				staleByGw[gid] = sm.Float64
-			}
-		}
-	}
-	nowMs := time.Now().UnixMilli()
-	ageOut := func(gwID int, s *TagShadowResponse) {
-		staleMin, ok := staleByGw[gwID]
-		if !ok || s.Ts <= 0 {
-			return
-		}
-		if float64(nowMs-s.Ts)/60000 >= staleMin {
-			s.Quality = 2
-			s.Source = "historic"
-		}
-	}
 	switch {
 	case gwIDStr != "":
 		rows, err = h.db.QueryContext(c.Request.Context(), `SELECT id, gateway_id FROM tags WHERE gateway_id = $1`, gwID)
@@ -1642,7 +1601,6 @@ func (h *TagsHandler) GetShadowBatch(c *gin.Context) {
 	}
 	defer func() { _ = rows.Close() }()
 
-	type tagRef struct{ id, gateway int }
 	var tags []tagRef
 	for rows.Next() {
 		var t tagRef
@@ -1660,31 +1618,15 @@ func (h *TagsHandler) GetShadowBatch(c *gin.Context) {
 	// Redis first (written on every live update), all the tags in a few round
 	// trips; then one query for the ones it does not have, which are all of
 	// them after Redis lost its data.
-	shadows := make(map[int]TagShadowResponse, len(tags))
-	if h.redisClient != nil && len(tags) > 0 {
-		keys := make([]string, len(tags))
-		for i, t := range tags {
-			keys[i] = fmt.Sprintf("tag_shadow:%d", t.id)
-		}
-		stored, err := h.redisClient.GetMany(keys)
-		if err != nil {
-			slog.Warn("tag shadows: read from the history", "error", err)
-		}
-		for i, t := range tags {
-			var shadow TagShadowResponse
-			if raw, ok := stored[keys[i]]; ok && json.Unmarshal([]byte(raw), &shadow) == nil {
-				ageOut(t.gateway, &shadow)
-				shadows[t.id] = shadow
-			}
-		}
-	}
+	shadows := liveShadows(c.Request.Context(), h.db, h.redisClient, tags)
 	var missing []int64
 	for _, t := range tags {
 		if _, ok := shadows[t.id]; !ok {
 			missing = append(missing, int64(t.id))
 		}
 	}
-	if err := h.shadowsFromHistory(c.Request.Context(), missing, shadows); err != nil {
+	last, err := lastReadings(c.Request.Context(), h.db, missing)
+	if err != nil {
 		slog.Error("tag shadows from the history", "error", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "db error"})
 		return
@@ -1693,42 +1635,14 @@ func (h *TagsHandler) GetShadowBatch(c *gin.Context) {
 	results := make([]TagShadowResponse, 0, len(tags))
 	for _, t := range tags {
 		shadow, ok := shadows[t.id]
-		if !ok {
+		if r, stored := last[t.id]; !ok && stored {
+			shadow = r.shadow(t.id)
+		} else if !ok {
 			shadow = TagShadowResponse{TagID: t.id, Source: "unknown"}
 		}
 		results = append(results, shadow)
 	}
 	c.JSON(http.StatusOK, results)
-}
-
-// shadowsFromHistory adds the last value the history has of each tag.
-func (h *TagsHandler) shadowsFromHistory(ctx context.Context, tags []int64, into map[int]TagShadowResponse) error {
-	if len(tags) == 0 {
-		return nil
-	}
-	// LATERAL: one index probe per tag, newest chunk first. DISTINCT ON would
-	// read the whole history of all of them.
-	rows, err := h.db.QueryContext(ctx, `
-		SELECT t.id, last.value, EXTRACT(EPOCH FROM last.time)::BIGINT * 1000
-		FROM unnest($1::int[]) AS t(id)
-		CROSS JOIN LATERAL (
-			SELECT value, time FROM tag_history WHERE tag_id = t.id ORDER BY time DESC LIMIT 1
-		) last
-		WHERE last.value IS NOT NULL`, pq.Array(tags))
-	if err != nil {
-		return err
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var id int
-		var value float64
-		var ts int64
-		if err := rows.Scan(&id, &value, &ts); err != nil {
-			return err
-		}
-		into[id] = TagShadowResponse{TagID: id, Value: value, Quality: 64, Ts: ts, Source: "historic"}
-	}
-	return rows.Err()
 }
 
 // Release handles POST /api/tags/{id}/release: on a BACnet point, gives back

@@ -41,7 +41,7 @@ import {
 } from '@/api/i3x';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from 'sonner';
-import { HistoryPanel, type HistoryPoint } from '@/components/TagHistoryChart';
+import TagHistoryChart from '@/components/TagHistoryChart';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
@@ -101,19 +101,19 @@ function SeverityIcon({ severity }: { severity: string }) {
 }
 
 function formatValue(v: unknown): string {
-    if (v === null || v === undefined) return '—';
+    if (v === null || v === undefined) return '–';
     if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
     if (typeof v === 'number') return v.toFixed(4).replace(/\.?0+$/, '');
     return String(v);
 }
 
 function formatTs(ts?: string): string {
-    if (!ts) return '—';
+    if (!ts) return '–';
     return new Date(ts).toLocaleTimeString(i18n.language);
 }
 
 function formatTsFull(ts?: string): string {
-    if (!ts) return '—';
+    if (!ts) return '–';
     return new Date(ts).toLocaleString(i18n.language);
 }
 
@@ -234,35 +234,11 @@ function EquipmentTree({
 }
 
 
-// Property history, rendered with the shared HistoryPanel: byte-for-byte the
-// same chrome as the Tags table and the Map popup (header, samples, ranges,
-// refresh, dots). Only the source differs — I3X property history.
+/** The history of a property is that of its tag: the i3X address of one is "tag-" and the tag's number. */
 function PropertyHistoryPanel({ property }: { property: I3XProperty }) {
-    const fetchData = useCallback(
-        async (rangeHours: number): Promise<HistoryPoint[]> => {
-            const to = new Date();
-            const from = new Date(to.getTime() - rangeHours * 3600_000);
-            const res = await i3xApi.getPropertyHistory(
-                property.id,
-                from.toISOString(),
-                to.toISOString(),
-                500,
-            );
-            return (res.items ?? []).map(p => ({
-                t: new Date(p.timestamp).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }),
-                v: p.value,
-            }));
-        },
-        [property.id],
-    );
     return (
         <div className="border-t bg-muted/30 p-4">
-            <HistoryPanel
-                title={property.name}
-                fetchData={fetchData}
-                chartId={`i3xHist-${property.id}`}
-                height={140}
-            />
+            <TagHistoryChart tagId={Number(property.id.replace(/^tag-/, ''))} tagName={property.name} />
         </div>
     );
 }
@@ -544,7 +520,7 @@ export default function I3XPage() {
                             <Tag size={18} className="text-status-info" />
                         </div>
                         <div>
-                            <p className="text-2xl font-semibold">{selectedEq?.type === 'Equipment' ? properties.length : '—'}</p>
+                            <p className="text-2xl font-semibold">{selectedEq?.type === 'Equipment' ? properties.length : '–'}</p>
                             <p className="text-xs text-muted-foreground">
                                 {selectedEq?.type === 'Equipment' ? t('i3xPage.stat_properties_of', { name: selectedEq.name }) : t('i3xPage.stat_properties_pick')}
                             </p>
@@ -632,9 +608,9 @@ export default function I3XPage() {
                                     <CardContent className="pt-8 text-center text-muted-foreground p-8">
                                         <Network size={40} className="mx-auto mb-3 opacity-20" />
                                         <p className="text-sm font-medium">{selectedEq.name}</p>
-                                        <p className="text-xs mt-2 max-w-xs mx-auto">
+                                        <div className="text-xs mt-2 max-w-xs mx-auto">
                                             {t('i3xPage.assembly_node')} <Badge variant="outline" className="text-xs mx-1">Assembly</Badge> — {t('i3xPage.assembly_hint')} <Badge variant="outline" className="text-xs mx-1">Equipment</Badge>.
-                                        </p>
+                                        </div>
                                         <code className="text-xs mt-3 block text-muted-foreground/60 font-mono">{selectedEq.id}</code>
                                         <p className="text-xs mt-4 text-muted-foreground/60 italic">{selectedEq.path}</p>
                                     </CardContent>
@@ -699,7 +675,6 @@ export default function I3XPage() {
                                                                     <TableRow
                                                                         key={prop.id}
                                                                         className={cn(
-                                                                            'group',
                                                                             isEditing  && 'bg-primary/5',
                                                                             isHistory  && 'bg-primary/5',
                                                                         )}
@@ -765,13 +740,15 @@ export default function I3XPage() {
                                                                             {formatTs(prop.current?.timestamp)}
                                                                         </TableCell>
                                                                         <TableCell className="py-2">
-                                                                            <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                                            <div className="flex items-center gap-0.5">
                                                                                 {prop.historize && (
                                                                                     <Button
                                                                                         size="icon" variant="ghost"
-                                                                                        className={cn('h-7 w-7', isHistory ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:text-primary hover:bg-primary/10')}
+                                                                                        className={cn(isHistory ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:text-primary hover:bg-primary/10')}
                                                                                         onClick={() => setSelectedProp(isHistory ? null : prop)}
                                                                                         title={t('i3xPage.history')}
+                                                                                        aria-label={t('i3xPage.history_of', { name: prop.name })}
+                                                                                        aria-pressed={isHistory}
                                                                                     >
                                                                                         <History size={16} />
                                                                                     </Button>
@@ -779,7 +756,7 @@ export default function I3XPage() {
                                                                                 {writeAllowed && !isEditing && (
                                                                                     <Button
                                                                                         size="icon" variant="ghost"
-                                                                                        className="h-9 sm:h-7 w-9 sm:w-7 text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                                                                                        className="text-muted-foreground hover:bg-primary/10 hover:text-primary"
                                                                                         onClick={() => startEdit(prop)}
                                                                                         title={t('i3xPage.write_to', { name: prop.name })}
                                                                                     >
@@ -879,7 +856,7 @@ export default function I3XPage() {
                                                         )}
                                                         {alarm.status === 'Acknowledged' && (
                                                             <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                                                                <BellOff size={10} />
+                                                                <BellOff size={16} />
                                                                 {alarm.ackUser && <span>{alarm.ackUser}</span>}
                                                             </div>
                                                         )}
@@ -931,7 +908,7 @@ export default function I3XPage() {
                                                         </Badge>
                                                     </TableCell>
                                                     <TableCell className="text-xs text-muted-foreground">{formatTsFull(alarm.triggerTime)}</TableCell>
-                                                    <TableCell className="text-xs text-muted-foreground">{alarm.clearTime ? formatTsFull(alarm.clearTime) : '—'}</TableCell>
+                                                    <TableCell className="text-xs text-muted-foreground">{alarm.clearTime ? formatTsFull(alarm.clearTime) : '–'}</TableCell>
                                                 </TableRow>
                                             ))}
                                         </TableBody>
@@ -1009,7 +986,7 @@ function I3XReference() {
                         ].map(m => (
                             <div key={m.from} className="flex items-center gap-2 text-xs p-2 bg-muted/40 rounded-md">
                                 <code className="text-muted-foreground shrink-0">{m.from}</code>
-                                <ArrowRight size={10} className="text-muted-foreground shrink-0" />
+                                <ArrowRight size={16} className="text-muted-foreground shrink-0" />
                                 <code className={cn('font-semibold', m.color)}>{m.to}</code>
                             </div>
                         ))}

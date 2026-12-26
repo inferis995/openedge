@@ -59,7 +59,7 @@ export interface GlobalSettings {
     backup_s3_retention_days?: string;
     kpi_target_alarms_per_day?: string;
     kpi_target_open_critical?: string;
-    kpi_target_bad_quality_1h?: string;
+    kpi_target_bad_quality?: string;
     kpi_target_writes_24h_min?: string;
     kpi_target_recipe_loads_24h_min?: string;
     kpi_target_logins_24h_min?: string;

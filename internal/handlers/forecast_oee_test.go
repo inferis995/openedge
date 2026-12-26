@@ -29,16 +29,20 @@ func TestProjectOEE(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	near := func(x, want float64) bool { return math.Abs(x-want) < 1e-9 }
-	if !near(got.Availability.Q50, 87.5) || !near(got.Performance.Q50, 87.5) || !near(got.Quality.Q50, 95) {
+	// 700 pieces in 7 hours running is the rate it should have: the hour it
+	// stood still is in the availability only.
+	if !near(got.Availability.Q50, 87.5) || !near(got.Performance.Q50, 100) || !near(got.Quality.Q50, 95) {
 		t.Errorf("A %v P %v Q %v", got.Availability, got.Performance, got.Quality)
 	}
-	if !near(got.OEE.Q50, 0.875*0.875*95) || got.OEE.Q10 >= got.OEE.Q50 || got.OEE.Q90 <= got.OEE.Q50 {
+	if !near(got.OEE.Q50, 0.875*95) || got.OEE.Q10 >= got.OEE.Q50 || got.OEE.Q90 <= got.OEE.Q50 {
 		t.Errorf("OEE %+v", got.OEE)
 	}
 
-	// No forecast for run time or good pieces: 100%, as on the OEE page, and said.
+	// No forecast for run time or good pieces: left out, as on the OEE page,
+	// and said.
 	got = projectOEE(&p, map[int][]forecast.PeriodTotal{11: periods[11]})
-	if !reflect.DeepEqual(got.Missing, []string{"run_time", "good"}) || !near(got.OEE.Q50, 87.5) {
+	if !reflect.DeepEqual(got.Missing, []string{"run_time", "good"}) || !near(got.OEE.Q50, 87.5) ||
+		got.Availability != nil || got.Quality != nil || !near(got.Performance.Q50, 87.5) {
 		t.Errorf("%+v %+v", got.Missing, got.OEE)
 	}
 	// No pieces: no forecast.

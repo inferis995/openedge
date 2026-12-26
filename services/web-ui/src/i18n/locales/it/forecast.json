@@ -177,7 +177,7 @@
     "oee_availability": "Disponibilità",
     "oee_performance": "Prestazioni",
     "oee_quality": "Qualità",
-    "oee_not_forecast": "non prevista · 100%",
+    "oee_not_forecast": "non prevista, esclusa dal calcolo",
     "oee_pieces": "{{value}} pezzi previsti",
     "oee_good": "{{value}} buoni",
     "oee_no_pieces": "Serve una previsione affidabile sul contatore dei pezzi del profilo (e un obiettivo pezzi/ora).",

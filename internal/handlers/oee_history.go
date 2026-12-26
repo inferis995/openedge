@@ -1,39 +1,35 @@
-// Package handlers — OEE history (snapshot persistiti).
-//
-// Il cron worker (services/core-api/main.go) chiama RecordHourly /
-// RecordDaily a intervalli regolari per popolare la tabella oee_history.
-// Senza questa persistenza il calcolo "OEE ultime 4 settimane per turno"
-// dovrebbe scannerare tag_history ogni volta → non sostenibile.
-//
-// La granularità è 3-livelli:
-//   - "hour"  → 1 riga per profilo per ora (24/giorno)
-//   - "day"   → 1 riga aggregata per profilo per giorno
-//   - "shift" → 1 riga per profilo per turno (popolato a fine turno)
-//
-// L'aggregazione hour → day è fatta come media aritmetica delle 4 metriche
-// orarie. Per ora pesata da pieces sarebbe più accurata ma richiede
-// piecesgià conosciuti — semplificazione accettabile per uno stato "buono".
 package handlers
 
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
-	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
-	"github.com/ralph/industrial-edge-middleware/internal/modules"
-	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
 
-// OEEHistoryHandler espone la lettura del rollup storico.
-// La scrittura è interna (cron worker).
+// The history of the OEE (oee_history): a row for every hour, day and shift
+// of every line, and for every hour and day of all the lines together, with
+// the amounts the percentages come from. oee_recompute.go writes it.
+
+// The kinds of row.
+const (
+	bucketHour  = "hour"
+	bucketDay   = "day"
+	bucketShift = "shift"
+)
+
+// OEEHistoryHandler reads the history of the OEE and has it computed again.
 type OEEHistoryHandler struct {
 	db  *sql.DB
 	oee *OEEHandler
@@ -43,51 +39,64 @@ func NewOEEHistoryHandler(db *sql.DB, oee *OEEHandler) *OEEHistoryHandler {
 	return &OEEHistoryHandler{db: db, oee: oee}
 }
 
-// HistoryRow è una riga del rollup persistito.
+// HistoryRow is an hour, a day or a shift of a line, or of all the lines. A
+// figure that is not known is null.
 type HistoryRow struct {
-	ProfileID      *int      `json:"profile_id,omitempty"`
-	BucketStart    time.Time `json:"bucket_start"`
-	BucketSize     string    `json:"bucket_size"`
-	OEE            float64   `json:"oee"`
-	Availability   float64   `json:"availability"`
-	Performance    float64   `json:"performance"`
-	Quality        float64   `json:"quality"`
-	PlannedMin     float64   `json:"planned_min"`
-	DowntimeMin    float64   `json:"downtime_min"`
-	PiecesProduced float64   `json:"pieces_produced"`
-	PiecesGood     float64   `json:"pieces_good"`
-	ShiftID        *int      `json:"shift_id,omitempty"`
+	ProfileID   *int       `json:"profile_id,omitempty"`
+	ProfileName string     `json:"profile_name,omitempty"`
+	BucketStart time.Time  `json:"bucket_start"` // on the plant's clock
+	BucketEnd   *time.Time `json:"bucket_end,omitempty"`
+	BucketSize  string     `json:"bucket_size"`
+	Date        string     `json:"date"` // the day it began on, on the plant's clock
+	// Ongoing: the period has not ended, the figures are of what is past.
+	Ongoing   bool   `json:"ongoing,omitempty"`
+	ShiftID   *int   `json:"shift_id,omitempty"`
+	ShiftName string `json:"shift_name,omitempty"`
+
+	OEE          *float64 `json:"oee"`
+	Availability *float64 `json:"availability"`
+	Performance  *float64 `json:"performance"`
+	Quality      *float64 `json:"quality"`
+
+	PlannedMin  float64  `json:"planned_min"`
+	KnownMin    float64  `json:"known_min"` // of the planned time, known whether the line ran
+	RunMin      float64  `json:"run_min"`
+	DowntimeMin float64  `json:"downtime_min"`
+	Coverage    *float64 `json:"coverage"` // known_min in percent of planned_min
+
+	PiecesProduced *float64 `json:"pieces_produced"`
+	PiecesGood     *float64 `json:"pieces_good"`
+
+	AvailabilitySource string   `json:"availability_source,omitempty"`
+	PerformanceSource  string   `json:"performance_source,omitempty"`
+	QualitySource      string   `json:"quality_source,omitempty"`
+	Notes              []string `json:"notes"`
+
+	measure oeeMeasure
 }
 
-// ShiftRollupRow è una riga del rollup OEE-per-turno: snapshot orari
-// aggregati per (turno, data) — la classica matrice "OEE turno mattina
-// ultimi 30 giorni" della direzione di produzione.
-type ShiftRollupRow struct {
-	ProfileID    *int      `json:"profile_id,omitempty"`
-	ShiftID      int       `json:"shift_id"`
-	ShiftName    string    `json:"shift_name"`
-	Date         string    `json:"date"` // YYYY-MM-DD
-	OEE          float64   `json:"oee"`
-	Availability float64   `json:"availability"`
-	Performance  float64   `json:"performance"`
-	Quality      float64   `json:"quality"`
-	Hours        int       `json:"hours"` // n. ore di snapshot aggregate (max ~ durata turno)
-	BucketStart  time.Time `json:"bucket_start"`
+// fill takes the figures of a measure.
+func (r *HistoryRow) fill(m *oeeMeasure) {
+	s := m.snapshot()
+	r.measure = *m
+	r.OEE, r.Availability, r.Performance, r.Quality = s.OEE, s.Availability, s.Performance, s.Quality
+	r.PlannedMin, r.KnownMin, r.RunMin, r.DowntimeMin, r.Coverage = s.PlannedMinutes, s.KnownMinutes, s.RunMinutes, s.DowntimeMinutes, s.Coverage
+	r.PiecesProduced, r.PiecesGood = s.PiecesProduced, s.PiecesGood
+	r.AvailabilitySource, r.PerformanceSource, r.QualitySource = s.AvailabilitySource, s.PerformanceSource, s.QualitySource
+	r.Notes = s.Notes
 }
 
 // historyTarget is which oee_history rows a request reads: one profile's, or
-// an organization's factory rollup.
+// an organization's lines together.
 type historyTarget struct {
-	profileID *int // nil: the rollup
-	org       *int // the rollup's organization; nil: every organization's
+	profileID *int // nil: all the lines together
+	org       *int // whose lines; nil: every organization's
 }
 
-// historyTargetOf reads profile_id from the query. Every reader took it as
-// given and read the rollup of every organization, so any user could read
-// another organization's lines by id and everybody's production mixed into
-// one factory figure. A profile of another organization is not found; the
-// rollup is the caller's organization's (every organization's for the
-// global administrator with none selected). On false the response is written.
+// historyTargetOf reads profile_id from the query. A profile of another
+// organization is not found; all the lines are the caller's organization's
+// (every organization's for the global administrator with none selected). On
+// false the response is written.
 func historyTargetOf(c *gin.Context, db *sql.DB) (historyTarget, bool) {
 	raw := strings.TrimSpace(c.Query("profile_id"))
 	if raw == "" || raw == "0" {
@@ -98,479 +107,289 @@ func historyTargetOf(c *gin.Context, db *sql.DB) (historyTarget, bool) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid profile_id"})
 		return historyTarget{}, false
 	}
-	if !profileVisible(c.Request.Context(), db, id, middleware.GetOrgFilterForQuery(c)) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "profile not found"})
-		return historyTarget{}, false
-	}
-	return historyTarget{profileID: &id}, true
+	org, ok := visibleProfile(c, db, id)
+	return historyTarget{profileID: &id, org: &org}, ok
 }
 
 // where is the predicate on the oee_history alias `h` for the target, its
 // single placeholder numbered n, and the argument that goes with it.
-func (t historyTarget) where(n int) (string, interface{}) {
+func (t historyTarget) where(n int) (string, any) {
 	if t.profileID != nil {
 		return fmt.Sprintf("h.profile_id = $%d", n), *t.profileID
 	}
 	return fmt.Sprintf("h.profile_id IS NULL AND ($%d::int IS NULL OR h.org_id = $%d)", n, n), t.org
 }
 
-// profileVisible says whether the OEE profile exists for orgFilter (nil: the
-// global administrator, every organization).
-func profileVisible(ctx context.Context, db *sql.DB, id int, orgFilter *int) bool {
-	var one int
-	return db.QueryRowContext(ctx,
-		`SELECT 1 FROM oee_profiles WHERE id = $1 AND ($2::int IS NULL OR org_id = $2)`,
-		id, orgFilter).Scan(&one) == nil
+// visibleProfile is the organization of a profile the caller may see. On
+// false the response is written.
+func visibleProfile(c *gin.Context, db *sql.DB, id int) (int, bool) {
+	var org int
+	err := db.QueryRowContext(c.Request.Context(),
+		`SELECT org_id FROM oee_profiles WHERE id = $1 AND ($2::int IS NULL OR org_id = $2)`,
+		id, middleware.GetOrgFilterForQuery(c)).Scan(&org)
+	if err != nil {
+		profileFailed(c, err)
+		return 0, false
+	}
+	return org, true
 }
 
-// ByShift GET /api/oee/by-shift?profile_id=X&from=Y&to=Z
-//
-// Aggrega oee_history (bucket=hour) per (shift_id, date) per produrre la
-// matrice "OEE per turno × giorno" che la direzione vuole vedere.
-// Funziona solo dopo che il cron worker ha popolato oee_history e
-// stampato shift_id sulle righe (vedi RecordHourlySnapshot).
-func (h *OEEHistoryHandler) ByShift(c *gin.Context) {
-	from, err := parseHistoryTime(c.Query("from"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid 'from': " + err.Error()})
-		return
-	}
-	to, err := parseHistoryTime(c.Query("to"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid 'to': " + err.Error()})
-		return
-	}
-	target, ok := historyTargetOf(c, h.db)
-	if !ok {
-		return
-	}
-	pred, arg := target.where(3)
+// zoneOf is the clock a request of org is answered on.
+func (h *OEEHandler) zoneOf(ctx context.Context, org *int) *time.Location {
+	return h.zone(ctx, idOrZero(org))
+}
 
-	rows, err := h.db.QueryContext(c.Request.Context(), `
-		SELECT h.profile_id, h.shift_id, s.name,
-			to_char(date_trunc('day', h.bucket_start), 'YYYY-MM-DD') AS date,
-			AVG(h.oee), AVG(h.availability), AVG(h.performance), AVG(h.quality),
-			COUNT(*) AS hours,
-			MIN(h.bucket_start) AS bucket_start
-		FROM oee_history h
-		JOIN shifts s ON s.id = h.shift_id
-		WHERE h.bucket_size = 'hour'
-		  AND h.bucket_start >= $1 AND h.bucket_start < $2
-		  AND h.shift_id IS NOT NULL
-		  AND `+pred+`
-		GROUP BY h.profile_id, h.shift_id, s.name, date
-		ORDER BY date, h.shift_id`,
-		from, to, arg,
-	)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	defer rows.Close()
-
-	out := []ShiftRollupRow{}
-	for rows.Next() {
-		var r ShiftRollupRow
-		if err := rows.Scan(
-			&r.ProfileID, &r.ShiftID, &r.ShiftName, &r.Date,
-			&r.OEE, &r.Availability, &r.Performance, &r.Quality,
-			&r.Hours, &r.BucketStart,
-		); err == nil {
-			out = append(out, r)
+// oeeRange reads from and to, on the clock of loc: the last seven days when
+// they are left out. On false the response is written.
+func oeeRange(c *gin.Context, loc *time.Location) (from, to time.Time, ok bool) {
+	now := time.Now().In(loc)
+	at := func(name, def string) (time.Time, error) {
+		s := strings.TrimSpace(c.Query(name))
+		if s == "" {
+			s = def
 		}
+		t, err := history.ParseTime(s, now, loc)
+		if err != nil {
+			return t, fmt.Errorf("%s: %w", name, err)
+		}
+		return t.In(loc), nil
 	}
-	c.JSON(http.StatusOK, out)
+	from, err := at("from", "today-7d")
+	if err == nil {
+		to, err = at("to", "now")
+	}
+	if err == nil && !to.After(from) {
+		err = errors.New("to must be after from")
+	}
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return from, to, false
+	}
+	return from, to, true
 }
 
-// History GET /api/oee/history-v2?profile_id=X&from=...&to=...&bucket=hour|day|shift
-//
-// Sostituisce gradualmente il legacy History() di oee.go (che ricalcolava
-// 7 ricalcoli on-the-fly). Quando i dati persistiti coprono il range
-// richiesto, si usa quelli; altrimenti fallback al ricalcolo "ad-hoc"
-// del legacy endpoint.
-func (h *OEEHistoryHandler) History(c *gin.Context) {
-	bucket := c.DefaultQuery("bucket", "hour")
-	if bucket != "hour" && bucket != "day" && bucket != "shift" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "bucket must be hour|day|shift"})
-		return
-	}
-	from, err := parseHistoryTime(c.Query("from"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid 'from': " + err.Error()})
-		return
-	}
-	to, err := parseHistoryTime(c.Query("to"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid 'to': " + err.Error()})
-		return
-	}
-	if to.Before(from) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "'to' must be after 'from'"})
-		return
-	}
+const historyColumns = `h.profile_id, COALESCE(p.name, ''), h.bucket_start, h.bucket_end, h.bucket_size, h.shift_id, COALESCE(s.name, ''),
+	h.oee, h.availability, h.performance, h.quality,
+	COALESCE(h.planned_min, 0), COALESCE(h.known_min, 0), COALESCE(h.run_min, 0), COALESCE(h.downtime_min, 0),
+	COALESCE(h.timed_min, 0), COALESCE(h.ideal_min, 0), COALESCE(h.pieces_judged, 0), COALESCE(h.pieces_passed, 0),
+	h.pieces_produced, h.pieces_good,
+	COALESCE(h.availability_source, ''), COALESCE(h.performance_source, ''), COALESCE(h.quality_source, ''), h.notes`
 
-	// profile_id facoltativo: vuoto = rollup fabbrica dell'organizzazione.
-	target, ok := historyTargetOf(c, h.db)
-	if !ok {
-		return
-	}
-	pred, arg := target.where(4)
-
-	rows, err := h.db.QueryContext(c.Request.Context(), `
-		SELECT h.profile_id, h.bucket_start, h.bucket_size, h.oee, h.availability,
-			h.performance, h.quality, h.planned_min, h.downtime_min,
-			h.pieces_produced, h.pieces_good, h.shift_id
+// rows reads the history that matches a condition, oldest first, on the
+// clock of loc.
+func (h *OEEHandler) rows(ctx context.Context, loc *time.Location, where string, args ...any) ([]HistoryRow, error) {
+	rows, err := h.db.QueryContext(ctx, `
+		SELECT `+historyColumns+`
 		FROM oee_history h
-		WHERE h.bucket_size = $1 AND h.bucket_start >= $2 AND h.bucket_start < $3
-		  AND `+pred+`
-		ORDER BY h.bucket_start ASC`,
-		bucket, from, to, arg,
-	)
+		LEFT JOIN oee_profiles p ON p.id = h.profile_id
+		LEFT JOIN shifts s ON s.id = h.shift_id
+		WHERE `+where+`
+		ORDER BY h.bucket_start, h.bucket_size, h.profile_id NULLS FIRST, h.shift_id, h.org_id`, args...)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
+		return nil, fmt.Errorf("reading the OEE history: %w", err)
 	}
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
+	now := time.Now()
 	out := []HistoryRow{}
 	for rows.Next() {
 		var r HistoryRow
-		if err := rows.Scan(
-			&r.ProfileID, &r.BucketStart, &r.BucketSize, &r.OEE, &r.Availability,
-			&r.Performance, &r.Quality, &r.PlannedMin, &r.DowntimeMin,
-			&r.PiecesProduced, &r.PiecesGood, &r.ShiftID,
-		); err == nil {
-			// A NaN/Inf that ever reaches encoding/json aborts the whole
-			// body after the 200 header: the page gets an empty response
-			// and crashes on .map. Clamp here so one bad row can never
-			// kill the endpoint again.
-			r.OEE = finiteOr(r.OEE, 0)
-			r.Availability = finiteOr(r.Availability, 0)
-			r.Performance = finiteOr(r.Performance, 100)
-			r.Quality = finiteOr(r.Quality, 100)
-			r.PlannedMin = finiteOr(r.PlannedMin, 0)
-			r.DowntimeMin = finiteOr(r.DowntimeMin, 0)
-			r.PiecesProduced = finiteOr(r.PiecesProduced, 0)
-			r.PiecesGood = finiteOr(r.PiecesGood, 0)
-			out = append(out, r)
+		m := &r.measure
+		if err := rows.Scan(&r.ProfileID, &r.ProfileName, &r.BucketStart, &r.BucketEnd, &r.BucketSize, &r.ShiftID, &r.ShiftName,
+			&r.OEE, &r.Availability, &r.Performance, &r.Quality,
+			&r.PlannedMin, &r.KnownMin, &r.RunMin, &r.DowntimeMin,
+			&m.Timed, &m.Ideal, &m.Judged, &m.Passed,
+			&r.PiecesProduced, &r.PiecesGood,
+			&r.AvailabilitySource, &r.PerformanceSource, &r.QualitySource, pq.Array(&r.Notes)); err != nil {
+			return nil, fmt.Errorf("reading the OEE history: %w", err)
 		}
+		m.Planned, m.Known, m.Run = r.PlannedMin, r.KnownMin, r.RunMin
+		m.Produced, m.Good = r.PiecesProduced, r.PiecesGood
+		m.Availability, m.Performance, m.Quality = r.AvailabilitySource, r.PerformanceSource, r.QualitySource
+		m.Assumed = slices.Contains(r.Notes, noteRunAssumed)
+		if r.Notes == nil {
+			r.Notes = []string{}
+		}
+		if m.Availability != "" && m.Availability != sourceNone {
+			r.Coverage = percent(m.Known, m.Planned)
+		}
+		r.BucketStart = r.BucketStart.In(loc)
+		r.Date = r.BucketStart.Format(time.DateOnly)
+		if r.BucketEnd != nil {
+			end := r.BucketEnd.In(loc)
+			r.BucketEnd, r.Ongoing = &end, end.After(now)
+		}
+		out = append(out, r)
 	}
-	c.JSON(http.StatusOK, out)
+	return out, rows.Err()
 }
 
-// finiteOr returns v unless it is NaN or infinite (which encoding/json
-// refuses to marshal, failing the entire response), in which case fb.
-func finiteOr(v, fb float64) float64 {
-	if math.IsNaN(v) || math.IsInf(v, 0) {
-		return fb
-	}
-	return v
-}
-
-// orgProfiles is one organization's enabled profiles.
-type orgProfiles struct {
-	orgID    int
-	profiles []OEEProfile
-}
-
-// profilesByOrg groups the profiles by organization, in the order the
-// organizations first appear.
-func profilesByOrg(profiles []OEEProfile) []orgProfiles {
-	var out []orgProfiles
-	index := map[int]int{}
-	for k := range profiles {
-		org := profiles[k].OrgID
-		i, ok := index[org]
-		if !ok {
-			i = len(out)
-			index[org] = i
-			out = append(out, orgProfiles{orgID: org})
-		}
-		out[i].profiles = append(out[i].profiles, profiles[k])
-	}
-	return out
-}
-
-// averageSnapshots is the factory rollup of some profiles' snapshots: the
-// mean of OEE/A/P/Q, the sum of downtime and pieces.
-func averageSnapshots(snaps []OEESnapshot, windowMin int) OEESnapshot {
-	out := OEESnapshot{WindowMinutes: windowMin}
-	n := 0
-	for i := range snaps {
-		s := &snaps[i]
-		// A line off shift has no OEE to bring to the average.
-		if s.Unplanned {
-			continue
-		}
-		n++
-		out.PlannedMinutes += s.PlannedMinutes
-		out.OEE += s.OEE
-		out.Availability += s.Availability
-		out.Performance += s.Performance
-		out.Quality += s.Quality
-		out.CriticalDowntimeMin += s.CriticalDowntimeMin
-		out.PiecesProduced += s.PiecesProduced
-		out.PiecesGood += s.PiecesGood
-	}
-	if n == 0 {
-		out.Unplanned = true
-		return out
-	}
-	out.OEE /= float64(n)
-	out.Availability /= float64(n)
-	out.Performance /= float64(n)
-	out.Quality /= float64(n)
-	// Never persist NaN: one poisoned snapshot breaks the history JSON.
-	out.OEE = finiteOr(out.OEE, 0)
-	out.Availability = finiteOr(out.Availability, 0)
-	out.Performance = finiteOr(out.Performance, 100)
-	out.Quality = finiteOr(out.Quality, 100)
-	return out
-}
-
-// RecordHourlySnapshot salva uno snapshot orario per ogni profilo abilitato
-// + un rollup fabbrica (profile_id=NULL) per ogni organizzazione. Chiamato
-// dal cron worker all'inizio di ogni ora.
-//
-// L'ora "X:00" salva la finestra [X-1:00, X:00) — cioè il rollup dell'ora
-// appena conclusa. Idempotente: le righe profilo via UNIQUE(profile_id,
-// bucket_start, bucket_size), i rollup via gli indici unici parziali su
-// org_id (vedi upsertHistory).
-//
-// Se il midpoint dell'ora cade dentro un turno attivo, viene stampato
-// anche `shift_id` — abilita la matrice "OEE per turno × giorno" via
-// /api/oee/by-shift.
-//
-// There was one rollup for the whole installation, the average of every
-// organization's profiles, and every organization read it; and the hour went
-// to whichever organization's shift happened to be running. Each organization
-// now gets its own rollup, and its rows its own shift.
-func RecordHourlySnapshot(db *sql.DB, oee *OEEHandler, now time.Time) error {
-	ctx := context.Background()
-	bucketEnd := time.Date(now.Year(), now.Month(), now.Day(), now.Hour(), 0, 0, 0, time.UTC)
-	bucketStart := bucketEnd.Add(-time.Hour)
-
-	// Il turno attivo a metà dell'ora — semplificazione: se l'ora cade a
-	// cavallo di due turni, il midpoint decide a chi assegnarla.
-	midpoint := bucketStart.Add(30 * time.Minute)
-
-	profiles := oee.loadEnabledProfiles()
-	// Organizations that switched the OEE module off get no snapshot: their
-	// stored history stays as it is, and grows again when it is back on.
-	off := modules.OrgsWithout(ctx, db, modules.OEE)
-
-	// Modalità legacy (0 profili): scriviamo comunque il rollup per non
-	// avere buchi nello storico. It is computed from the platform's settings:
-	// it is the organization's when there is only one (as the migration did
-	// with the existing rows), otherwise the platform's.
-	if len(profiles) == 0 {
-		org := soleOrganization(ctx, db)
-		if org != nil && off[*org] {
-			return nil
-		}
-		cfg := oee.legacyConfig()
-		cfg.WindowMin = 60
-		snap := oee.computeSnapshotAt(ctx, bucketEnd, &cfg)
-		if snap.Unplanned {
-			return nil // off shift: not part of the OEE
-		}
-		return upsertHistory(ctx, db, nil, org, bucketStart, "hour", &snap, findActiveShiftAt(ctx, db, org, midpoint))
-	}
-
-	for _, group := range profilesByOrg(profiles) {
-		org := group.orgID
-		if off[org] {
-			continue
-		}
-		shiftID := findActiveShiftAt(ctx, db, &org, midpoint)
-		snaps := make([]OEESnapshot, 0, len(group.profiles))
-		for i := range group.profiles {
-			p := &group.profiles[i]
-			cfg := p.config()
-			cfg.WindowMin = 60 // forziamo a 1h indipendentemente dal window del profilo
-			snap := oee.computeSnapshotAt(ctx, bucketEnd, &cfg)
-			// An hour with no shift is not planned production time: no
-			// row, so it counts in no day, shift or loss tree.
-			if snap.Unplanned {
-				continue
-			}
-			if err := upsertHistory(ctx, db, &p.ID, &org, bucketStart, "hour", &snap, shiftID); err != nil {
-				return err
-			}
-			snaps = append(snaps, snap)
-		}
-		rollup := averageSnapshots(snaps, 60)
-		if rollup.Unplanned {
-			continue
-		}
-		if err := upsertHistory(ctx, db, nil, &org, bucketStart, "hour", &rollup, shiftID); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// RecordDailySnapshot aggrega le 24 righe orarie del giorno precedente
-// in una sola riga per profilo (+ rollup per organizzazione). Chiamato a
-// mezzanotte UTC. Grouped by profile alone, every organization's hourly
-// rollups were averaged into one daily rollup.
-//
-// Aggregazione: media aritmetica di A/P/Q/OEE; somma di pieces/downtime/planned.
-// Niente "pesatura per pieces" — semplificazione accettabile.
-func RecordDailySnapshot(db *sql.DB, oee *OEEHandler, now time.Time) error {
-	ctx := context.Background()
-	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC).Add(-24 * time.Hour)
-	dayEnd := dayStart.Add(24 * time.Hour)
-	off := modules.OrgsWithout(ctx, db, modules.OEE)
-
-	rows, err := db.QueryContext(ctx, `
-		SELECT
-			profile_id, org_id,
-			AVG(oee)::float8, AVG(availability)::float8, AVG(performance)::float8, AVG(quality)::float8,
-			SUM(planned_min), SUM(downtime_min),
-			SUM(pieces_produced), SUM(pieces_good)
-		FROM oee_history
-		WHERE bucket_size = 'hour'
-		  AND bucket_start >= $1 AND bucket_start < $2
-		GROUP BY profile_id, org_id`,
-		dayStart, dayEnd,
-	)
+// storedDays is what a line did in the days of a period that are in the
+// history, by the instant (epoch ms) they began.
+func (h *OEEHandler) storedDays(ctx context.Context, profile int, from, to time.Time) (map[int64]oeeMeasure, error) {
+	rows, err := h.rows(ctx, time.UTC, `h.profile_id = $1 AND h.bucket_size = 'day' AND h.bucket_start >= $2 AND h.bucket_start < $3
+		AND h.known_min IS NOT NULL AND h.bucket_end <= NOW()`, profile, from, to)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	type dayRow struct {
-		profileID, orgID *int
-		snap             OEESnapshot
+	out := make(map[int64]oeeMeasure, len(rows))
+	for i := range rows {
+		out[rows[i].BucketStart.UnixMilli()] = rows[i].measure
 	}
-	var days []dayRow
-	for rows.Next() {
-		var pid, org sql.NullInt64
-		var s OEESnapshot
-		if err := rows.Scan(
-			&pid, &org, &s.OEE, &s.Availability, &s.Performance, &s.Quality,
-			// planned/downtime/pieces vanno nei campi "diagnostica"
-			&s.PlannedMinutes, &s.CriticalDowntimeMin,
-			&s.PiecesProduced, &s.PiecesGood,
-		); err != nil {
-			continue
-		}
-		s.WindowMinutes = 24 * 60
-		if org.Valid && off[int(org.Int64)] {
-			continue
-		}
-		days = append(days, dayRow{profileID: nullIntPtr(pid), orgID: nullIntPtr(org), snap: s})
-	}
-	_ = rows.Close()
-
-	for i := range days {
-		d := &days[i]
-		if err := upsertHistory(ctx, db, d.profileID, d.orgID, dayStart, "day", &d.snap, nil); err != nil {
-			return err
-		}
-	}
-	return nil
+	return out, nil
 }
 
-func nullIntPtr(v sql.NullInt64) *int {
-	if !v.Valid {
-		return nil
+// period reads the rows of a kind in [from, to), of a line or of all of them
+// together.
+func (h *OEEHandler) period(ctx context.Context, loc *time.Location, target historyTarget, size string, from, to time.Time) ([]HistoryRow, error) {
+	pred, arg := target.where(4)
+	if target.profileID == nil && size == bucketShift {
+		// The shifts of all the lines together are not stored.
+		pred = "($4::int IS NULL OR h.org_id = $4)"
 	}
-	i := int(v.Int64)
-	return &i
+	rows, err := h.rows(ctx, loc, `h.bucket_size = $1 AND h.bucket_start >= $2 AND h.bucket_start < $3 AND `+pred, size, from, to, arg)
+	if err != nil || target.profileID != nil || (size != bucketShift && target.org != nil) {
+		return rows, err
+	}
+	return together(rows), nil
 }
 
-// historyConflict is the ON CONFLICT target of an oee_history row. A profile
-// row is unique by profile; a rollup (profile_id NULL) never matched that
-// constraint and was inserted again on every run, so it has its own partial
-// unique indexes, one for an organization's rollup and one for the
-// platform's (org_id NULL).
-func historyConflict(profileID, orgID *int) string {
+// together pools the rows of the same period (and shift) into one of all the
+// lines. The rows come sorted by the instant they begin.
+func together(rows []HistoryRow) []HistoryRow {
+	type key struct {
+		start int64
+		shift int
+	}
+	out := []HistoryRow{}
+	index := map[key]int{}
+	var parts [][]oeeMeasure
+	for i := range rows {
+		k := key{rows[i].BucketStart.UnixMilli(), idOrZero(rows[i].ShiftID)}
+		if rows[i].BucketSize != bucketShift {
+			k.shift = 0
+		}
+		at, ok := index[k]
+		if !ok {
+			at = len(out)
+			index[k] = at
+			r := rows[i]
+			r.ProfileID, r.ProfileName = nil, ""
+			out, parts = append(out, r), append(parts, nil)
+		}
+		parts[at] = append(parts[at], rows[i].measure)
+	}
+	for i := range out {
+		all := lines(parts[i])
+		out[i].fill(&all)
+	}
+	return out
+}
+
+// oeeHistoryAnswer is the answer of history-v2 and by-shift.
+type oeeHistoryAnswer struct {
+	TZ   string       `json:"tz"` // the clock of the times and the dates
+	From time.Time    `json:"from"`
+	To   time.Time    `json:"to"`
+	Rows []HistoryRow `json:"rows"`
+}
+
+// answer answers with the rows of a kind the request asks for.
+func (h *OEEHistoryHandler) answer(c *gin.Context, size string) {
+	target, ok := historyTargetOf(c, h.db)
+	if !ok {
+		return
+	}
+	ctx := c.Request.Context()
+	loc := h.oee.zoneOf(ctx, target.org)
+	from, to, ok := oeeRange(c, loc)
+	if !ok {
+		return
+	}
+	rows, err := h.oee.period(ctx, loc, target, size, from, to)
+	if err != nil {
+		oeeFailed(c, "OEE history", err)
+		return
+	}
+	c.JSON(http.StatusOK, oeeHistoryAnswer{TZ: loc.String(), From: from, To: to, Rows: rows})
+}
+
+// ByShift GET /api/oee/by-shift?profile_id=&from=&to= — the OEE of every
+// shift that began in the period: a night shift is one, of the day it began.
+func (h *OEEHistoryHandler) ByShift(c *gin.Context) { h.answer(c, bucketShift) }
+
+// History GET /api/oee/history-v2?profile_id=&from=&to=&bucket=hour|day|shift.
+func (h *OEEHistoryHandler) History(c *gin.Context) {
+	size := c.DefaultQuery("bucket", bucketHour)
+	if size != bucketHour && size != bucketDay && size != bucketShift {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "bucket must be hour|day|shift"})
+		return
+	}
+	h.answer(c, size)
+}
+
+// maxRecompute bounds what one request has computed again.
+const maxRecompute = 31 * 24 * time.Hour
+
+// Recompute POST /api/oee/recompute {"from": , "to": } — works out the
+// history of a period again, for readings that arrived later than the hourly
+// job looks back, or a profile that was changed. Admin only.
+func (h *OEEHistoryHandler) Recompute(c *gin.Context) {
+	org, ok := middleware.GetOrganizationID(c)
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "organization context required"})
+		return
+	}
+	var req struct {
+		From string `json:"from" binding:"required"`
+		To   string `json:"to"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if req.To == "" {
+		req.To = "now"
+	}
+	loc := h.oee.zoneOf(c.Request.Context(), &org)
+	now := time.Now().In(loc)
+	from, err := history.ParseTime(req.From, now, loc)
+	var to time.Time
+	if err == nil {
+		to, err = history.ParseTime(req.To, now, loc)
+	}
 	switch {
-	case profileID != nil:
-		return `(profile_id, bucket_start, bucket_size)`
-	case orgID != nil:
-		return `(org_id, bucket_start, bucket_size) WHERE profile_id IS NULL AND org_id IS NOT NULL`
-	default:
-		return `(bucket_start, bucket_size) WHERE profile_id IS NULL AND org_id IS NULL`
+	case err != nil:
+	case !to.After(from):
+		err = errors.New("to must be after from")
+	case to.Sub(from) > maxRecompute:
+		err = errors.New("at most 31 days at a time")
 	}
-}
-
-// upsertHistory è il helper INSERT...ON CONFLICT DO UPDATE per garantire
-// idempotenza del cron (se gira due volte per la stessa ora, sovrascrive
-// con l'ultimo calcolo).
-func upsertHistory(ctx context.Context, db *sql.DB, profileID, orgID *int, bucketStart time.Time, bucketSize string, s *OEESnapshot, shiftID *int) error {
-	_, err := db.ExecContext(ctx, `
-		INSERT INTO oee_history (
-			profile_id, org_id, bucket_start, bucket_size,
-			oee, availability, performance, quality,
-			planned_min, downtime_min, pieces_produced, pieces_good, shift_id
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-		ON CONFLICT `+historyConflict(profileID, orgID)+` DO UPDATE SET
-			oee = EXCLUDED.oee,
-			availability = EXCLUDED.availability,
-			performance = EXCLUDED.performance,
-			quality = EXCLUDED.quality,
-			planned_min = EXCLUDED.planned_min,
-			downtime_min = EXCLUDED.downtime_min,
-			pieces_produced = EXCLUDED.pieces_produced,
-			pieces_good = EXCLUDED.pieces_good,
-			shift_id = EXCLUDED.shift_id`,
-		profileID, orgID, bucketStart, bucketSize,
-		s.OEE, s.Availability, s.Performance, s.Quality,
-		s.PlannedMinutes, s.CriticalDowntimeMin,
-		s.PiecesProduced, s.PiecesGood, shiftID,
-	)
-	return err
-}
-
-// soleOrganization is the installation's organization when there is exactly
-// one, nil otherwise.
-func soleOrganization(ctx context.Context, db *sql.DB) *int {
-	var id sql.NullInt64
-	var n int
-	if err := db.QueryRowContext(ctx, `SELECT MIN(id), COUNT(*) FROM organizations`).Scan(&id, &n); err != nil || n != 1 {
-		return nil
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
 	}
-	return nullIntPtr(id)
+	// It goes on when the caller leaves: half a period would be worse.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 30*time.Minute)
+	defer cancel()
+	n, err := h.oee.recompute(ctx, org, from, to, now)
+	if err != nil {
+		oeeFailed(c, "computing the OEE history", err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"tz": loc.String(), "from": from.In(loc), "to": to.In(loc), "rows": n})
 }
 
-// parseHistoryTime accetta sia RFC3339 ("2026-06-02T10:00:00Z") che
-// formato data sola ("2026-06-02" → mezzanotte UTC). Comodo per la UI
-// che spesso passa solo date.
+// parseHistoryTime reads RFC 3339, or a date alone as its midnight in UTC:
+// for the reports of other modules (airport, compliance, FDD, MES).
 func parseHistoryTime(s string) (time.Time, error) {
 	s = strings.TrimSpace(s)
-	if s == "" {
-		return time.Time{}, errInvalidTime
-	}
 	if t, err := time.Parse(time.RFC3339, s); err == nil {
 		return t, nil
 	}
-	if t, err := time.Parse("2006-01-02", s); err == nil {
+	if t, err := time.Parse(time.DateOnly, s); err == nil {
 		return t, nil
 	}
 	return time.Time{}, errInvalidTime
 }
 
 var errInvalidTime = errMsg("timestamp must be RFC3339 or YYYY-MM-DD")
-
-// findActiveShiftAt is the id of the shift running at `at`, on the plant's
-// clock (internal/shifts), for the hourly rollup. It was computed in UTC, so
-// an hour was attributed to the shift before or after it; and it read every
-// organization's shifts, so an hour went to whichever organization's shift
-// came first. org is the organization whose shifts count (nil: every one,
-// for the platform's legacy rollup).
-func findActiveShiftAt(ctx context.Context, db *sql.DB, org *int, at time.Time) *int {
-	scope := shifts.Scope{All: true}
-	if org != nil {
-		scope = shifts.Scope{OrgID: *org}
-	}
-	list, err := shifts.Load(ctx, db, scope)
-	if err != nil {
-		return nil
-	}
-	if sh, _, _ := shifts.ActiveAt(list, at); sh != nil {
-		id := sh.ID
-		return &id
-	}
-	return nil
-}

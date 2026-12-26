@@ -53,6 +53,7 @@ type Engine struct {
 
 	reloadCh chan bool
 	events   chan RuleEvent
+	refills  chan int
 	stop     chan struct{}
 	wg       sync.WaitGroup
 
@@ -67,9 +68,9 @@ type Store interface {
 	Load(ctx context.Context) ([]Definition, []RuleDef, map[int]*TagSet, error)
 	// RuleStates reads where each rule stood.
 	RuleStates(ctx context.Context) (map[int]RuleState, error)
-	// History reads a tag's samples (from, to], ascending, at most limit, led
-	// by the one held at from.
-	History(ctx context.Context, tagID int, from, to int64, limit int) ([]Sample, error)
+	// Samples hands each the tag's samples (from, to], ascending, led by the
+	// one held at from.
+	Samples(ctx context.Context, tagID int, from, to int64, each func(Sample)) error
 	// SaveStatus writes what was evaluated since the last call.
 	SaveStatus(ctx context.Context, calcs []CalcStatus, rules []RuleStatus) error
 	// RecordTransition stores a rule's transition (and its new state), and
@@ -128,9 +129,10 @@ type plan struct {
 	rules   map[int]*ruleRT
 	broken  map[int]string // calculated tags that cannot run, and why
 	brokenR map[int]string
-	shardOf map[int]int    // every tag read or calculated → worker
-	down    map[int][]Node // what to evaluate after a tag changes
-	keep    map[int]int64  // window length per tag, ms
+	shardOf map[int]int       // every tag read or calculated → worker
+	down    map[int][]Node    // what to evaluate after a tag changes
+	keep    map[int]int64     // window length per tag, ms
+	tops    map[int][]float64 // the largest values of the counters, per tag
 	nInputs int
 	// per worker: its periodic calculated tags and its rules
 	periodic [][]int
@@ -177,10 +179,10 @@ const (
 )
 
 type task struct {
-	kind    int
-	tag     int
-	s       Sample
-	samples []Sample
+	kind   int
+	tag    int
+	s      Sample
+	series *Series
 }
 
 type shard struct {
@@ -189,6 +191,9 @@ type shard struct {
 	ch  chan task
 
 	tags map[int]*tagState // owned by this worker (moved by a reload)
+	// late is when to read a tag's windows from the history again: some of its
+	// values came too late to go in their place.
+	late map[int]int64
 
 	dmu       sync.Mutex
 	dirtyCalc map[int]CalcStatus
@@ -227,10 +232,11 @@ func (e *Engine) Start(ctx context.Context) {
 	}
 	e.reloadCh = make(chan bool, 1)
 	e.events = make(chan RuleEvent, 10000)
+	e.refills = make(chan int, 100)
 	e.stop = make(chan struct{})
 	e.plan.Store(&plan{calcs: map[int]*calcRT{}, rules: map[int]*ruleRT{}, shardOf: map[int]int{}})
 	for i := 0; i < e.Workers; i++ {
-		sh := &shard{e: e, idx: i, ch: make(chan task, 10000), tags: map[int]*tagState{},
+		sh := &shard{e: e, idx: i, ch: make(chan task, 10000), tags: map[int]*tagState{}, late: map[int]int64{},
 			dirtyCalc: map[int]CalcStatus{}, dirtyRule: map[int]RuleStatus{}}
 		e.shards = append(e.shards, sh)
 	}
@@ -241,10 +247,11 @@ func (e *Engine) Start(ctx context.Context) {
 		e.wg.Add(1)
 		go sh.run()
 	}
-	e.wg.Add(3)
+	e.wg.Add(4)
 	go e.reloadLoop(ctx)
 	go e.flushLoop(ctx)
 	go e.eventLoop(ctx)
+	go e.refillLoop()
 }
 
 // Stop ends the workers, writing the status and the queued transitions.
@@ -397,9 +404,7 @@ func (sh *shard) handle(tk task) int {
 	st := sh.state(tk.tag, p)
 	if tk.kind == taskPrefill {
 		if st.series != nil {
-			for _, s := range tk.samples {
-				st.series.Add(s)
-			}
+			st.series.Fill(tk.series)
 		}
 		return -1
 	}
@@ -408,7 +413,7 @@ func (sh *shard) handle(tk task) int {
 		// Our own value coming back from the broker: already applied.
 		return -1
 	}
-	sh.apply(st, tk.s)
+	sh.apply(tk.tag, st, tk.s)
 	if !active {
 		return -1
 	}
@@ -433,19 +438,19 @@ func (sh *shard) state(tag int, p *plan) *tagState {
 	if st == nil {
 		st = &tagState{}
 		if k := p.keep[tag]; k > 0 {
-			st.series = NewSeries(k)
+			st.series = NewSeries(k, p.tops[tag]...)
 		}
 		sh.tags[tag] = st
 	}
 	return st
 }
 
-func (sh *shard) apply(st *tagState, s Sample) {
+func (sh *shard) apply(tag int, st *tagState, s Sample) {
 	if !st.has || s.Ts >= st.cur.Ts {
 		st.cur, st.has = s, true
 	}
-	if st.series != nil {
-		st.series.Add(s)
+	if st.series != nil && !st.series.Add(s) && sh.late[tag] == 0 {
+		sh.late[tag] = sh.e.now().Add(refillAfter).UnixMilli()
 	}
 }
 
@@ -465,8 +470,8 @@ func (sh *shard) cascade(p *plan, tag int, now int64) {
 	}
 }
 
-// Current and Window make the worker a Source: the tags a program reads are
-// all on its worker.
+// Current, Window and Measure make the worker a Source: the tags a program
+// reads are all on its worker.
 func (sh *shard) Current(id int) (Sample, bool) {
 	st := sh.tags[id]
 	if st == nil || !st.has {
@@ -483,6 +488,15 @@ func (sh *shard) Window(id int, from, to int64) []Sample {
 	return st.series.Window(from, to)
 }
 
+// Measure is Series.Measure.
+func (sh *shard) Measure(id int, from, to int64, top float64) Figures {
+	st := sh.tags[id]
+	if st == nil || st.series == nil {
+		return Figures{Span: to - from}
+	}
+	return st.series.Measure(from, to, top)
+}
+
 func (sh *shard) evalCalc(p *plan, c *calcRT, now int64) {
 	e := sh.e
 	res := c.prog.Eval(sh, now)
@@ -490,7 +504,7 @@ func (sh *shard) evalCalc(p *plan, c *calcRT, now int64) {
 	c.evals++
 	s := Sample{Ts: now, V: res.V, Q: res.Q}
 	st := sh.state(c.def.TagID, p)
-	sh.apply(st, s)
+	sh.apply(c.def.TagID, st, s)
 	errText := ""
 	if res.Err != nil {
 		errText = res.Err.Error()
@@ -590,6 +604,16 @@ func (sh *shard) tick() {
 			sh.evalRule(r, now)
 		}
 	}
+	for id, at := range sh.late {
+		if now < at {
+			continue
+		}
+		select {
+		case e.refills <- id:
+			delete(sh.late, id)
+		default: // at the next tick
+		}
+	}
 }
 
 // ---- loading -------------------------------------------------------------------
@@ -637,12 +661,12 @@ func (e *Engine) reload(ctx context.Context, readStates bool) error {
 	}
 	old := e.plan.Load()
 	p := &plan{calcs: map[int]*calcRT{}, rules: map[int]*ruleRT{}, broken: map[int]string{}, brokenR: map[int]string{},
-		shardOf: map[int]int{}, down: map[int][]Node{}, keep: map[int]int64{}}
+		shardOf: map[int]int{}, down: map[int][]Node{}, keep: map[int]int64{}, tops: map[int][]float64{}}
 	deps := p.compileCalcs(old, defs, tagsets)
 	ruleDeps := p.compileRules(old, rules, tagsets, states)
 	p.schedule(BuildGraph(deps, ruleDeps), e.Workers)
 	prefill := e.swap(p)
-	e.report(ctx, p, prefill)
+	e.report(p, prefill)
 	return nil
 }
 
@@ -786,6 +810,9 @@ func (p *plan) keepWindows(prog *Program) {
 			p.keep[tag] = ms
 		}
 	}
+	for tag, tops := range prog.Counters {
+		p.tops[tag] = append(p.tops[tag], tops...)
+	}
 }
 
 // swap installs the plan with every worker idle: the runtime state of what
@@ -820,7 +847,7 @@ func (e *Engine) swap(p *plan) []int {
 		if st == nil {
 			st = &tagState{}
 		}
-		if st.resize(p.keep[id]) {
+		if st.resize(p.keep[id], p.tops[id]) {
 			prefill = append(prefill, id)
 		}
 		e.shards[idx].tags[id] = st
@@ -847,28 +874,24 @@ func (c *calcRT) carry(now int64) {
 
 // resize gives the tag the window it now needs; it answers whether the
 // window is new or longer (and has to be filled from the history).
-func (st *tagState) resize(keep int64) bool {
-	switch {
-	case keep == 0:
+func (st *tagState) resize(keep int64, tops []float64) bool {
+	if keep == 0 {
 		st.series = nil
-	case st.series == nil:
-		st.series = NewSeries(keep)
-		if st.has {
-			st.series.Add(st.cur)
-		}
-		return true
-	case keep > st.series.Keep():
-		st.series.SetKeep(keep)
-		return true
-	default:
-		st.series.SetKeep(keep)
+		return false
 	}
-	return false
+	if st.series != nil {
+		return st.series.Configure(keep, tops)
+	}
+	st.series = NewSeries(keep, tops...)
+	if st.has {
+		st.series.Add(st.cur)
+	}
+	return true
 }
 
 // report records why what cannot run does not, and starts filling the new
 // windows.
-func (e *Engine) report(ctx context.Context, p *plan, prefill []int) {
+func (e *Engine) report(p *plan, prefill []int) {
 	for id, why := range p.broken {
 		e.logf("[CALC] calculated tag %d is not evaluated: %s", id, why)
 		e.markBroken(id, why)
@@ -882,7 +905,7 @@ func (e *Engine) report(ctx context.Context, p *plan, prefill []int) {
 	}
 	if len(prefill) > 0 {
 		e.wg.Add(1)
-		go e.prefill(ctx, p, prefill)
+		go e.prefill(p, prefill)
 	}
 	e.logf("[CALC] %d calculated tags, %d rules, %d tags read (%d not evaluated)",
 		len(p.calcs), len(p.rules), p.nInputs, len(p.broken)+len(p.brokenR))
@@ -921,37 +944,61 @@ func mergeInts(a, b []int) []int {
 	return a
 }
 
+// refillAfter lets a gateway that was away deliver what it kept, and the
+// historian store it, before the windows are read again.
+const refillAfter = time.Minute
+
 // prefill reads from the history what the windows of new tags need, so an
 // average over the last hour is one from the start, not from the restart.
-func (e *Engine) prefill(ctx context.Context, p *plan, tags []int) {
+func (e *Engine) prefill(p *plan, tags []int) {
 	defer e.wg.Done()
-	now := e.now().UnixMilli()
 	for _, id := range tags {
 		select {
 		case <-e.stop:
 			return
 		default:
+			e.fill(p, id)
 		}
-		keep := p.keep[id]
-		hctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		samples, err := e.Store.History(hctx, id, now-keep, now, MaxSeriesSamples)
-		cancel()
-		if err != nil {
-			e.logf("[CALC] reading the history of tag %d for its windows: %v", id, err)
-			continue
-		}
-		if len(samples) == 0 {
-			continue
-		}
-		idx, ok := p.shardOf[id]
-		if !ok {
-			continue
-		}
+	}
+}
+
+// refillLoop does it again for the tags whose values came late.
+func (e *Engine) refillLoop() {
+	defer e.wg.Done()
+	for {
 		select {
-		case e.shards[idx].ch <- task{kind: taskPrefill, tag: id, samples: samples}:
 		case <-e.stop:
 			return
+		case id := <-e.refills:
+			e.fill(e.plan.Load(), id)
 		}
+	}
+}
+
+func (e *Engine) fill(p *plan, id int) {
+	idx, ok := p.shardOf[id]
+	if !ok || p.keep[id] == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	r := NewSeries(p.keep[id], p.tops[id]...)
+	now := e.now().UnixMilli()
+	from := now - r.Keep()
+	err := e.Store.Samples(ctx, id, from, now, func(x Sample) {
+		x.Ts = max(x.Ts, from) // of the one held there, only that matters
+		r.Add(x)
+	})
+	if err != nil {
+		e.logf("[CALC] the windows of tag %d: %v", id, err)
+		return
+	}
+	if r.Len() == 0 {
+		return
+	}
+	select {
+	case e.shards[idx].ch <- task{kind: taskPrefill, tag: id, series: r}:
+	case <-e.stop:
 	}
 }
 

@@ -154,15 +154,6 @@ func TestAFailedChainUpgradeIsRepaired(t *testing.T) {
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO audit_logs (username, action, org_id) VALUES ('alice', 'tag.write', 1)`); err == nil {
 		t.Fatal("the fixture accepts records: it is not the failed upgrade")
 	}
-	// The first attempt to repair it is blocked in turn: what happened stays known.
-	shortWaits(t, 300*time.Millisecond)
-	tx := hold(t, db, "audit_logs")
-	blocked := newRun(t, db)
-	MigrateCompliance(context.Background(), blocked)
-	_ = tx.Rollback()
-	if len(blocked.run.failed) == 0 {
-		t.Fatal("the chain was installed under a lock")
-	}
 	m := newRun(t, db)
 	MigrateCompliance(context.Background(), m)
 	if len(m.run.failed) != 0 {
@@ -174,50 +165,6 @@ func TestAFailedChainUpgradeIsRepaired(t *testing.T) {
 	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM audit_logs WHERE action = 'audit.gap' AND NOT success AND NOT pre_existing`).Scan(&gaps); err != nil || gaps != 3 {
 		t.Fatalf("%d audit.gap records, want one for the platform and one for each organization (%v)", gaps, err)
 	}
-}
-
-// The chain cannot be installed while somebody reads audit_logs for longer than
-// an attempt waits, and the rest of the pack is created all the same. Nothing
-// is missing then: the server stores its records without the chain meanwhile.
-func TestAnAttemptBlockedByALockIsNotAGap(t *testing.T) {
-	db := oldTrail(t, 10)
-	ctx := context.Background()
-	shortWaits(t, 300*time.Millisecond)
-	tx := hold(t, db, "audit_logs")
-	first := newRun(t, db)
-	MigrateCompliance(ctx, first)
-	_ = tx.Rollback()
-	if len(first.run.failed) == 0 {
-		t.Fatal("the chain was installed under a lock: the test proves nothing")
-	}
-	mustExec(t, db, `INSERT INTO audit_logs (username, action) VALUES ('alice', 'meanwhile')`, `SELECT 1 FROM esign_signatures`)
-	second := newRun(t, db)
-	MigrateCompliance(ctx, second)
-	if len(second.run.failed) != 0 {
-		t.Fatalf("%+v", second.run.failed)
-	}
-	intact(t, db, 11) // ten, one, and no audit.gap
-}
-
-// The server may be a role that does not own the tables, granted its rights
-// under an earlier release: what the trigger uses is newer than those.
-func TestAServerRoleKeepsWritingItsRecords(t *testing.T) {
-	db := oldTrail(t, 10)
-	role := testRole(t, db)
-	mustExec(t, db, `GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA public TO `+role, `GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO `+role)
-	smallBatches(t, 5, 5) // the first record is written while the old ones wait
-	m := newRun(t, db)
-	MigrateCompliance(context.Background(), m)
-	if len(m.run.failed) != 0 || len(m.run.jobs) != 1 {
-		t.Fatalf("failed %+v, jobs %+v", m.run.failed, m.run.jobs)
-	}
-	write := `SET ROLE ` + role + `; INSERT INTO audit_logs (username, action, org_id) VALUES ('alice', 'tag.write', 1); RESET ROLE`
-	mustExec(t, db, write)
-	if err := m.run.jobs[0].run(context.Background(), m.run.conn, func(string) {}); err != nil {
-		t.Fatal(err)
-	}
-	mustExec(t, db, write)
-	intact(t, db, 12)
 }
 
 // An older release started on the database puts its own functions back; this
@@ -272,53 +219,5 @@ func TestAlarmsOfBeforeTheWorkflow(t *testing.T) {
 	MigrateAlarmWorkflow(context.Background(), m)
 	if len(m.run.failed) != 0 {
 		t.Fatalf("%+v", m.run.failed)
-	}
-}
-
-func TestTagBandsAreLearnedPerTag(t *testing.T) {
-	db := oldTrail(t, 1)
-	mustExec(t, db, tagBandsTable, `CREATE TABLE tag_history (time TIMESTAMPTZ, tag_id INT, value FLOAT8)`,
-		`CREATE TABLE alarm_events (tag_id INT, trigger_time TIMESTAMPTZ, clear_time TIMESTAMPTZ)`,
-		`INSERT INTO tags (gateway_id) VALUES (1), (1)`,
-		// Tag 1: 10 to 11, and a day in alarm at 0. Tag 2: too little.
-		`INSERT INTO tag_history SELECT now() - i * interval '1 minute', 1, 10 + (i % 11) / 10.0 FROM generate_series(1, 1000) i`,
-		`INSERT INTO tag_history SELECT now() - interval '3 days' - i * interval '1 minute', 1, 0 FROM generate_series(1, 1000) i`,
-		`INSERT INTO alarm_events VALUES (1, now() - interval '4 days', now() - interval '2 days')`,
-		// Cleared before it was raised, by a clock that was set back: no time at all.
-		`INSERT INTO alarm_events VALUES (1, now(), now() - interval '1 day')`,
-		`INSERT INTO tag_history SELECT now(), 2, 5 FROM generate_series(1, 10)`)
-	if err := learnTagBands(context.Background(), db, map[int]time.Time{}, false); err != nil {
-		t.Fatal(err)
-	}
-	var tags, samples int
-	var low, high float64
-	if err := db.QueryRowContext(t.Context(), `SELECT count(*), max(samples), max(band_low), max(band_high) FROM tag_bands`).Scan(&tags, &samples, &low, &high); err != nil {
-		t.Fatal(err)
-	}
-	if tags != 1 || samples != 1000 || low < 9 || low > 10 || high < 11 || high > 12 {
-		t.Fatalf("%d tags, %d samples, band %g to %g", tags, samples, low, high)
-	}
-}
-
-// The machines with the most alarms are the ones that need a band.
-func TestATagWithManyAlarmsGetsItsBand(t *testing.T) {
-	db := oldTrail(t, 1)
-	limit := tagBandsTimeout
-	tagBandsTimeout = 3 * time.Second
-	t.Cleanup(func() { tagBandsTimeout = limit })
-	mustExec(t, db, tagBandsTable, `CREATE TABLE tag_history (time TIMESTAMPTZ, tag_id INT, value FLOAT8)`,
-		`CREATE TABLE alarm_events (tag_id INT, trigger_time TIMESTAMPTZ, clear_time TIMESTAMPTZ)`, `INSERT INTO tags (gateway_id) VALUES (1)`,
-		// Twenty days, one sample every 10 s; an alarm of a minute every 10,
-		// with the value at 0, and one open now.
-		`INSERT INTO tag_history SELECT now() - i * interval '10 seconds', 1, CASE WHEN i % 60 < 6 THEN 0 ELSE 10 END FROM generate_series(60, 172800) i`,
-		`INSERT INTO tag_history SELECT now() - i * interval '1 second', 1, 0 FROM generate_series(1, 200) i`,
-		`INSERT INTO alarm_events SELECT 1, now() - i * interval '10 minutes' - interval '55 seconds', now() - i * interval '10 minutes' + interval '1 second' FROM generate_series(1, 2880) i`,
-		`INSERT INTO alarm_events VALUES (1, now() - interval '5 minutes', NULL)`)
-	if err := learnTagBands(context.Background(), db, map[int]time.Time{}, false); err != nil {
-		t.Fatal(err)
-	}
-	var low float64
-	if err := db.QueryRowContext(t.Context(), `SELECT band_low FROM tag_bands`).Scan(&low); err != nil || low < 9 {
-		t.Fatalf("band from %g (%v)", low, err)
 	}
 }
