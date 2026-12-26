@@ -61,7 +61,6 @@
       "empty": "Nessuna registrazione",
       "details": "Dati registrati",
       "pre_existing": "Registrazione scritta prima che la catena esistesse, sigillata dopo.",
-      "older": "Record più vecchi",
       "record": "Registrazione {{seq}}",
       "verifying": "Verifica in corso",
       "export_csv": "Esporta CSV",
@@ -75,7 +74,25 @@
       "copy_auto": "Automatica",
       "copy_manual": "Da scaricare a mano",
       "in_utc": "{{at}} UTC",
-      "seq": "N."
+      "seq": "N.",
+      "subject": "Oggetto",
+      "before": "Prima",
+      "after": "Dopo",
+      "reason": "Motivo",
+      "from_to": "da {{from}} a {{to}}",
+      "id_n": "n. {{id}}",
+      "place": "Posto nella catena",
+      "prev_hash": "Impronta della registrazione precedente",
+      "this_hash": "Impronta di questa registrazione",
+      "action_hint": "es. tag.write",
+      "filter": "Filtra",
+      "filter_reset": "Togli i filtri",
+      "filters_show": "Mostra i filtri",
+      "filters_hide": "Nascondi i filtri",
+      "zone": "Orari in {{zone}}. L'esportazione li riporta in UTC.",
+      "times": "Orari",
+      "printed_rows": "Registrazioni stampate",
+      "rows_from_to": "{{n}}, dalla {{from}} alla {{to}}"
     },
     "actions": {
       "tab": "Azioni con firma",
@@ -217,7 +234,9 @@
       "approved": "Pacchetto approvato",
       "approve_failed": "Approvazione non riuscita",
       "failed": "Generazione non riuscita"
-    }
+    },
+    "print": {"button": "Stampa", "by": "Stampato da"},
+    "record_type": {"recipe": "Ricetta", "report": "Report", "production_order": "Ordine di produzione", "access_review": "Revisione degli accessi", "haccp_log": "Registro HACCP", "haccp_deviation": "Deviazione HACCP", "validation_pack": "Pacchetto di convalida", "alarm": "Allarme", "tag_write": "Scrittura su tag", "cmms_work_order": "Ordine di lavoro", "batch": "Batch", "batch_phase": "Fase di batch", "batch_recipe_version": "Versione di ricetta", "nonconformity": "Non conformità", "capa": "CAPA", "ot_risk": "Rischio OT", "nis2_document": "Documento NIS2", "assessment": "Assessment"}
   },
   "haccp": {
     "title": "HACCP",

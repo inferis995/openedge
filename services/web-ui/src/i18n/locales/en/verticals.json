@@ -536,10 +536,10 @@
             "add_favorites": "Pick favourites"
         },
         "audit": {
-            "empty_hint": "Change the filters: every recorded action (logins, writes, signatures, configuration) appears here.",
+            "empty_hint": "Every recorded action appears here: sign-ins, writes, signatures, configuration. Widen the period or clear the filters.",
             "hash": "Hash",
             "hash_help": "Each record holds the fingerprint (SHA-256) of the previous one: changing or deleting a record breaks the chain and verification reports it.",
-            "chain_help": "\"Verify the chain\" recomputes every fingerprint from the first to the last; \"Anchor now\" signs the head of the chain and saves it outside the database."
+            "chain_help": "The verification recomputes every fingerprint, from the first record to the last. The anchor signs the last fingerprint in a file to keep outside the database: it proves that nothing changed up to that point."
         },
         "reviews": {
             "empty_hint": "The periodic access review opens by itself when due, or now with \"Open a review now\"."

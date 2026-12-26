@@ -61,7 +61,6 @@
       "empty": "No records",
       "details": "Recorded data",
       "pre_existing": "Record written before the chain existed, sealed afterwards.",
-      "older": "Older records",
       "record": "Record {{seq}}",
       "verifying": "Verifying",
       "export_csv": "Export CSV",
@@ -75,7 +74,25 @@
       "copy_auto": "Automatic",
       "copy_manual": "To download by hand",
       "in_utc": "{{at}} UTC",
-      "seq": "No."
+      "seq": "No.",
+      "subject": "Subject",
+      "before": "Before",
+      "after": "After",
+      "reason": "Reason",
+      "from_to": "from {{from}} to {{to}}",
+      "id_n": "no. {{id}}",
+      "place": "Place in the chain",
+      "prev_hash": "Fingerprint of the previous record",
+      "this_hash": "Fingerprint of this record",
+      "action_hint": "e.g. tag.write",
+      "filter": "Filter",
+      "filter_reset": "Clear filters",
+      "filters_show": "Show filters",
+      "filters_hide": "Hide filters",
+      "zone": "Times in {{zone}}. The export gives them in UTC.",
+      "times": "Times",
+      "printed_rows": "Records printed",
+      "rows_from_to": "{{n}}, from {{from}} to {{to}}"
     },
     "actions": {
       "tab": "Signed actions",
@@ -217,7 +234,9 @@
       "approved": "Pack approved",
       "approve_failed": "Approval failed",
       "failed": "Generation failed"
-    }
+    },
+    "print": {"button": "Print", "by": "Printed by"},
+    "record_type": {"recipe": "Recipe", "report": "Report", "production_order": "Production order", "access_review": "Access review", "haccp_log": "HACCP log", "haccp_deviation": "HACCP deviation", "validation_pack": "Validation pack", "alarm": "Alarm", "tag_write": "Tag write", "cmms_work_order": "Work order", "batch": "Batch", "batch_phase": "Batch phase", "batch_recipe_version": "Recipe version", "nonconformity": "Nonconformity", "capa": "CAPA", "ot_risk": "OT risk", "nis2_document": "NIS2 document", "assessment": "Assessment"}
   },
   "haccp": {
     "title": "HACCP",
