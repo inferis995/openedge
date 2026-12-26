@@ -356,7 +356,7 @@ func (r *MQTTRoleReconciler) complete(ctx context.Context, scope mqtt.TenantScop
 			return err
 		}
 	}
-	if err := r.dynsec.EnsureOrgViewer(scope, n.viewer, n.viewerPass); err != nil {
+	if err = r.dynsec.EnsureOrgViewer(scope, n.viewer, n.viewerPass); err != nil {
 		return err
 	}
 	sealed, err := sealAll(n.pass, n.viewerPass)

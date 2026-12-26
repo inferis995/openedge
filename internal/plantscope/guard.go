@@ -171,30 +171,10 @@ func (s *Scope) narrowed(c *gin.Context, rule *Route) bool {
 // readRequest collects what the request names: named from the address (path
 // and query, and the objects they point at), inBody from the body.
 func (s *Scope) readRequest(c *gin.Context, rule *Route, named, inBody *refs) error {
-	ctx := c.Request.Context()
-	for _, p := range c.Params {
-		if k, ok := refKey(p.Key); ok {
-			if err := addList(named, k, p.Value); err != nil {
-				return err
-			}
-		}
-		if table := rule.Params[p.Key]; table != "" {
-			of := newRefs()
-			if err := s.addNamed(ctx, rule, table, p.Value, of); err != nil {
-				return err
-			}
-			if rule.Partly && (c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead) {
-				out, err := s.outside(ctx, of, false)
-				if err != nil {
-					return err
-				}
-				if !of.within(out) {
-					continue // the answer is cut
-				}
-			}
-			named.merge(of)
-		}
+	if err := s.readPath(c, rule, named); err != nil {
+		return err
 	}
+	ctx := c.Request.Context()
 	for key, values := range c.Request.URL.Query() {
 		for _, v := range values {
 			if k, ok := refKey(key); ok {
@@ -228,6 +208,35 @@ func (s *Scope) readRequest(c *gin.Context, rule *Route, named, inBody *refs) er
 	}
 	w.collect(doc, "", inBody)
 	return s.addBodyObjects(ctx, rule, doc, inBody)
+}
+
+// readPath collects what the parameters of the path name.
+func (s *Scope) readPath(c *gin.Context, rule *Route, named *refs) error {
+	ctx := c.Request.Context()
+	for _, p := range c.Params {
+		if k, ok := refKey(p.Key); ok {
+			if err := addList(named, k, p.Value); err != nil {
+				return err
+			}
+		}
+		if table := rule.Params[p.Key]; table != "" {
+			of := newRefs()
+			if err := s.addNamed(ctx, rule, table, p.Value, of); err != nil {
+				return err
+			}
+			if rule.Partly && (c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead) {
+				out, err := s.outside(ctx, of, false)
+				if err != nil {
+					return err
+				}
+				if !of.within(out) {
+					continue // the answer is cut
+				}
+			}
+			named.merge(of)
+		}
+	}
+	return nil
 }
 
 // addBodyObjects adds the objects the fields of rule.Body name, at any depth:
