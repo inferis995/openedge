@@ -80,16 +80,19 @@ Per ogni contatore nominato dalle regole:
    per il moltiplicatore del contatore. Un contatore in modo `power` usa
    l'integrale della potenza sul tempo in cui è nota, e se sotto il 95 % la
    riga dice quanta parte del periodo è.
-3. **Dati mancanti**: senza una delle due letture il consumo è **stimato**
-   con la media giornaliera dei 30 giorni precedenti per i giorni del periodo,
-   ed è segnalato come stima nel rendiconto, nelle righe e nel PDF. Senza
-   nemmeno quelle il consumo è zero, segnalato come "dati mancanti": si
-   aggiunge una lettura manuale e si ricalcola la bozza.
+3. **Dati mancanti**: un contatore letto l'ultima volta più di un giorno prima
+   della fine conta ciò che ha segnato fino a quella lettura, e i giorni che
+   restano sono **stimati** con la media giornaliera dei giorni noti, quelli
+   letti del periodo e i 30 prima. Senza nessuna lettura nel periodo tutto il
+   consumo è stimato con la media dei 30 giorni precedenti. La stima è
+   segnalata nel rendiconto, nelle righe e nel PDF. Con meno di 7 giorni noti
+   non c'è nulla da cui stimare: si conta ciò che è stato letto, o zero con
+   "dati mancanti"; si aggiunge una lettura manuale e si ricalcola la bozza.
 4. **Ripartizione per fasce**: con una tariffa a fasce, le quote di ogni
    fascia vengono dallo storico (quanto il contatore ha contato in ogni
    fascia, tagliata esattamente al suo bordo, sul calendario del sito con le
-   sue festività); senza dati a intervalli (o con un consumo
-   stimato) in proporzione alle ore di ogni fascia nel periodo. Le quote si
+   sue festività); senza dati a intervalli, e per i giorni
+   stimati, in proporzione alle ore di ogni fascia. Le quote si
    applicano al consumo dalle letture, che resta la grandezza di riferimento.
 
 Poi le regole (prima quelle per quote, poi superficie e consumi) danno a ogni

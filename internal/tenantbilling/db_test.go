@@ -253,8 +253,8 @@ func TestStatementLifecycle(t *testing.T) {
 	}
 }
 
-// A counter whose end reading is missing is estimated from the 30 days
-// before, and flagged.
+// A counter that was read last in the middle of the period: what it counted up
+// to there, and an estimate of the days after it, flagged.
 func TestMissingReadingIsEstimated(t *testing.T) {
 	conn := testDB(t)
 	ctx := context.Background()
@@ -283,9 +283,9 @@ func TestMissingReadingIsEstimated(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := list[0].Meters[0]
-	// 60 m³ over the 30 days before, one of them 25 hours long (the clocks
-	// went back on 25 October), times the 30 days of November.
-	want := round3(60 / (721.0 / 24) * 30)
+	// 18 m³ to the 10th, and 21 days at the average of those nine and of the 30
+	// before, one of them 25 hours long (the clocks went back on 25 October).
+	want := round3(18 + 78/(39+1.0/24)*21)
 	if m.Method != ConsEstimate || !m.Estimated || !list[0].Estimated || !near(m.Quantity, want) {
 		t.Fatalf("meter %+v", m)
 	}

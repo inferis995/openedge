@@ -226,6 +226,45 @@ func TestHandReadingsAroundDrops(t *testing.T) {
 	}
 }
 
+// 24 kWh a day in November; the shop opens in December and uses 240 a day, and
+// its gateway dies on the 11th at midnight. The ten days read are billed as
+// they were read, by band too, and the five that follow at the average.
+func TestReadingsBeforeAGatewayDied(t *testing.T) {
+	b := newBuilding(t, time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC))
+	b.meter("Shop", 4, "counter", nil)
+	v := 1000.0
+	for x := b.at(-30, 0, 0); !x.After(b.at(11, 0, 0)); x = x.Add(time.Hour) {
+		b.h.Put(4, x, v)
+		if v++; !x.Before(b.at(1, 0, 0)) {
+			v += 9
+		}
+	}
+	b.h.Refresh()
+	st := b.statement("2026-12-01", "2026-12-15")
+	m := st.Meters[0]
+	// 2400 read; 720 in the 30 days before.
+	rest := (2400.0 + 720) / 40 * 5
+	if !near(m.Quantity, 2400+rest) || m.Method != ConsEstimate || !m.Estimated || !m.End.At.Equal(b.at(11, 0, 0)) {
+		t.Fatalf("%+v", m)
+	}
+	if !strings.Contains(m.Note, "read up to 11/12/2026 00:00") || !strings.Contains(m.Note, "40 days") || m.Coverage != nil {
+		t.Errorf("note %q", m.Note)
+	}
+	// F1 is 11 hours of seven of the ten days read (the 8th is a holiday), and
+	// of three of the five that follow.
+	if !near(m.ByBand["F1"], 7*110+rest*3*11/120) {
+		t.Errorf("bands %+v", m.ByBand)
+	}
+
+	// With nothing to estimate from the rest is not counted, and it is said.
+	b.h.Exec(`DELETE FROM tag_history WHERE time < $1`, b.at(8, 0, 0))
+	b.h.Refresh()
+	m = b.statement("2026-12-08", "2026-12-15").Meters[0]
+	if !near(m.Quantity, 720) || !m.Estimated || m.Coverage == nil || !near(*m.Coverage, 0.375) || !strings.Contains(m.Note, "counted up to there") {
+		t.Errorf("%+v", m)
+	}
+}
+
 // Read every eight hours, at 6, 14 and 22: the registers at midnight and the
 // split by band are between two readings.
 func TestMeterReadEveryEightHours(t *testing.T) {
