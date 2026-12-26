@@ -18,7 +18,7 @@ import (
 // in the web interface, re-entering their password.
 
 var (
-	cmpOut, cmpFormat, cmpAction, cmpUser, cmpFrom, cmpTo, cmpFile, cmpRecordType, cmpRecordID, cmpMeanings, cmpTags, cmpStatus, cmpNote string
+	cmpOut, cmpFormat, cmpAction, cmpUser, cmpFrom, cmpTo, cmpFile, cmpRecordType, cmpRecordID, cmpMeanings, cmpTags, cmpStatus, cmpNote, cmpKind, cmpResult string
 	cmpLimit, cmpCCP                                                                                                                     int
 	cmpRequired, cmpTwoPerson, cmpRelease                                                                                                bool
 )
@@ -368,6 +368,25 @@ var complianceHACCPReadingCmd = &cobra.Command{
 	},
 }
 
+var complianceHACCPChecksCmd = &cobra.Command{
+	Use:   "checks",
+	Short: "Checks made on the control points: calibrations, record reviews, observations",
+	Run:   func(cmd *cobra.Command, args []string) { getJSON("/api/haccp/verifications") },
+}
+
+var complianceHACCPCheckCmd = &cobra.Command{
+	Use:   "check <ccp-id>",
+	Short: "Record a check on a control point (--kind record_review|calibration|observation|other --result ok|not_ok --note)",
+	Args:  cobra.ExactArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		id, err := strconv.Atoi(args[0])
+		if err != nil {
+			PrintError("ccp-id: %v", err)
+		}
+		postJSON("/api/haccp/verifications", map[string]interface{}{"ccp_id": id, "kind": cmpKind, "result": cmpResult, "note": cmpNote})
+	},
+}
+
 func init() {
 	complianceVerifyCmd.Flags().StringVar(&cmpFile, "anchor", "", "An anchor JSON kept outside the system, checked against the chain")
 	for _, c := range []*cobra.Command{complianceAuditCmd, complianceExportCmd} {
@@ -399,11 +418,14 @@ func init() {
 	complianceHACCPRecordsCmd.Flags().StringVar(&cmpFrom, "from", "", "From")
 	complianceHACCPRecordsCmd.Flags().StringVar(&cmpTo, "to", "", "To")
 	complianceHACCPReadingCmd.Flags().StringVar(&cmpNote, "note", "", "A note")
+	complianceHACCPCheckCmd.Flags().StringVar(&cmpKind, "kind", "record_review", "record_review, calibration, observation, other")
+	complianceHACCPCheckCmd.Flags().StringVar(&cmpResult, "result", "ok", "ok or not_ok")
+	complianceHACCPCheckCmd.Flags().StringVar(&cmpNote, "note", "", "What was found")
 
 	complianceRetentionCmd.AddCommand(complianceRetPoliciesCmd, complianceRetPolicySaveCmd, complianceRetRunCmd, complianceHoldsCmd,
 		complianceHoldCreateCmd, complianceHoldReleaseCmd, complianceArchivesCmd, complianceArchiveDownloadCmd, complianceArchiveVerifyCmd)
 	complianceHACCPCmd.AddCommand(complianceHACCPStatusCmd, complianceHACCPCCPsCmd, complianceHACCPSaveCmd, complianceHACCPDevCmd,
-		complianceHACCPRecordsCmd, complianceHACCPReadingCmd)
+		complianceHACCPRecordsCmd, complianceHACCPReadingCmd, complianceHACCPChecksCmd, complianceHACCPCheckCmd)
 	complianceCmd.AddCommand(complianceStatusCmd, complianceVerifyCmd, complianceAuditCmd, complianceExportCmd, complianceAnchorsCmd,
 		complianceAnchorCmd, complianceKeyCmd, complianceSignaturesCmd, complianceSigActionsCmd, complianceSigActionSetCmd,
 		complianceReviewsCmd, complianceRetentionCmd, complianceProofsCmd, complianceProofVerifyCmd, complianceValidationPackCmd,

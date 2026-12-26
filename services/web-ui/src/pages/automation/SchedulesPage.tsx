@@ -252,8 +252,8 @@ function ScheduleDetail({ id }: { id: number }) {
                         secondaryActions={<>
                             <Button variant="outline" onClick={() => apply.mutate()} disabled={apply.isPending || !s.now.in_force}>{t('auto.apply_now')}</Button>
                             {isAdmin && <MoreActions actions={[
-                                { id: 'edit', label: t('common.edit'), icon: Pencil, onSelect: () => setEditing(true) },
-                                { id: 'delete', label: t('common.delete'), icon: Trash2, destructive: true, separatorBefore: true, onSelect: () => void askDelete() },
+                                { id: 'edit', label: t('common.edit'), onSelect: () => setEditing(true) },
+                                { id: 'delete', label: t('common.delete'), destructive: true, separatorBefore: true, onSelect: () => void askDelete() },
                             ]} />}
                         </>}
                         actions={s.override

@@ -154,10 +154,10 @@ function SceneRow({ s, isAdmin, onEdit, onLog }: { s: Scene; isAdmin: boolean; o
     };
     const actions: (RowAction | false)[] = [
         s.active && { id: 'deactivate', label: t('auto.deactivate'), primary: true, disabled: deactivate.isPending, onSelect: () => deactivate.mutate() },
-        { id: 'activate', label: t(s.active ? 'auto.activate_again' : 'auto.activate'), icon: s.active ? Play : undefined, primary: !s.active, disabled: activate.isPending, onSelect: () => activate.mutate() },
-        { id: 'log', label: t('auto.log'), icon: History, onSelect: onLog },
-        isAdmin && { id: 'edit', label: t('common.edit'), icon: Pencil, onSelect: onEdit },
-        isAdmin && { id: 'delete', label: t('common.delete'), icon: Trash2, destructive: true, separatorBefore: true, onSelect: () => void (async () => {
+        { id: 'activate', label: t(s.active ? 'auto.activate_again' : 'auto.activate'), primary: !s.active, disabled: activate.isPending, onSelect: () => activate.mutate() },
+        { id: 'log', label: t('auto.log'), onSelect: onLog },
+        isAdmin && { id: 'edit', label: t('common.edit'), onSelect: onEdit },
+        isAdmin && { id: 'delete', label: t('common.delete'), destructive: true, separatorBefore: true, onSelect: () => void (async () => {
             if (await confirmAction({ title: t('auto.delete_scene', { name: s.name }), destructive: true })) del.mutate();
         })() },
     ];

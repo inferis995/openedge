@@ -172,8 +172,8 @@ function CalendarBlock({ c, year, isAdmin, onEdit }: { c: AutomationCalendar; ye
         return `${from.slice(0, 7) === to.slice(0, 7) ? show(from, { day: 'numeric' }) : show(from, { day: 'numeric', month: 'short' })} – ${end}`;
     };
     const actions: RowAction[] = [
-        { id: 'edit', label: t('common.edit'), icon: Pencil, onSelect: onEdit },
-        { id: 'delete', label: c.used_by > 0 ? t('auto.delete_in_use') : t('common.delete'), icon: Trash2, destructive: true, separatorBefore: true, disabled: c.used_by > 0, onSelect: () => void (async () => {
+        { id: 'edit', label: t('common.edit'), onSelect: onEdit },
+        { id: 'delete', label: c.used_by > 0 ? t('auto.delete_in_use') : t('common.delete'), destructive: true, separatorBefore: true, disabled: c.used_by > 0, onSelect: () => void (async () => {
             if (await confirmAction({ title: t('auto.delete_calendar', { name: c.name }), destructive: true })) del.mutate();
         })() },
     ];
