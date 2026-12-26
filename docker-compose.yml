@@ -211,6 +211,10 @@ services:
       # and the cloud metadata service never. The SaaS overlays set it true.
       OPENEDGE_OUTBOUND_BLOCK_PRIVATE: ${OPENEDGE_OUTBOUND_BLOCK_PRIVATE:-false}
       OPENEDGE_OUTBOUND_ALLOW: ${OPENEDGE_OUTBOUND_ALLOW:-}
+      # Where browsers reach OpenEdge: the links in the emails and of the
+      # sign-in (.env.example). Unset, those of the emails use the first of
+      # ALLOWED_ORIGINS.
+      OPENEDGE_PUBLIC_URL: ${OPENEDGE_PUBLIC_URL:-}
       MQTT_PUBLIC_HOST: ${PUBLIC_HOST:-localhost}
       MQTT_PUBLIC_PORT: ${MQTT_PUBLIC_PORT:-18830}
       PORT: ${PORT:-8081}

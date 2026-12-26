@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net/smtp"
+	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // smtpCfg holds just the fields needed to send transactional email.
@@ -72,12 +74,7 @@ If you did not request this, you can safely ignore this email.
 Your password will not be changed.
 `, username, resetURL)
 
-	msg := fmt.Sprintf(
-		"From: %s\r\nTo: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s",
-		cfg.from, recipientEmail, subject, body,
-	)
-
-	if sendErr := cfg.send(recipientEmail, []byte(msg)); sendErr != nil {
+	if sendErr := cfg.send(recipientEmail, subject, body); sendErr != nil {
 		slog.Error("password reset email send failed", "recipient", recipientEmail, "err", sendErr)
 	} else {
 		slog.Info("password reset email sent", "recipient", recipientEmail)
@@ -105,20 +102,40 @@ Click the link below to create your account (valid for 7 days):
 If you did not expect this invitation, ignore this email.
 `, inviteURL)
 
-	msg := fmt.Sprintf(
-		"From: %s\r\nTo: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s",
-		cfg.from, recipientEmail, subject, body,
-	)
-
-	if sendErr := cfg.send(recipientEmail, []byte(msg)); sendErr != nil {
+	if sendErr := cfg.send(recipientEmail, subject, body); sendErr != nil {
 		slog.Error("invite email send failed", "recipient", recipientEmail, "err", sendErr)
 	} else {
 		slog.Info("invite email sent", "recipient", recipientEmail)
 	}
 }
 
+// PublicLink is the address of a page of the interface, for whoever reads it
+// outside a browser: OPENEDGE_PUBLIC_URL, else https://PUBLIC_HOST, else the
+// first of ALLOWED_ORIGINS, which are the addresses browsers use. Never what a
+// request says: whoever asks for somebody else's password reset would choose
+// where the link goes.
+func PublicLink(path string) string {
+	base := strings.TrimSpace(os.Getenv("OPENEDGE_PUBLIC_URL"))
+	if base == "" {
+		if host := strings.TrimSpace(os.Getenv("PUBLIC_HOST")); host != "" {
+			base = "https://" + host
+		}
+	}
+	if base == "" {
+		first, _, _ := strings.Cut(os.Getenv("ALLOWED_ORIGINS"), ",")
+		if base = strings.TrimSpace(first); base == "" || base == "*" {
+			base = "http://localhost:3000"
+		}
+	}
+	return strings.TrimRight(base, "/") + path
+}
+
 // send delivers one message, within smtpSessionTimeout.
-func (c *smtpCfg) send(to string, msg []byte) error {
+func (c *smtpCfg) send(to, subject, body string) error {
+	msg, err := buildMIME(c.from, []string{to}, subject, body, nil, time.Now())
+	if err != nil {
+		return err
+	}
 	ch := &emailChannel{host: c.host, port: c.port, username: c.username, password: c.password,
 		from: c.from, to: []string{to}, useTLS: c.useTLS}
 	return ch.sendSMTP(context.Background(), fmt.Sprintf("%s:%d", c.host, c.port),

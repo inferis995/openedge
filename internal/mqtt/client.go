@@ -398,7 +398,8 @@ func (c *Client) publish(topic string, payload interface{}, qos byte, retained, 
 		case strings.HasPrefix(topic, "$CONTROL/"):
 			// The broker's logins are set through it: passwords.
 		case logIt:
-			log.Printf("[MQTT] Published to topic %s (QoS=%d, retained=%t): %v", topic, qos, retained, payload)
+			// Not what: a payload can be a configuration, with its passwords.
+			log.Printf("[MQTT] Published to topic %s (QoS=%d, retained=%t)", topic, qos, retained)
 		}
 		return nil
 	}

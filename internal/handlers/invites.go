@@ -5,9 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
-	"fmt"
 	"net/http"
-	"os"
 	"strconv"
 	"time"
 
@@ -97,12 +95,13 @@ func (h *InvitesHandler) Create(c *gin.Context) {
 
 	var id int
 	var expiresAt time.Time
+	var email string
 	insertQ := `
 		INSERT INTO user_invites (org_id, email, role, token, created_by)
 		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, expires_at`
+		RETURNING id, expires_at, email`
 	err = h.db.QueryRowContext(c.Request.Context(), insertQ, orgID, req.Email, req.Role, token, callerID).
-		Scan(&id, &expiresAt)
+		Scan(&id, &expiresAt, &email)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create invite"})
 		return
@@ -111,12 +110,7 @@ func (h *InvitesHandler) Create(c *gin.Context) {
 	// Send invite email in background — failure is non-fatal; the caller
 	// still gets the token so they can share the link manually.
 	bg.Go("invite email", func() {
-		host := os.Getenv("PUBLIC_HOST")
-		if host == "" {
-			host = "localhost:3000"
-		}
-		inviteURL := fmt.Sprintf("https://%s/accept-invite?token=%s", host, token)
-		notifications.SendInviteEmail(h.db, req.Email, inviteURL)
+		notifications.SendInviteEmail(h.db, email, notifications.PublicLink("/accept-invite?token="+token))
 	})
 
 	c.JSON(http.StatusCreated, InviteResponse{

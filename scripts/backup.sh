@@ -76,7 +76,8 @@ TMP="${OUT_DIR}/.$(basename "$FINAL").partial"
 ERRORS=$(mktemp)
 umask 077
 GIVE_WAY=""
-trap '[ -z "$GIVE_WAY" ] || kill "$GIVE_WAY" 2>/dev/null || true; rm -f "$TMP" "$TMP.sha256" "$ERRORS"' EXIT
+HELD=$(mktemp)
+trap '[ -z "$GIVE_WAY" ] || kill "$GIVE_WAY" 2>/dev/null || true; rm -f "$TMP" "$TMP.sha256" "$ERRORS" "$HELD"' EXIT
 # Leftovers of a run that was killed.
 find "$OUT_DIR" -maxdepth 1 -type f -name '.openedge_*.partial' -mmin +1440 -delete
 
@@ -109,11 +110,52 @@ give_way() {
 give_way > /dev/null 2>&1 < /dev/null &
 GIVE_WAY=$!
 
-if ! docker exec -e PGAPPNAME=openedge-backup-dump "$PG" pg_dump -U "$PGUSER" -d "$PGDB" --no-owner --no-privileges 2> "$ERRORS" |
+# hold_snapshot sets SNAPSHOT, the moment the dump shows. pg_dump alone takes its
+# snapshot first and locks the tables after, and a chunk of the history that TimescaleDB
+# compresses in between is in neither of its two tables for it: days missing, without an
+# error. Here the tables are locked first (as internal/backup/snapshot.go does). A
+# session of its own holds both until descriptor 8 is closed.
+hold_snapshot() {
+    local try i from="FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE c.relkind IN ('r', 'p') AND c.relpersistence <> 't'
+        AND n.nspname <> 'information_schema' AND n.nspname !~ '^pg_'"
+    for ((try = 0; try < 20; try++)); do
+        : > "$HELD"
+        exec 8> >({
+            docker exec -i -e PGAPPNAME=openedge-backup-dump "$PG" \
+                psql -X -q -A -t -v ON_ERROR_STOP=1 -U "$PGUSER" -d "$PGDB" || true
+            echo ended
+        } > "$HELD" 2>&1)
+        cat >&8 <<SQL
+SET statement_timeout = 0;
+SET lock_timeout = '10min';
+SET idle_in_transaction_session_timeout = 0;
+SELECT string_agg(format('ONLY %I.%I', n.nspname, c.relname), ', ' ORDER BY c.oid) AS tables, array_agg(c.oid) AS oids ${from} \gset
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+LOCK TABLE :tables IN ACCESS SHARE MODE;
+SELECT 'snapshot ' || pg_export_snapshot() || CASE WHEN EXISTS (SELECT 1 ${from} AND c.oid <> ALL (:'oids'::oid[])) THEN ' again' ELSE '' END;
+SQL
+        for ((i = 0; i < 6200; i++)); do
+            ! grep -qE '^(snapshot .*|ended)$' "$HELD" || break
+            sleep 0.1
+        done
+        SNAPSHOT=$(sed -n 's/^snapshot \([^ ]*\)$/\1/p' "$HELD" | tr -d '\r')
+        [ -z "$SNAPSHOT" ] || return 0
+        exec 8>&-
+        # A table that was made or dropped meanwhile: again.
+        grep -qE ' again$|does not exist' "$HELD" || break
+    done
+    die "the tables could not be locked for the dump: $(tr '\n' ' ' < "$HELD")"
+}
+SNAPSHOT=""
+hold_snapshot
+
+if ! docker exec -e PGAPPNAME=openedge-backup-dump "$PG" pg_dump -U "$PGUSER" -d "$PGDB" --no-owner --no-privileges --snapshot="$SNAPSHOT" 2> "$ERRORS" |
     whole | gzip -6 | encrypt > "$TMP"; then
     cat "$ERRORS" >&2
     die "the dump did not complete. No backup was written and no old one was deleted."
 fi
+exec 8>&-
 kill "$GIVE_WAY" 2>/dev/null || true
 wait "$GIVE_WAY" 2>/dev/null || true
 GIVE_WAY=""
