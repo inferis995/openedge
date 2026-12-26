@@ -55,10 +55,12 @@ func noteCaller(c *gin.Context) (history.Caller, bool) {
 // @Tags history
 // @Produce json
 // @Param X-Organization-ID header int false "Organization"
-// @Param start query string true "As in /api/history/query"
-// @Param end query string true "As in /api/history/query"
+// @Param start query string false "As in /api/history/query"
+// @Param end query string false "As in /api/history/query"
+// @Param tz query string false "IANA time zone of start and end (default: UTC)"
 // @Param tag_ids query string false "Tag ids, separated by commas; left out: the notes of every tag"
 // @Success 200 {array} TrendNote
+// @Failure 400 {object} map[string]string
 // @Router /api/history/notes [get]
 func (h *HistoryHandler) ListNotes(c *gin.Context) {
 	who, ok := noteCaller(c)
@@ -172,6 +174,7 @@ func (h *HistoryHandler) note(c *gin.Context, who history.Caller) (r trendNoteRe
 // @Param X-Organization-ID header int false "Organization"
 // @Param note body trendNoteRequest true "Note: start (epoch ms) and body, and end and tag_id when it has them"
 // @Success 201 {object} map[string]int
+// @Failure 400 {object} map[string]string
 // @Router /api/history/notes [post]
 func (h *HistoryHandler) CreateNote(c *gin.Context) {
 	who, ok := noteCaller(c)
@@ -223,9 +226,13 @@ func (h *HistoryHandler) mine(c *gin.Context, who history.Caller) (int, bool) {
 // @Tags history
 // @Accept json
 // @Produce json
+// @Param X-Organization-ID header int false "Organization"
 // @Param id path int true "Note"
-// @Param note body trendNoteRequest true "Note"
+// @Param note body trendNoteRequest true "The whole note, as when it is written"
 // @Success 200 {object} map[string]int
+// @Failure 400 {object} map[string]string
+// @Failure 403 {object} map[string]string
+// @Failure 404 {object} map[string]string
 // @Router /api/history/notes/{id} [put]
 func (h *HistoryHandler) UpdateNote(c *gin.Context) {
 	who, ok := noteCaller(c)
@@ -253,8 +260,11 @@ func (h *HistoryHandler) UpdateNote(c *gin.Context) {
 //
 // @Summary Delete a note on the trends
 // @Tags history
+// @Param X-Organization-ID header int false "Organization"
 // @Param id path int true "Note"
 // @Success 204
+// @Failure 403 {object} map[string]string
+// @Failure 404 {object} map[string]string
 // @Router /api/history/notes/{id} [delete]
 func (h *HistoryHandler) DeleteNote(c *gin.Context) {
 	who, ok := noteCaller(c)

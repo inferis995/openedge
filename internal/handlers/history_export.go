@@ -22,7 +22,7 @@ import (
 // an error, not a file that ends early and looks complete.
 //
 // @Summary Export the history
-// @Description A CSV file or an Excel workbook of the readings as they were stored, or of values calculated over intervals. The workbook also has the period and time zone, the statistics of each tag, the interruptions and a chart. A file that would be too big is refused with the number of rows (422). lang=it writes CSV as Excel reads it in Italy (semicolon, decimal comma); separator, decimal and times change it.
+// @Description A CSV file or an Excel workbook of the readings as they were stored, or of values calculated over intervals. The workbook also has the period and time zone, the statistics of each tag, the interruptions and a chart. A file that would be too big is refused with the number of rows (422). lang=it writes CSV as Excel reads it in Italy (semicolon, decimal comma); separator, decimal and times change it. Needs the permission to export data. Two files are made at a time: a third waits 30 seconds, then 503.
 // @Tags history
 // @Accept json
 // @Produce text/csv
@@ -35,6 +35,7 @@ import (
 // @Param format query string false "csv or xlsx"
 // @Param interval query string false "15m, 1h, 1d…: calculated values; left out: the readings"
 // @Param functions query string false "As in /api/history/query"
+// @Param line query string false "linear or step, in place of the tag's own"
 // @Param layout query string false "wide (a column per tag) or long (a row per tag and instant)"
 // @Param labels query bool false "Names of the states in place of their numbers (default true)"
 // @Param separator query string false "comma, semicolon or tab"
@@ -42,6 +43,7 @@ import (
 // @Param times query string false "iso or local"
 // @Param lang query string false "it or en"
 // @Success 200 {file} file
+// @Header 200 {integer} X-Rows "Rows of the file"
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string
 // @Failure 422 {object} map[string]string

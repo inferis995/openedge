@@ -59,6 +59,7 @@ func TestToolsListOffersOrgID(t *testing.T) {
 			Name        string `json:"name"`
 			InputSchema struct {
 				Properties map[string]interface{} `json:"properties"`
+				Required   json.RawMessage        `json:"required"`
 			} `json:"inputSchema"`
 		} `json:"tools"`
 	}
@@ -69,6 +70,9 @@ func TestToolsListOffersOrgID(t *testing.T) {
 		_, has := tool.InputSchema.Properties["org_id"]
 		if orgFreeTools[tool.Name] == has && tool.Name != "fleet_restart" {
 			t.Errorf("%s: org_id offered=%v", tool.Name, has)
+		}
+		if string(tool.InputSchema.Required) == "null" {
+			t.Errorf(`%s: "required": null is not valid JSON Schema`, tool.Name)
 		}
 	}
 }

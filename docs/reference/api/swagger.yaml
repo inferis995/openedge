@@ -1,4 +1,352 @@
 definitions:
+  github_com_ralph_industrial-edge-middleware_internal_history.Analysis:
+    properties:
+      average:
+        type: number
+      bad_readings:
+        type: integer
+      bad_seconds:
+        type: integer
+      code:
+        description: its address on the gateway
+        type: string
+      data_type:
+        type: string
+      decimals:
+        type: integer
+      delta:
+        type: number
+      first:
+        allOf:
+        - $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Reading'
+        description: the value the window begins with, or the first in it
+      good_seconds:
+        type: integer
+      histogram:
+        $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Histogram'
+      historize:
+        type: boolean
+      id:
+        type: integer
+      increase:
+        type: number
+      integral:
+        type: number
+      known_seconds:
+        description: of the window up to now, with a good or a bad value
+        type: integer
+      last:
+        allOf:
+        - $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Reading'
+        description: the last reading there is
+      limits:
+        items:
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Beyond'
+        type: array
+      line:
+        allOf:
+        - $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Line'
+        description: Line is how the value goes from one reading to the next.
+      longest_silence_seconds:
+        description: LongestSilence is the longest time without a reading, in seconds.
+        type: integer
+      max:
+        type: number
+      max_at:
+        type: integer
+      min:
+        type: number
+      min_at:
+        type: integer
+      name:
+        type: string
+      path:
+        description: site / area / gateway
+        type: string
+      percent_good:
+        description: PercentGood is the part of the window (up to now) with a usable
+          value.
+        type: number
+      percentiles:
+        additionalProperties:
+          format: float64
+          type: number
+        description: 'Percentiles: the value it was below for that part of the time.'
+        type: object
+      r2:
+        type: number
+      range:
+        type: number
+      range_max:
+        type: number
+      range_min:
+        description: The engineering range, when the tag is scaled.
+        type: number
+      readings:
+        description: good ones
+        type: integer
+      sample_average:
+        type: number
+      slope_per_hour:
+        description: |-
+          Slope is how much the value goes up in an hour (least squares), R2 how
+          well a straight line describes it.
+        type: number
+      source:
+        description: as in Series
+        type: string
+      states:
+        description: States is the time in each value, for tags whose values are states.
+        items:
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.State'
+        type: array
+      stddev:
+        type: number
+      trace:
+        description: Trace is the average over the common intervals of the answer.
+        items:
+          type: number
+        type: array
+      uncertain_readings:
+        type: integer
+      unit:
+        type: string
+      value_labels:
+        $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ValueLabels'
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_history.Beyond:
+    properties:
+      above:
+        description: beyond it means above it
+        type: boolean
+      longest_seconds:
+        type: number
+      name:
+        type: string
+      percent:
+        type: number
+      seconds:
+        type: number
+      times:
+        description: how many times it went there
+        type: integer
+      value:
+        type: number
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_history.Correlation:
+    properties:
+      a:
+        type: integer
+      b:
+        type: integer
+      best_lag_seconds:
+        description: |-
+          BestLag is by how many seconds B follows A when they are most alike
+          (negative: comes before), BestR the correlation there.
+        type: integer
+      best_r:
+        type: number
+      points:
+        type: integer
+      r:
+        description: R at no shift.
+        type: number
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_history.Histogram:
+    properties:
+      edges:
+        items:
+          type: number
+        type: array
+      hours:
+        items:
+          type: number
+        type: array
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_history.Line:
+    enum:
+    - step
+    - linear
+    type: string
+    x-enum-comments:
+      Linear: straight to the next reading
+      Step: held until the next reading
+    x-enum-descriptions:
+    - held until the next reading
+    - straight to the next reading
+    x-enum-varnames:
+    - Step
+    - Linear
+  github_com_ralph_industrial-edge-middleware_internal_history.Mode:
+    enum:
+    - auto
+    - raw
+    - interval
+    type: string
+    x-enum-varnames:
+    - Auto
+    - Raw
+    - Intervals
+  github_com_ralph_industrial-edge-middleware_internal_history.Reading:
+    properties:
+      quality:
+        description: 0 good, 1 uncertain, 2 bad
+        type: integer
+      time:
+        description: epoch ms
+        type: integer
+      value:
+        type: number
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_history.Report:
+    properties:
+      correlations:
+        items:
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Correlation'
+        type: array
+      end:
+        type: integer
+      interval:
+        description: of the traces
+        type: string
+      start:
+        type: integer
+      tags:
+        items:
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Analysis'
+        type: array
+      times:
+        items:
+          type: integer
+        type: array
+      tz:
+        type: string
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_history.Series:
+    properties:
+      after:
+        allOf:
+        - $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Reading'
+        description: |-
+          After is the first reading after the window, towards which a straight
+          line goes.
+      before:
+        allOf:
+        - $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Reading'
+        description: 'Before is the last reading before the window: the value it begins
+          with.'
+      code:
+        description: its address on the gateway
+        type: string
+      columns:
+        additionalProperties:
+          items:
+            type: number
+          type: array
+        description: |-
+          Columns: "value" for readings; "value", "min" and "max" for a chart's
+          intervals; the functions asked for otherwise. null: no usable value.
+        type: object
+      data_type:
+        type: string
+      decimals:
+        type: integer
+      historize:
+        type: boolean
+      id:
+        type: integer
+      interval:
+        type: string
+      known_until:
+        description: |-
+          KnownUntil is the instant up to which the last value holds: the end of
+          the window, or now.
+        type: integer
+      line:
+        allOf:
+        - $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Line'
+        description: Line is how the value goes from one reading to the next.
+      mode:
+        allOf:
+        - $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Mode'
+        description: raw or interval
+      name:
+        type: string
+      next:
+        type: integer
+      path:
+        description: site / area / gateway
+        type: string
+      quality:
+        description: |-
+          Quality of the readings: 0 good, 1 uncertain, 2 bad. Left out when all
+          are good.
+        items:
+          type: integer
+        type: array
+      range_max:
+        type: number
+      range_min:
+        description: The engineering range, when the tag is scaled.
+        type: number
+      source:
+        description: |-
+          Source is what was read: "raw", or the coarsest rollup ("1m", "1h",
+          "1d"), whose figures are close but not to the last reading.
+        type: string
+      texts:
+        description: 'Texts are the values of a STRING tag: a value is an index in
+          it.'
+        items:
+          type: string
+        type: array
+      times:
+        description: |-
+          Times are the instants of the readings, or the beginnings of the
+          intervals (epoch ms).
+        items:
+          type: integer
+        type: array
+      truncated:
+        description: |-
+          Truncated: there are more readings than the limit; the next page
+          begins at Next.
+        type: boolean
+      unit:
+        type: string
+      value_labels:
+        $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ValueLabels'
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_history.Span:
+    properties:
+      first:
+        description: epoch ms
+        type: integer
+      last:
+        $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Reading'
+      tag_id:
+        type: integer
+      text:
+        description: the last value of a STRING tag
+        type: string
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_history.State:
+    properties:
+      entries:
+        description: how many times it went there
+        type: integer
+      label:
+        type: string
+      longest_seconds:
+        type: number
+      percent:
+        description: of the time with a usable value
+        type: number
+      seconds:
+        type: number
+      value:
+        type: number
+    type: object
   github_com_ralph_industrial-edge-middleware_internal_models.AlarmDefinition:
     properties:
       ack_comment_required:
@@ -154,6 +502,15 @@ definitions:
         type: boolean
       historize_deadband:
         type: number
+      historize_max_interval_s:
+        type: integer
+      historize_min_interval_ms:
+        type: integer
+      historize_mode:
+        description: |-
+          How its readings are stored (historize.go). HistorizeMaxIntervalS is
+          nil for the installation's setting.
+        type: string
       id:
         type: integer
       invert:
@@ -182,6 +539,11 @@ definitions:
         type: number
       sort_order:
         type: number
+      trend_line:
+        description: |-
+          TrendLine is how its value is drawn between two readings: auto, linear
+          or step.
+        type: string
       value_labels:
         allOf:
         - $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ValueLabels'
@@ -337,6 +699,14 @@ definitions:
         type: boolean
       historize_deadband:
         type: number
+      historize_max_interval_s:
+        description: 'null: the installation''s'
+        type: integer
+      historize_min_interval_ms:
+        type: integer
+      historize_mode:
+        description: 'How its readings are stored: see models.Tag.'
+        type: string
       invert:
         type: boolean
       json_path:
@@ -357,6 +727,8 @@ definitions:
         type: number
       scaling_raw_min:
         type: number
+      trend_line:
+        type: string
     required:
     - alias
     - code
@@ -410,59 +782,22 @@ definitions:
       zero_based:
         type: boolean
     type: object
-  internal_handlers.HistoryDataPoint:
-    properties:
-      max:
-        type: number
-      min:
-        description: |-
-          The bucket's extremes, when the point stands for several samples: the
-          chart draws them as an envelope, so a spike averaged away still shows.
-        type: number
-      quality:
-        type: integer
-      sample_count:
-        description: Points aggregated into this bucket
-        type: integer
-      source:
-        description: '"raw", "1m", "1h", "1d"'
-        type: string
-      timestamp:
-        type: integer
-      value:
-        description: nil = gap in chart
-        type: number
-    type: object
   internal_handlers.HistoryEvent:
     properties:
+      gateway_id:
+        type: integer
       message:
         type: string
       source:
-        description: gateway name or id
+        description: the gateway's name
         type: string
       status:
         type: string
       timestamp:
+        description: epoch ms
         type: integer
       type:
-        description: connection, alert
         type: string
-    type: object
-  internal_handlers.HistoryResponse:
-    properties:
-      auto_interval:
-        description: Whether interval was auto-selected
-        type: boolean
-      data:
-        items:
-          $ref: '#/definitions/internal_handlers.HistoryDataPoint'
-        type: array
-      source:
-        description: Which aggregate level was used
-        type: string
-      total_points:
-        description: Number of data points returned
-        type: integer
     type: object
   internal_handlers.Organization:
     properties:
@@ -503,26 +838,69 @@ definitions:
           $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_selfcheck.Problem'
         type: array
     type: object
-  internal_handlers.TagStatsResponse:
+  internal_handlers.TagStorage:
     properties:
-      avg_value:
+      code:
+        type: string
+      data_type:
+        type: string
+      deadband:
+        description: in the tag's unit
         type: number
-      first_timestamp:
+      historize:
+        type: boolean
+      id:
         type: integer
-      first_value:
-        type: number
-      last_timestamp:
+      last_at:
+        description: epoch ms of the last reading stored
         type: integer
-      last_value:
-        type: number
-      max_value:
-        type: number
-      min_value:
-        type: number
-      sample_count:
+      line:
+        $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Line'
+      max_interval_s:
+        description: |-
+          MaxIntervalS: at least this often while readings arrive, even if they
+          do not change. null: the installation's; 0: only when they change.
         type: integer
-      std_dev:
-        type: number
+      min_interval_ms:
+        description: 'MinIntervalMs: never more often than this; 0: no limit.'
+        type: integer
+      mode:
+        description: |-
+          Mode: change (when it moves by more than the deadband), all (every
+          reading that arrives) or interval (one each min_interval).
+        type: string
+      name:
+        type: string
+      path:
+        type: string
+      readings_24h:
+        type: integer
+      trend_line:
+        description: 'TrendLine: auto, linear or step; Line is what auto comes to.'
+        type: string
+      unit:
+        type: string
+    type: object
+  internal_handlers.TrendNote:
+    properties:
+      body:
+        type: string
+      created_by:
+        type: string
+      editable:
+        description: 'Editable: the caller wrote it, or is an administrator.'
+        type: boolean
+      end:
+        type: integer
+      id:
+        type: integer
+      start:
+        description: epoch ms
+        type: integer
+      tag_id:
+        type: integer
+      updated_at:
+        type: string
     type: object
   internal_handlers.UpdateAreaRequest:
     properties:
@@ -606,6 +984,14 @@ definitions:
         type: boolean
       historize_deadband:
         type: number
+      historize_max_interval_s:
+        description: 'null: the installation''s'
+        type: integer
+      historize_min_interval_ms:
+        type: integer
+      historize_mode:
+        description: 'How its readings are stored: see models.Tag.'
+        type: string
       invert:
         type: boolean
       json_path:
@@ -623,6 +1009,8 @@ definitions:
         type: number
       scaling_raw_min:
         type: number
+      trend_line:
+        type: string
       value_labels:
         allOf:
         - $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ValueLabels'
@@ -633,6 +1021,90 @@ definitions:
       value: {}
     required:
     - value
+    type: object
+  internal_handlers.historyAnswer:
+    properties:
+      end:
+        type: integer
+      now:
+        description: 'the server''s clock: a chart''s live edge'
+        type: integer
+      series:
+        items:
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Series'
+        type: array
+      start:
+        description: epoch ms
+        type: integer
+      tz:
+        type: string
+    type: object
+  internal_handlers.historyRange:
+    properties:
+      first:
+        description: epoch ms, of all the tags
+        type: integer
+      last:
+        type: integer
+      tags:
+        items:
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Span'
+        type: array
+    type: object
+  internal_handlers.storageAnswer:
+    properties:
+      default_max_interval_s:
+        description: What applies to the whole installation.
+        type: integer
+      historized:
+        type: integer
+      readings_24h:
+        description: of all the tags that match
+        type: integer
+      retention_days:
+        description: '0: for ever'
+        type: integer
+      tags:
+        items:
+          $ref: '#/definitions/internal_handlers.TagStorage'
+        type: array
+      total:
+        type: integer
+    type: object
+  internal_handlers.storageChange:
+    properties:
+      deadband:
+        type: number
+      historize:
+        type: boolean
+      max_interval_s:
+        description: 'null: the installation''s'
+        type: integer
+      min_interval_ms:
+        type: integer
+      mode:
+        type: string
+      tag_ids:
+        items:
+          type: integer
+        type: array
+      trend_line:
+        type: string
+    type: object
+  internal_handlers.trendNoteRequest:
+    properties:
+      body:
+        type: string
+      end:
+        type: integer
+      start:
+        description: epoch ms
+        type: integer
+      tag_id:
+        type: integer
+    required:
+    - body
+    - start
     type: object
 info:
   contact: {}
@@ -1397,54 +1869,55 @@ paths:
       summary: Test gateway connection
       tags:
       - gateways
-  /api/history:
+  /api/history/analysis:
     get:
       consumes:
       - application/json
-      description: Query historical data for a tag from PostgreSQL with automatic
-        aggregate selection
+      description: 'For each tag: average, standard deviation and percentiles weighted
+        by time, extremes and when they were, change, counter increase, integral,
+        slope, time in each state, time beyond each alarm threshold, part of the time
+        with a usable value, longest silence. For several tags also how they move
+        together (correlation, and the delay at which it is highest). The body of
+        a POST can also have limits of its own, up to 20 for a tag: {"limits":{"12":[{"name":"warm","value":60,"above":true}]}}.'
       parameters:
-      - description: Organization ID
+      - description: Organization
         in: header
         name: X-Organization-ID
-        required: true
         type: integer
-      - description: Tag ID
+      - description: Tag ids, separated by commas (up to 50)
         in: query
-        name: tag_id
+        name: tag_ids
         required: true
-        type: integer
-      - description: Start time (ISO 8601)
+        type: string
+      - description: As in /api/history/query
         in: query
         name: start
-        required: true
         type: string
-      - description: End time (ISO 8601)
+      - description: As in /api/history/query
         in: query
         name: end
-        required: true
         type: string
-      - description: Aggregation function (mean, max, min, last)
+      - description: IANA time zone
         in: query
-        name: agg
+        name: tz
         type: string
-      - description: Aggregation interval (e.g., 1m, 5m, 1h, 1d)
+      - description: Bars of the histogram (default 24)
         in: query
-        name: interval
+        name: bins
+        type: integer
+      - description: linear or step, in place of the tag's own
+        in: query
+        name: line
         type: string
-      - description: Include statistics in response
-        in: query
-        name: stats
-        type: boolean
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/internal_handlers.HistoryResponse'
+            $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Report'
         "400":
-          description: Invalid request
+          description: Bad Request
           schema:
             additionalProperties:
               type: string
@@ -1455,36 +1928,387 @@ paths:
             additionalProperties:
               type: string
             type: object
-        "500":
-          description: Server error
+        "422":
+          description: Unprocessable Entity
           schema:
             additionalProperties:
               type: string
             type: object
-      summary: Query historical data
+      summary: Analyze the history
+      tags:
+      - history
+    post:
+      consumes:
+      - application/json
+      description: 'For each tag: average, standard deviation and percentiles weighted
+        by time, extremes and when they were, change, counter increase, integral,
+        slope, time in each state, time beyond each alarm threshold, part of the time
+        with a usable value, longest silence. For several tags also how they move
+        together (correlation, and the delay at which it is highest). The body of
+        a POST can also have limits of its own, up to 20 for a tag: {"limits":{"12":[{"name":"warm","value":60,"above":true}]}}.'
+      parameters:
+      - description: Organization
+        in: header
+        name: X-Organization-ID
+        type: integer
+      - description: Tag ids, separated by commas (up to 50)
+        in: query
+        name: tag_ids
+        required: true
+        type: string
+      - description: As in /api/history/query
+        in: query
+        name: start
+        type: string
+      - description: As in /api/history/query
+        in: query
+        name: end
+        type: string
+      - description: IANA time zone
+        in: query
+        name: tz
+        type: string
+      - description: Bars of the histogram (default 24)
+        in: query
+        name: bins
+        type: integer
+      - description: linear or step, in place of the tag's own
+        in: query
+        name: line
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Report'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Analyze the history
       tags:
       - history
   /api/history/events:
     get:
-      consumes:
-      - application/json
-      description: Query system events (connections, etc.) from PostgreSQL - only
-        for existing gateways
+      description: Connections and disconnections of the gateways over a period, oldest
+        first. When there are more than the limit, the most recent ones are returned
+        and the X-Truncated header is set.
       parameters:
-      - description: Organization ID
+      - description: Organization
         in: header
         name: X-Organization-ID
-        required: true
         type: integer
-      - description: Start time (ISO 8601)
+      - description: As in /api/history/query
         in: query
         name: start
-        required: true
         type: string
-      - description: End time (ISO 8601)
+      - description: As in /api/history/query
         in: query
         name: end
+        type: string
+      - description: 'IANA time zone of start and end (default: UTC)'
+        in: query
+        name: tz
+        type: string
+      - description: Of one gateway
+        in: query
+        name: gateway_id
+        type: integer
+      - description: Up to 5000 (the default)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Truncated:
+              description: true when there are more than the limit
+              type: string
+          schema:
+            items:
+              $ref: '#/definitions/internal_handlers.HistoryEvent'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Gateway events
+      tags:
+      - history
+  /api/history/export:
+    get:
+      consumes:
+      - application/json
+      description: 'A CSV file or an Excel workbook of the readings as they were stored,
+        or of values calculated over intervals. The workbook also has the period and
+        time zone, the statistics of each tag, the interruptions and a chart. A file
+        that would be too big is refused with the number of rows (422). lang=it writes
+        CSV as Excel reads it in Italy (semicolon, decimal comma); separator, decimal
+        and times change it. Needs the permission to export data. Two files are made
+        at a time: a third waits 30 seconds, then 503.'
+      parameters:
+      - description: Organization
+        in: header
+        name: X-Organization-ID
+        type: integer
+      - description: Tag ids, separated by commas (up to 200)
+        in: query
+        name: tag_ids
         required: true
+        type: string
+      - description: As in /api/history/query
+        in: query
+        name: start
+        type: string
+      - description: As in /api/history/query
+        in: query
+        name: end
+        type: string
+      - description: 'IANA time zone of the times (default: the plant''s)'
+        in: query
+        name: tz
+        type: string
+      - description: csv or xlsx
+        in: query
+        name: format
+        type: string
+      - description: '15m, 1h, 1d…: calculated values; left out: the readings'
+        in: query
+        name: interval
+        type: string
+      - description: As in /api/history/query
+        in: query
+        name: functions
+        type: string
+      - description: linear or step, in place of the tag's own
+        in: query
+        name: line
+        type: string
+      - description: wide (a column per tag) or long (a row per tag and instant)
+        in: query
+        name: layout
+        type: string
+      - description: Names of the states in place of their numbers (default true)
+        in: query
+        name: labels
+        type: boolean
+      - description: comma, semicolon or tab
+        in: query
+        name: separator
+        type: string
+      - description: point or comma
+        in: query
+        name: decimal
+        type: string
+      - description: iso or local
+        in: query
+        name: times
+        type: string
+      - description: it or en
+        in: query
+        name: lang
+        type: string
+      produces:
+      - text/csv
+      - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Rows:
+              description: Rows of the file
+              type: integer
+          schema:
+            type: file
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Export the history
+      tags:
+      - history
+    post:
+      consumes:
+      - application/json
+      description: 'A CSV file or an Excel workbook of the readings as they were stored,
+        or of values calculated over intervals. The workbook also has the period and
+        time zone, the statistics of each tag, the interruptions and a chart. A file
+        that would be too big is refused with the number of rows (422). lang=it writes
+        CSV as Excel reads it in Italy (semicolon, decimal comma); separator, decimal
+        and times change it. Needs the permission to export data. Two files are made
+        at a time: a third waits 30 seconds, then 503.'
+      parameters:
+      - description: Organization
+        in: header
+        name: X-Organization-ID
+        type: integer
+      - description: Tag ids, separated by commas (up to 200)
+        in: query
+        name: tag_ids
+        required: true
+        type: string
+      - description: As in /api/history/query
+        in: query
+        name: start
+        type: string
+      - description: As in /api/history/query
+        in: query
+        name: end
+        type: string
+      - description: 'IANA time zone of the times (default: the plant''s)'
+        in: query
+        name: tz
+        type: string
+      - description: csv or xlsx
+        in: query
+        name: format
+        type: string
+      - description: '15m, 1h, 1d…: calculated values; left out: the readings'
+        in: query
+        name: interval
+        type: string
+      - description: As in /api/history/query
+        in: query
+        name: functions
+        type: string
+      - description: linear or step, in place of the tag's own
+        in: query
+        name: line
+        type: string
+      - description: wide (a column per tag) or long (a row per tag and instant)
+        in: query
+        name: layout
+        type: string
+      - description: Names of the states in place of their numbers (default true)
+        in: query
+        name: labels
+        type: boolean
+      - description: comma, semicolon or tab
+        in: query
+        name: separator
+        type: string
+      - description: point or comma
+        in: query
+        name: decimal
+        type: string
+      - description: iso or local
+        in: query
+        name: times
+        type: string
+      - description: it or en
+        in: query
+        name: lang
+        type: string
+      produces:
+      - text/csv
+      - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Rows:
+              description: Rows of the file
+              type: integer
+          schema:
+            type: file
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Export the history
+      tags:
+      - history
+  /api/history/notes:
+    get:
+      description: 'Notes of a period: those of the tags asked for, and those of no
+        tag.'
+      parameters:
+      - description: Organization
+        in: header
+        name: X-Organization-ID
+        type: integer
+      - description: As in /api/history/query
+        in: query
+        name: start
+        type: string
+      - description: As in /api/history/query
+        in: query
+        name: end
+        type: string
+      - description: 'IANA time zone of start and end (default: UTC)'
+        in: query
+        name: tz
+        type: string
+      - description: 'Tag ids, separated by commas; left out: the notes of every tag'
+        in: query
+        name: tag_ids
         type: string
       produces:
       - application/json
@@ -1493,10 +2317,110 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/internal_handlers.HistoryEvent'
+              $ref: '#/definitions/internal_handlers.TrendNote'
             type: array
         "400":
-          description: Invalid request
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Notes on the trends
+      tags:
+      - history
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: header
+        name: X-Organization-ID
+        type: integer
+      - description: 'Note: start (epoch ms) and body, and end and tag_id when it
+          has them'
+        in: body
+        name: note
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.trendNoteRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties:
+              type: integer
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Write a note on the trends
+      tags:
+      - history
+  /api/history/notes/{id}:
+    delete:
+      parameters:
+      - description: Organization
+        in: header
+        name: X-Organization-ID
+        type: integer
+      - description: Note
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete a note on the trends
+      tags:
+      - history
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: header
+        name: X-Organization-ID
+        type: integer
+      - description: Note
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: The whole note, as when it is written
+        in: body
+        name: note
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.trendNoteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: integer
+            type: object
+        "400":
+          description: Bad Request
           schema:
             additionalProperties:
               type: string
@@ -1507,40 +2431,204 @@ paths:
             additionalProperties:
               type: string
             type: object
-        "500":
-          description: Server error
+        "404":
+          description: Not Found
           schema:
             additionalProperties:
               type: string
             type: object
-      summary: Query historical events
+      summary: Change a note on the trends
       tags:
       - history
-  /api/history/stats:
+  /api/history/query:
     get:
       consumes:
       - application/json
-      description: Get statistical summary (min, max, avg, stddev) for a tag over
-        a time range
+      description: 'Readings, or values calculated over intervals, of up to 50 tags.
+        mode=auto gives a chart what it needs: the readings when they are few, intervals
+        with their extremes otherwise. mode=raw gives the readings as they were stored,
+        a page at a time (next). mode=interval calculates the functions asked for,
+        weighted by time: a value that arrived once in eight hours counts for eight
+        hours. Each series also has the last reading before the period, which is the
+        value it begins with. Quality: 0 good, 1 uncertain, 2 bad (no value). The
+        same names work in the address of a GET and in the body of a POST.'
       parameters:
-      - description: Organization ID
+      - description: Organization
         in: header
         name: X-Organization-ID
-        required: true
         type: integer
-      - description: Tag ID
+      - description: Tag ids, separated by commas (up to 50)
         in: query
-        name: tag_id
-        required: true
-        type: integer
-      - description: Start time (ISO 8601)
-        in: query
-        name: start
+        name: tag_ids
         required: true
         type: string
-      - description: End time (ISO 8601)
+      - description: 'RFC 3339, a local time, now-8h, today, yesterday (default: 24
+          hours before the end)'
+        in: query
+        name: start
+        type: string
+      - description: 'The same (default: now)'
         in: query
         name: end
+        type: string
+      - description: 'IANA time zone (default: the plant''s)'
+        in: query
+        name: tz
+        type: string
+      - description: auto, raw or interval
+        in: query
+        name: mode
+        type: string
+      - description: About how many values a chart can show (auto; default 1000)
+        in: query
+        name: points
+        type: integer
+      - description: 'A number and ms, s, m, h, d, w, mo or y: 30s, 15m, 1h, 1d, 1w,
+          1mo (mode=interval; up to 100,000 intervals in the period)'
+        in: query
+        name: interval
+        type: string
+      - description: average, min, max, range, stddev, first, last, delta, increase,
+          integral, count, percent_good, sample_average
+        in: query
+        name: functions
+        type: string
+      - description: Readings per tag (mode=raw; default 10000, up to 100000)
+        in: query
+        name: limit
+        type: integer
+      - description: linear or step, in place of the tag's own
+        in: query
+        name: line
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.historyAnswer'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Query the history
+      tags:
+      - history
+    post:
+      consumes:
+      - application/json
+      description: 'Readings, or values calculated over intervals, of up to 50 tags.
+        mode=auto gives a chart what it needs: the readings when they are few, intervals
+        with their extremes otherwise. mode=raw gives the readings as they were stored,
+        a page at a time (next). mode=interval calculates the functions asked for,
+        weighted by time: a value that arrived once in eight hours counts for eight
+        hours. Each series also has the last reading before the period, which is the
+        value it begins with. Quality: 0 good, 1 uncertain, 2 bad (no value). The
+        same names work in the address of a GET and in the body of a POST.'
+      parameters:
+      - description: Organization
+        in: header
+        name: X-Organization-ID
+        type: integer
+      - description: Tag ids, separated by commas (up to 50)
+        in: query
+        name: tag_ids
+        required: true
+        type: string
+      - description: 'RFC 3339, a local time, now-8h, today, yesterday (default: 24
+          hours before the end)'
+        in: query
+        name: start
+        type: string
+      - description: 'The same (default: now)'
+        in: query
+        name: end
+        type: string
+      - description: 'IANA time zone (default: the plant''s)'
+        in: query
+        name: tz
+        type: string
+      - description: auto, raw or interval
+        in: query
+        name: mode
+        type: string
+      - description: About how many values a chart can show (auto; default 1000)
+        in: query
+        name: points
+        type: integer
+      - description: 'A number and ms, s, m, h, d, w, mo or y: 30s, 15m, 1h, 1d, 1w,
+          1mo (mode=interval; up to 100,000 intervals in the period)'
+        in: query
+        name: interval
+        type: string
+      - description: average, min, max, range, stddev, first, last, delta, increase,
+          integral, count, percent_good, sample_average
+        in: query
+        name: functions
+        type: string
+      - description: Readings per tag (mode=raw; default 10000, up to 100000)
+        in: query
+        name: limit
+        type: integer
+      - description: linear or step, in place of the tag's own
+        in: query
+        name: line
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.historyAnswer'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Query the history
+      tags:
+      - history
+  /api/history/range:
+    get:
+      description: First and last reading of each tag, and the last value. Readings
+        with a time in the future are left out.
+      parameters:
+      - description: Organization
+        in: header
+        name: X-Organization-ID
+        type: integer
+      - description: Tag ids, separated by commas (up to 50)
+        in: query
+        name: tag_ids
         required: true
         type: string
       produces:
@@ -1549,9 +2637,9 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/internal_handlers.TagStatsResponse'
+            $ref: '#/definitions/internal_handlers.historyRange'
         "400":
-          description: Invalid request
+          description: Bad Request
           schema:
             additionalProperties:
               type: string
@@ -1562,13 +2650,103 @@ paths:
             additionalProperties:
               type: string
             type: object
-        "500":
-          description: Server error
+      summary: Period covered by the history
+      tags:
+      - history
+  /api/history/storage:
+    get:
+      description: 'For each tag: whether and when its readings are stored (on change,
+        every one, at an interval; deadband; shortest and longest time between two),
+        how its trend is drawn, the readings of the last 24 hours and the time of
+        the last one.'
+      parameters:
+      - description: Organization
+        in: header
+        name: X-Organization-ID
+        type: integer
+      - description: Tag ids, separated by commas
+        in: query
+        name: tag_ids
+        type: string
+      - description: Of one gateway
+        in: query
+        name: gateway_id
+        type: integer
+      - description: Part of the name, the address or the gateway
+        in: query
+        name: q
+        type: string
+      - description: Up to 1000 (default 200)
+        in: query
+        name: limit
+        type: integer
+      - description: For the next page
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.storageAnswer'
+        "400":
+          description: Bad Request
           schema:
             additionalProperties:
               type: string
             type: object
-      summary: Get tag statistics
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Storage settings of the tags
+      tags:
+      - history
+    put:
+      consumes:
+      - application/json
+      description: Changes only what is given, for up to 1000 tags at once (all or
+        none), administrators only. mode is change, all or interval; the interval
+        mode needs min_interval_ms. deadband is in the unit of the tag; max_interval_s
+        null is the installation's, 0 never; trend_line is auto, linear or step. It
+        applies at once, without a restart.
+      parameters:
+      - description: Organization
+        in: header
+        name: X-Organization-ID
+        type: integer
+      - description: tag_ids and what to change
+        in: body
+        name: change
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.storageChange'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: integer
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Change the storage settings of some tags
       tags:
       - history
   /api/organizations:

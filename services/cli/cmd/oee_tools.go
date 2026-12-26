@@ -18,39 +18,44 @@ const (
 )
 
 // oeePeriod is the period to send: what the caller gave, with the missing
-// end filled in. A bare date is midnight UTC, as the API reads it.
-func oeePeriod(args map[string]interface{}, now time.Time) (from, to time.Time, err error) {
-	parse := func(key string) (time.Time, bool, error) {
-		v := strings.TrimSpace(strArg(args, key))
-		if v == "" {
-			return time.Time{}, false, nil
-		}
-		if t, perr := time.Parse(time.RFC3339, v); perr == nil {
-			return t, true, nil
-		}
-		if t, perr := time.Parse("2006-01-02", v); perr == nil {
-			return t, true, nil
-		}
-		return time.Time{}, false, fmt.Errorf("%s: %q is not RFC3339 or YYYY-MM-DD", key, v)
-	}
-	from, hasFrom, err := parse("from")
+// end filled in. A bare date goes as it is: whose midnight it means is the
+// server's to say, which knows the plant's clock.
+func oeePeriod(args map[string]interface{}, now time.Time) (from, to string, err error) {
+	from, to = strings.TrimSpace(strArg(args, "from")), strings.TrimSpace(strArg(args, "to"))
+	begin, fromDate, err := oeeInstant("from", from)
 	if err != nil {
-		return from, to, err
+		return "", "", err
 	}
-	to, hasTo, err := parse("to")
+	end, isDate, err := oeeInstant("to", to)
 	if err != nil {
-		return from, to, err
+		return "", "", err
 	}
-	if !hasTo {
-		to = now
+	switch {
+	case to == "":
+		end, to = now, now.UTC().Format(time.RFC3339)
+	case from != "" && fromDate == isDate && !begin.Before(end): // a date and an instant are the server's to compare
+		return "", "", fmt.Errorf("from must be before to")
 	}
-	if !hasFrom {
-		from = to.Add(-24 * time.Hour)
-	}
-	if !from.Before(to) {
-		return from, to, fmt.Errorf("from must be before to")
+	if from == "" && isDate {
+		from = end.AddDate(0, 0, -1).Format(time.DateOnly)
+	} else if from == "" {
+		from = end.Add(-24 * time.Hour).UTC().Format(time.RFC3339)
 	}
 	return from, to, nil
+}
+
+// oeeInstant reads an instant or a date; an empty one is neither.
+func oeeInstant(name, v string) (t time.Time, isDate bool, err error) {
+	if v == "" {
+		return t, false, nil
+	}
+	if t, err = time.Parse(time.RFC3339, v); err == nil {
+		return t, false, nil
+	}
+	if t, err = time.Parse(time.DateOnly, v); err == nil {
+		return t, true, nil
+	}
+	return t, false, fmt.Errorf("%s: %q is not RFC3339 or YYYY-MM-DD", name, v)
 }
 
 // oeeToolRequest builds the API path and query for an OEE tool. history and
@@ -63,8 +68,8 @@ func oeeToolRequest(name string, args map[string]interface{}, now time.Time) (st
 		return "", nil, err
 	}
 	q := url.Values{}
-	q.Set("from", from.UTC().Format(time.RFC3339))
-	q.Set("to", to.UTC().Format(time.RFC3339))
+	q.Set("from", from)
+	q.Set("to", to)
 	switch name {
 	case "get_oee_history", "get_oee_by_shift":
 		if profileID > 0 {

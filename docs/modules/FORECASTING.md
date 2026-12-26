@@ -199,7 +199,7 @@ va diviso dopo, a mano.
 - [x] Dove si vedono: pagina Previsioni, scheda **Produzione**; scheda
       Previsione del tag (*Totali di periodo*); API `periods` su
       `/api/tags/{id}/forecast` e `/api/forecast/overview`,
-      `GET /api/forecast/oee`; CLI `openedge forecast production [--site]`;
+      `GET /api/forecast/oee`; CLI `openedge forecast production [--site <nome>]`;
       MCP `get_production_forecast`.
 
 ### Segnali stabili e centraline a pacchetti

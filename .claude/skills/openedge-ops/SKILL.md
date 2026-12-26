@@ -1,7 +1,7 @@
 ---
 name: openedge-ops
-description: OpenEdge Operations — installa, configura e gestisce OpenEdge in produzione. Chiede sempre all'utente cosa vuole fare prima di agire. Supporta self-hosted/on-prem (Linux+Windows), on-prem multi-tenant dietro VPN Tailscale, VPS con Traefik, Coolify, edge profile. Commissioning da CLI (org, siti, aree, gateway, import tag da foglio, decoder MQTT, utenti). Data logger MQTT con payload binari (preset MiDo, storico nel pacchetto). Include driver industriali (Modbus/S7/OPC-UA/MQTT/LoRaWAN/BACnet-IP/KNX/M-Bus/IEC 104/DNP3), OpenEdge come server BACnet/IP e OPC UA (profilo servers), SSO OpenID Connect per organizzazione (Keycloak, Entra ID, Google, Okta), connettori ERP (SAP, Dynamics 365, Odoo, REST generico, preset Oracle/Infor/Epicor/Sage), moduli e pacchetti per organizzazione, checklist di go-live, multi-tenant, backup e ripristino, monitoring professionale (Prometheus+Grafana+AlertManager+Loki+4 exporter), OTA updates, security, MFA TOTP con recovery codes e mfa_required per org. Previsioni dei tag e salute delle macchine (motore statistico sempre attivo, Timestral su CPU opzionale con profilo compose forecast). ACL MQTT isolate per tenant.
-version: 10.0.0
+description: OpenEdge Operations — installa, configura e gestisce OpenEdge in produzione. Chiede sempre all'utente cosa vuole fare prima di agire. Supporta self-hosted/on-prem (Linux+Windows), on-prem multi-tenant dietro VPN Tailscale, VPS con Traefik, Coolify, edge profile. Commissioning da CLI (org, siti, aree, gateway, import tag da foglio, decoder MQTT, utenti). Data logger MQTT con payload binari (preset MiDo, storico nel pacchetto). Storico: che cosa salvare di ogni tag, spazio su disco, durata, esportazioni dietro un proxy. Include driver industriali (Modbus/S7/OPC-UA/MQTT/LoRaWAN/BACnet-IP/KNX/M-Bus/IEC 104/DNP3), OpenEdge come server BACnet/IP e OPC UA (profilo servers), SSO OpenID Connect per organizzazione (Keycloak, Entra ID, Google, Okta), connettori ERP (SAP, Dynamics 365, Odoo, REST generico, preset Oracle/Infor/Epicor/Sage), moduli e pacchetti per organizzazione, checklist di go-live, multi-tenant, backup e ripristino, monitoring professionale (Prometheus+Grafana+AlertManager+Loki+4 exporter), OTA updates, security, MFA TOTP con recovery codes e mfa_required per org. Previsioni dei tag e salute delle macchine (motore statistico sempre attivo, Timestral su CPU opzionale con profilo compose forecast). ACL MQTT isolate per tenant.
+version: 11.0.0
 tags: [industrial, iot, commissioning, tailscale, vpn, mqtt-decoder, mido, data-logger, tag-import, devops, docker, deploy, coolify, traefik, vps, on-prem, self-hosted, multi-tenant, install, troubleshoot, mqtt, webhooks, backup, monitoring, health-checks, ota-updates, security, lorawan, mfa, totp, 2fa, recovery-codes, releases, sbom, cosign, cra, upgrade]
 requires: [docker, curl, git]
 ---
@@ -537,7 +537,8 @@ SAP S/4HANA, Microsoft Dynamics 365 (Business Central, Finance & Operations),
 Odoo, REST generico (OAuth2 client credentials, basic, chiave API, paginazione)
 e CSV/cartella; preset per Oracle Fusion, Oracle NetSuite, Infor M3, Epicor
 Kinetic e Sage X3 (provati solo su simulatori). Si configurano dall'interfaccia
-(MES → Connettori ERP) o con `openedge mes erp presets|create -f connector.json`.
+(MES → Connettori ERP) o con la CLI: `openedge mes erp presets` li elenca,
+`openedge mes erp create -f connector.json` ne crea uno.
 I segreti richiedono `ENCRYPTION_KEY` (409 senza) e non vengono mai mostrati; gli
 URL seguono la policy delle connessioni in uscita. Dettagli: `docs/modules/MES.md`.
 
@@ -850,24 +851,24 @@ curl -X PUT https://app.tuazienda.com/api/organizations/3/mfa-required \
 
 ```bash
 BASE=https://app.tuazienda.com
-AUTH="-H 'Authorization: Bearer $TOKEN'"
+AUTH=(-H "Authorization: Bearer $TOKEN")
 
 # Stato MFA dell'utente corrente
-curl $AUTH $BASE/api/auth/me/mfa/status
+curl "${AUTH[@]}" $BASE/api/auth/mfa/status
 
 # Setup — genera secret e QR URL
-curl -X POST $AUTH $BASE/api/auth/me/mfa/setup
+curl -X POST "${AUTH[@]}" $BASE/api/auth/mfa/setup
 
 # Attiva — verifica primo codice, restituisce 8 codici di recupero
-curl -X POST $AUTH $BASE/api/auth/me/mfa/enable \
+curl -X POST "${AUTH[@]}" $BASE/api/auth/mfa/enable \
   -H "Content-Type: application/json" -d '{"code":"123456"}'
 # Risposta: {"message":"MFA attivato","recovery_codes":["A1B2-C3D4-E5F6",...]}
 
 # Rigenera codici di recupero (brucia i vecchi)
-curl -X POST $AUTH $BASE/api/auth/me/mfa/recovery-codes
+curl -X POST "${AUTH[@]}" $BASE/api/auth/mfa/recovery-codes
 
 # Disattiva (richiede password)
-curl -X DELETE $AUTH $BASE/api/auth/me/mfa/disable \
+curl -X DELETE "${AUTH[@]}" $BASE/api/auth/mfa/disable \
   -H "Content-Type: application/json" -d '{"password":"mia-password"}'
 ```
 
@@ -876,7 +877,7 @@ curl -X DELETE $AUTH $BASE/api/auth/me/mfa/disable \
 - Generati automaticamente all'attivazione MFA: **8 codici** formato `XXXX-XXXX-XXXX`
 - Mostrati **una sola volta** — salvare in un posto sicuro
 - Ognuno è **usa-e-getta**: una volta usato viene marcato come consumato
-- Rigenera con `POST /api/auth/me/mfa/recovery-codes` (invalida tutti i vecchi)
+- Rigenera con `POST /api/auth/mfa/recovery-codes` (invalida tutti i vecchi)
 - Funzionano sia dal browser che dalla CLI
 
 ---
@@ -1155,6 +1156,125 @@ recente anche se un pacchetto vecchio arriva dopo.
 
 ---
 
+## Storico: che cosa salvare, spazio, durata, esportazioni
+
+Dettagli: `docs/modules/HISTORIAN.md`. Lo storico è sempre attivo e salva i
+**cambiamenti**; da decidere con l'utente sono tre cose: quanto a lungo
+tenerlo, che cosa salvare dei segnali veloci, e se davanti a OpenEdge c'è un
+altro proxy.
+
+### Che cosa salvare
+
+Chiedi quali segnali ci sono e imposta per gruppi (da amministratore, vale
+subito, senza riavvii):
+
+| Segnale | Impostazione | Comando |
+|---|---|---|
+| Misure analogiche | al cambiamento, banda morta pari alla precisione dello strumento (nell'unità del tag) | `openedge history storage set <tag>... --mode change --deadband 0.2` |
+| Stati, allarmi, contatori | al cambiamento, senza banda morta (è l'impostazione iniziale) | |
+| Dati rari: analisi, pesate, letture a turno, sensori a batteria | ogni messaggio | `openedge history storage set <tag>... --mode all` |
+| Segnali veloci: vibrazioni, correnti a 100 ms | un campione per intervallo | `openedge history storage set <tag>... --mode interval --min-interval 1s` |
+
+Una misura ferma viene salvata comunque ogni 10 minuti (`--max-interval`): è la
+prova che lo strumento era vivo, e costa poco. Un tag che trasmette ogni otto
+ore non ha bisogno di niente: ogni suo messaggio viene salvato.
+
+### Quanto spazio
+
+Conta le **letture salvate al giorno per tag**, non i tag:
+
+| Letture salvate | Un tag, un anno |
+|---|---|
+| 1 al secondo | circa 500 MB |
+| 1 al minuto | circa 120 MB |
+| 1 ogni 5 minuti | circa 25 MB |
+| 1 ogni 10 minuti (valore fermo) | circa 12 MB |
+| 3 al giorno | meno di 1 MB |
+
+Sotto: circa 180 byte per lettura nei primi 7 giorni, circa 10 dopo la
+compressione, e circa 200 byte per ogni minuto in cui c'è almeno una lettura
+(la sintesi al minuto, che TimescaleDB non comprime): per questo passare da
+una lettura al secondo a una al minuto risparmia quattro volte, non sessanta.
+
+Esempio: 300 tag, di cui 200 misure che cambiano ogni minuto, 20 segnali
+salvati ogni secondo e 80 stati → 200 × 120 MB + 20 × 500 MB + 80 × 12 MB ≈
+35 GB all'anno. Lascia libero almeno altrettanto per i backup, che contengono
+lo storico, e per il ripristino, che lo tiene due volte.
+
+Su un impianto già in funzione si misura:
+
+```bash
+# i dieci tag che scrivono di più nelle ultime 24 ore
+openedge history storage list --limit 1000 --json \
+  | jq -r '.tags | sort_by(-.readings_24h)[:10][] | "\(.readings_24h)\t\(.path) / \(.name)"'
+
+# quanto occupano letture e sintesi
+docker compose exec postgres psql -U industrial_user -d industrial_edge -c "
+  SELECT hypertable_name AS tabella, pg_size_pretty(hypertable_size(format('%I.%I', hypertable_schema, hypertable_name)::regclass)) AS spazio
+  FROM timescaledb_information.hypertables WHERE hypertable_name = 'tag_history'
+  UNION ALL
+  SELECT view_name, pg_size_pretty(hypertable_size(format('%I.%I', materialization_hypertable_schema, materialization_hypertable_name)::regclass))
+  FROM timescaledb_information.continuous_aggregates"
+```
+
+Quando il disco cresce troppo: prima una banda morta (o `--min-interval 1m`)
+ai pochi tag in cima all'elenco, poi la durata. Mai cancellare righe a mano:
+le sintesi e le prove di integrità non tornerebbero.
+
+### Quanto a lungo
+
+```bash
+openedge settings history-retention            # 365 giorni, se nessuno l'ha cambiata
+openedge settings history-retention 730        # due anni; 0 = per sempre
+openedge settings history-retention 180 --delete-older   # accorciare cancella: chiedere conferma alla persona
+```
+
+La durata vale per tutta l'installazione e per letture e sintesi al minuto; le
+sintesi orarie restano tre volte tanto, quelle giornaliere per sempre. Un
+report di tre anni fa per giorno si può quindi fare anche con un anno di
+letture. Con il pacchetto Compliance contano le sue politiche e i blocchi
+legali (`docs/modules/COMPLIANCE.md`): prima di accorciare, guardarle.
+
+### Esportazioni dietro un proxy
+
+Un file dello storico viene preparato **per intero** e poi inviato: milioni di
+righe sono minuti senza un byte sulla connessione. Il server web di OpenEdge
+aspetta 15 minuti, Traefik e Caddy come li configura OpenEdge non hanno un
+limite. Un proxy, una CDN o un bilanciatore **del cliente** di solito taglia a
+60 secondi: il sintomo è un `504` su `/api/history/export`.
+
+```nginx
+# nginx del cliente davanti a OpenEdge
+location = /api/history/export {
+    proxy_pass         https://openedge.interno;
+    proxy_set_header   Host $host;
+    proxy_read_timeout 15m;
+    proxy_buffering    off;
+}
+```
+
+HAProxy: `timeout server 15m` nel backend; bilanciatore cloud: *idle timeout*.
+Dove non si può alzare: un periodo più breve, valori a intervalli
+(`--interval 15m`), o `openedge history export` dalla rete interna. Il file
+sta in `/tmp` del container di core-api finché non è inviato: circa 500 MB per
+5 milioni di righe. Un `503` con `Retry-After` vuol dire che altri due file
+sono in preparazione.
+
+### Lo storico non si riempie
+
+1. `openedge tags get <tag>`: il valore corrente arriva? Se no è il driver o il
+   gateway (*Driver MQTT: niente dati*, *Driver non parte*).
+2. `openedge history storage list <tag>`: è salvato (`STORED`)? Quando è stata
+   l'ultima lettura? Un valore fermo dentro la banda morta scrive solo ogni 10
+   minuti.
+3. `openedge history events --start today`: il gateway si è scollegato?
+4. `docker compose logs --since 1h engine-historian`: database o broker non
+   raggiungibili (le letture aspettano su disco e vengono salvate dopo),
+   letture rifiutate, orologio sbagliato (`wrong_clock`: più di 5 minuti nel
+   futuro o prima del 2000, si usa l'ora di arrivo).
+
+---
+
 ## Previsioni dei tag (Timestral)
 
 Dettagli: `docs/modules/FORECASTING.md`. Le previsioni sono **attive di default** con
@@ -1414,7 +1534,7 @@ openedge login --url https://app.miazienda.com
 ### Verifica connessione
 
 ```bash
-openedge whoami          # mostra utente, ruolo, org, URL, TLS mode
+openedge whoami          # utente, ruolo, organizzazione, URL, controllo del certificato
 openedge health          # verifica che API + DB + Redis siano up
 openedge system problems # autocontrollo del server: database, broker, storico, dischi, backup, orologio
 openedge system backups  # esito delle ultime copie e prossima; backup-now ne fa partire una
@@ -1465,8 +1585,12 @@ openedge tags shadows --gateway 2       # digital twin — funziona anche edge o
 # Scrittura tag (richiede admin o can_write_tags=true)
 openedge tags write 43 1
 
-# Storico
-openedge tags history 42 --from 2026-06-19T00:00:00Z --to 2026-06-20T00:00:00Z
+# Storico (medie pesate nel tempo; ogni opzione: openedge history query --help)
+openedge history query 42 --start yesterday --end today --interval 1h
+openedge history stats 42 --start yesterday --end today
+openedge history export 42 43 --start 2026-12-01 --end 2027-01-01 --lang it -o dicembre.csv
+openedge history storage list --gateway 2      # come viene salvato ogni tag, letture al giorno, ultima lettura
+openedge settings history-retention            # giorni conservati (admin globale)
 
 # Allarmi
 openedge alarms list --active
@@ -1595,6 +1719,9 @@ tutti, non solo quel client.
 "Configura Slack per le notifiche di allarme"
 "Il driver del gateway 7 non parte — diagnostica"
 "Fai un backup del DB"
+"Quanto disco serve per due anni di storico di 300 tag?"
+"Il disco si riempie: quali tag scrivono troppo?"
+"L'esportazione dal trend si ferma dopo un minuto con un 504"
 "L'edge dell'org 4 è offline — cosa faccio?"
 "Abilita il monitoring con Grafana"
 "Aggiorna OpenEdge all'ultima versione"

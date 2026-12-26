@@ -21,8 +21,8 @@ pagina Moduli della web UI, la CLI, il server MCP e il test delle route.
 | `drivers` | Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus, SNMP, EtherNet/IP, wireless M-Bus, IEC 60870-5-104, DNP3 ([DRIVERS.md](../drivers/DRIVERS.md)) e i driver futuri |
 | `alarms` | allarmi (ISA-18.2: console, conferma con commenti, shelving, fuori servizio, soppressione, escalation, reperibilità, KPI; [ALARMS.md](../modules/ALARMS.md)), notifiche |
 | `automation` | tag calcolati e regole (`docs/modules/CALCULATED_TAGS.md`) |
-| `historian` | storico dei tag, eventi, esportazioni |
-| `trend` | grafici e viste di trend salvate |
+| `historian` | storico dei tag: che cosa si salva e quando, statistiche, note, eventi dei gateway, esportazioni CSV ed Excel, conservazione ([HISTORIAN.md](../modules/HISTORIAN.md)) |
+| `trend` | la pagina Trend e le viste salvate ([HISTORIAN.md](../modules/HISTORIAN.md#il-trend)) |
 | `synoptics` | pagine sinottiche SCADA |
 | `reports` | esportazioni CSV, il rapporto di servizio, report PDF/Excel programmati ([REPORTS.md](../modules/REPORTS.md)) |
 | `mqtt` | login MQTT per organizzazione e inoltro verso broker esterni |

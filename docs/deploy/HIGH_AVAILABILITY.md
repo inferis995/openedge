@@ -292,6 +292,10 @@ docker compose exec engine-historian wget -qO- http://127.0.0.1:9464/health
 
 ### Che cosa resta di un campione che non è buono
 
+Quali letture vengono salvate, e come si calcola con i buchi, è in
+[HISTORIAN.md](../modules/HISTORIAN.md); qui ciò che conta quando qualcosa si
+rompe.
+
 | Campione | Nello storico (`tag_history`) |
 |---|---|
 | qualità cattiva, senza valore (null, NaN) | una riga vuota (`quality` = 2) quando comincia, e nessun'altra finché il valore non torna: il grafico si interrompe lì |

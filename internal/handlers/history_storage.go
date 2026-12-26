@@ -117,6 +117,8 @@ func storageFilterOf(c *gin.Context) (f storageFilter, err error) {
 // @Param limit query int false "Up to 1000 (default 200)"
 // @Param offset query int false "For the next page"
 // @Success 200 {object} storageAnswer
+// @Failure 400 {object} map[string]string
+// @Failure 403 {object} map[string]string
 // @Router /api/history/storage [get]
 func (h *StorageHandler) List(c *gin.Context) {
 	who, ok := historyCaller(c)
@@ -281,7 +283,7 @@ func (r *storageChange) check() error {
 // Update changes how some tags are stored, all or none.
 //
 // @Summary Change the storage settings of some tags
-// @Description Changes only what is given, for up to 1000 tags at once (all or none). An interval mode needs min_interval_ms.
+// @Description Changes only what is given, for up to 1000 tags at once (all or none), administrators only. mode is change, all or interval; the interval mode needs min_interval_ms. deadband is in the unit of the tag; max_interval_s null is the installation's, 0 never; trend_line is auto, linear or step. It applies at once, without a restart.
 // @Tags history
 // @Accept json
 // @Produce json

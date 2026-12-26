@@ -18,14 +18,23 @@ func TestOEEToolsAlwaysSendThePeriod(t *testing.T) {
 	}
 	// Only the end given: 24 h before it.
 	_, q, _ = oeeToolRequest("get_oee_by_shift", map[string]interface{}{"to": "2026-11-10"}, oeeNow)
-	if q.Get("from") != "2026-11-09T00:00:00Z" || q.Get("to") != "2026-11-10T00:00:00Z" {
+	if q.Get("from") != "2026-11-09" || q.Get("to") != "2026-11-10" {
 		t.Errorf("end only: %s – %s", q.Get("from"), q.Get("to"))
+	}
+	// A date is a day of the plant: not turned into an instant here.
+	_, q, _ = oeeToolRequest("get_oee_history", map[string]interface{}{"from": "2026-11-13"}, oeeNow)
+	if q.Get("from") != "2026-11-13" || q.Get("to") != "2026-11-13T09:30:00Z" {
+		t.Errorf("a date to now: %s – %s", q.Get("from"), q.Get("to"))
 	}
 	if _, _, err := oeeToolRequest("get_oee_history", map[string]interface{}{"from": "ieri"}, oeeNow); err == nil {
 		t.Error("a date that does not parse was accepted")
 	}
 	if _, _, err := oeeToolRequest("get_oee_history", map[string]interface{}{"from": "2026-11-13", "to": "2026-11-12"}, oeeNow); err == nil {
 		t.Error("from after to was accepted")
+	}
+	// Half past midnight of the 13th in Rome: only the server knows the plant's clock.
+	if _, _, err := oeeToolRequest("get_oee_history", map[string]interface{}{"from": "2026-11-13", "to": "2026-11-12T23:30:00Z"}, oeeNow); err != nil {
+		t.Errorf("a day of the plant to an instant in it: %v", err)
 	}
 }
 
