@@ -86,11 +86,14 @@ gli URL canonical, `hreflang` e Open Graph in entrambe le pagine, in
 ## Cache del browser
 
 `vercel.json` fa tenere in cache i file di `assets/` e `img/` per una
-settimana. Per questo i link a CSS e JS portano un'impronta del contenuto
-(`style.css?v=…`): dopo ogni modifica a `site/assets/` eseguire
+settimana. Per questo i link a CSS, JS e immagini portano un'impronta del
+contenuto (`style.css?v=…`, `02-synoptic.webp?v=…`): dopo ogni modifica a
+`site/assets/` o a `site/img/` eseguire
 
 ```bash
 scripts/site/version-assets.sh
 ```
 
 così chi ha la versione precedente in cache scarica subito quella nuova.
+`scripts/demo/screenshots.mjs` lo esegue da solo; la CI controlla che le
+impronte siano aggiornate (`version-assets.sh --check`).

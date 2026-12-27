@@ -41,8 +41,8 @@ clienti, oppure installarlo su un singolo PC in reparto.
   esportazione verso SIEM, audit trail e firme elettroniche 21 CFR Part 11.
 - **Pronto per l'AI**: una CLI che è anche un server MCP in code mode. L'agente
   vede due soli strumenti, `search` ed `execute`: cerca le operazioni che gli
-  servono tra le circa 300 disponibili e le chiama da un breve script, che
-  filtra i dati sul server. Circa 650 token di definizioni invece di 50.000,
+  servono tra le quasi 380 disponibili e le chiama da un breve script, che
+  filtra i dati sul server. Circa 650 token di definizioni invece di 68.000,
   in sola lettura per default, con le stesse API e gli stessi permessi di una
   persona ([docs/reference/MCP.md](docs/reference/MCP.md)).
 

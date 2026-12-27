@@ -17,11 +17,11 @@
   <meta property="og:title" content="OpenEdge: dal PLC alla direzione, lo stesso dato">
   <meta property="og:description" content="SCADA, MES, energia, BMS e sicurezza OT/NIS2 in una piattaforma open source, multi-tenant, on-prem o cloud.">
   <meta property="og:url" content="https://openedge-landing.vercel.app/">
-  <meta property="og:image" content="https://openedge-landing.vercel.app/img/og-image.jpg">
+  <meta property="og:image" content="https://openedge-landing.vercel.app/img/og-image.jpg?v=03055392af">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon.svg?v=7ff034a43d" type="image/svg+xml">
   <link rel="preload" href="assets/fonts/sofia-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/style.css?v=1bfbd7e9bf">
   <script src="assets/site.js?v=51b516f207"></script>
@@ -153,7 +153,7 @@
       <div class="notes four">
         <div><h3>Unità di misura</h3><p>Scalatura e conversioni direttamente sul driver.</p></div>
         <div><h3>Rete che cade</h3><p>L'edge conserva i dati e li invia quando la rete torna.</p></div>
-        <div><h3>Scritture sui PLC</h3><p>Limiti, conferma e registro di ogni scrittura.</p></div>
+        <div><h3>Scritture sui PLC</h3><p>Limiti, conferma e registro. Una scrittura è riuscita solo quando il PLC ha davvero il valore, riletto.</p></div>
         <div><h3>Sparkplug B</h3><p>Gli stessi valori anche in Sparkplug B, per chi lo usa già.</p></div>
       </div>
       <table class="ports" role="table" aria-label="Protocolli supportati">
@@ -187,17 +187,17 @@
       </div>
       <div class="places">
         <figure class="p-wide">
-          <img class="only-light" src="img/02-synoptic.webp" srcset="img/02-synoptic-800.webp 800w, img/02-synoptic.webp 1600w" sizes="(min-width: 900px) 760px, 92vw" width="1600" height="1000" loading="lazy" alt="Sinottico della linea di pastorizzazione con silo, serbatoio, pompa, manometri e un widget HTML">
-          <img class="only-dark" src="img/16-synoptic-dark.webp" srcset="img/16-synoptic-dark-800.webp 800w, img/16-synoptic-dark.webp 1600w" sizes="(min-width: 900px) 760px, 92vw" width="1600" height="1000" loading="lazy" alt="Sinottico della linea di pastorizzazione in tema scuro">
+          <img class="only-light" src="img/02-synoptic.webp?v=18f246dfb1" srcset="img/02-synoptic-800.webp?v=f087bd82dd 800w, img/02-synoptic.webp?v=18f246dfb1 1600w" sizes="(min-width: 900px) 760px, 92vw" width="1600" height="1000" loading="lazy" alt="Sinottico della linea di pastorizzazione con silo, serbatoio, pompa, manometri e un widget HTML">
+          <img class="only-dark" src="img/16-synoptic-dark.webp?v=6f0d2a1269" srcset="img/16-synoptic-dark-800.webp?v=ddf3e2ab4a 800w, img/16-synoptic-dark.webp?v=6f0d2a1269 1600w" sizes="(min-width: 900px) 760px, 92vw" width="1600" height="1000" loading="lazy" alt="Sinottico della linea di pastorizzazione in tema scuro">
           <figcaption><h3>Sala controllo</h3><p>Sinottici disegnati nel browser con simboli SCADA, HVAC ed elettrici e widget HTML legati ai tag; console allarmi ISA-18.2; trend e storico.</p></figcaption>
         </figure>
         <figure class="p-tablet">
-          <img src="img/07-operator-panel.webp" srcset="img/07-operator-panel-800.webp 800w, img/07-operator-panel.webp 1600w" sizes="(min-width: 900px) 560px, 92vw" width="1600" height="1112" loading="lazy" alt="Pannello operatore su tablet con l'ordine in corso, pezzi buoni e scarti, OEE">
+          <img src="img/07-operator-panel.webp?v=fe797baa8d" srcset="img/07-operator-panel-800.webp?v=b55eabb3be 800w, img/07-operator-panel.webp?v=fe797baa8d 1600w" sizes="(min-width: 900px) 560px, 92vw" width="1600" height="1112" loading="lazy" alt="Pannello operatore su tablet con l'ordine in corso, pezzi buoni e scarti, OEE">
           <figcaption><h3>Reparto</h3><p>Pannello operatore per tablet: l'ordine in corso, i pezzi dal contatore della macchina, i fermi da giustificare, l'accesso con badge.</p></figcaption>
         </figure>
         <figure class="p-phone">
-          <img src="img/18-mobile-400.webp" srcset="img/18-mobile-400.webp 400w, img/18-mobile.webp 600w" sizes="(min-width: 900px) 300px, 62vw" width="400" height="866" loading="lazy" alt="App per telefono con gli allarmi da riconoscere">
-          <figcaption><h3>Reperibilità</h3><p>App installabile sul telefono con notifiche push degli allarmi, riconoscimento con commento ed escalation.</p></figcaption>
+          <img src="img/18-mobile-400.webp?v=3412e33bb8" srcset="img/18-mobile-400.webp?v=3412e33bb8 400w, img/18-mobile.webp?v=1b532a8a82 600w" sizes="(min-width: 900px) 300px, 62vw" width="400" height="866" loading="lazy" alt="App per telefono con gli allarmi da confermare">
+          <figcaption><h3>Reperibilità</h3><p>App installabile sul telefono con notifiche push degli allarmi, conferma con commento ed escalation.</p></figcaption>
         </figure>
       </div>
     </div>
@@ -211,24 +211,24 @@
       </div>
       <ol class="steps">
         <li>
-          <div><h3>L'ordine arriva dall'ERP</h3><p>Ordini ISA-95 importati dall'ERP o da SAP, oppure creati a mano: ciclo, quantità, macchina. Pezzi buoni e scarti si aggiornano dal contatore.</p></div>
-          <img src="img/05-production-orders.webp" srcset="img/05-production-orders-800.webp 800w, img/05-production-orders.webp 1600w" sizes="(min-width: 900px) 800px, 92vw" width="1600" height="1000" loading="lazy" alt="Elenco degli ordini di produzione con stato, pezzi buoni, scarti e avanzamento">
+          <div><h3>L'ordine arriva dall'ERP</h3><p>Ordini ISA-95 importati dall'ERP o da SAP, oppure creati a mano: ciclo, quantità, macchina. I pezzi si aggiornano dal contatore e tornano all'ERP, anche mentre l'ordine è in corso.</p></div>
+          <img src="img/05-production-orders.webp?v=77b84a870b" srcset="img/05-production-orders-800.webp?v=3dba1f5a6d 800w, img/05-production-orders.webp?v=77b84a870b 1600w" sizes="(min-width: 900px) 800px, 92vw" width="1600" height="1000" loading="lazy" alt="Elenco degli ordini di produzione con stato, pezzi buoni, scarti e avanzamento">
         </li>
         <li>
           <div><h3>Pianificazione a capacità finita</h3><p>Gantt per macchina o per ordine, con setup, turni e calendari. Quando la linea si ferma si ripianifica dal vivo.</p></div>
-          <img src="img/06-scheduling.webp" srcset="img/06-scheduling-800.webp 800w, img/06-scheduling.webp 1600w" sizes="(min-width: 900px) 800px, 92vw" width="1600" height="1000" loading="lazy" alt="Gantt della pianificazione di produzione per macchina">
+          <img src="img/06-scheduling.webp?v=237592e958" srcset="img/06-scheduling-800.webp?v=84f5f9a751 800w, img/06-scheduling.webp?v=237592e958 1600w" sizes="(min-width: 900px) 800px, 92vw" width="1600" height="1000" loading="lazy" alt="Gantt della pianificazione di produzione per macchina">
         </li>
         <li>
-          <div><h3>Il reparto lavora sul tablet</h3><p>L'operatore avvia l'ordine, vede l'avanzamento in tempo reale e giustifica i fermi. Il badge registra chi ha fatto cosa.</p></div>
-          <img src="img/07-operator-panel.webp" srcset="img/07-operator-panel-800.webp 800w, img/07-operator-panel.webp 1600w" sizes="(min-width: 900px) 800px, 92vw" width="1600" height="1112" loading="lazy" alt="Pannello operatore con l'ordine in corso, pezzi buoni e scarti, OEE">
+          <div><h3>Il reparto lavora sul tablet</h3><p>L'operatore avvia l'ordine, vede l'avanzamento in tempo reale, dichiara gli scarti con la causale e giustifica i fermi. Il badge registra chi ha fatto cosa.</p></div>
+          <img src="img/07-operator-panel.webp?v=fe797baa8d" srcset="img/07-operator-panel-800.webp?v=b55eabb3be 800w, img/07-operator-panel.webp?v=fe797baa8d 1600w" sizes="(min-width: 900px) 800px, 92vw" width="1600" height="1112" loading="lazy" alt="Pannello operatore con l'ordine in corso, pezzi buoni e scarti, OEE">
         </li>
         <li>
           <div><h3>Qualità sotto controllo</h3><p>Carte di controllo SPC con le regole di Nelson, non conformità con disposizione, CAPA 8D, Pareto e costo della non qualità.</p></div>
-          <img src="img/09-quality.webp" srcset="img/09-quality-800.webp 800w, img/09-quality.webp 1600w" sizes="(min-width: 900px) 800px, 92vw" width="1600" height="1000" loading="lazy" alt="Cruscotto qualità con Pareto delle non conformità e costo della non qualità">
+          <img src="img/09-quality.webp?v=c14094fc0e" srcset="img/09-quality-800.webp?v=67c079f502 800w, img/09-quality.webp?v=c14094fc0e 1600w" sizes="(min-width: 900px) 800px, 92vw" width="1600" height="1000" loading="lazy" alt="Cruscotto qualità con Pareto delle non conformità e costo della non qualità">
         </li>
         <li>
-          <div><h3>OEE e report di fine turno</h3><p>OEE dal vivo per linea e macchina sul monitor di reparto, Pareto dei fermi, report programmati in PDF ed Excel.</p></div>
-          <img src="img/19-oee-live.webp" srcset="img/19-oee-live-800.webp 800w, img/19-oee-live.webp 1600w" sizes="(min-width: 900px) 800px, 92vw" width="1600" height="1000" loading="lazy" alt="Schermo OEE dal vivo con disponibilità, prestazioni e qualità per macchina">
+          <div><h3>OEE e report di fine turno</h3><p>OEE dal vivo per linea e macchina sul monitor di reparto, Pareto dei fermi, produzione per turno, ordine, macchina o causale di scarto, report programmati in PDF ed Excel.</p></div>
+          <img src="img/19-oee-live.webp?v=44ffe59075" srcset="img/19-oee-live-800.webp?v=4714b2e8db 800w, img/19-oee-live.webp?v=44ffe59075 1600w" sizes="(min-width: 900px) 800px, 92vw" width="1600" height="1000" loading="lazy" alt="Schermo OEE dal vivo con disponibilità, prestazioni e qualità per macchina">
         </li>
       </ol>
     </div>
@@ -250,13 +250,13 @@
           <button class="tab" type="button" role="tab" id="tab-5" aria-controls="pan-5" aria-selected="false" tabindex="-1">Guasti HVAC</button>
           <button class="tab" type="button" role="tab" id="tab-6" aria-controls="pan-6" aria-selected="false" tabindex="-1">Assessment NIS2</button>
         </div>
-        <figure class="shot" role="tabpanel" id="pan-0" aria-labelledby="tab-0"><img src="img/02-synoptic.webp" srcset="img/02-synoptic-800.webp 800w, img/02-synoptic.webp 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Sinottico della linea di pastorizzazione con silo, serbatoio, pompa, manometri e un widget HTML"><figcaption>Simboli SCADA, HVAC ed elettrici; pagine HTML personalizzate legate ai tag.</figcaption></figure>
-        <figure class="shot" role="tabpanel" id="pan-1" aria-labelledby="tab-1" data-off><img src="img/03-alarms.webp" srcset="img/03-alarms-800.webp 800w, img/03-alarms.webp 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Console allarmi con priorità, stato, tempi di risposta e riconoscimento"><figcaption>ISA-18.2: priorità, riconoscimento con commento, shelving, escalation e reperibilità.</figcaption></figure>
-        <figure class="shot" role="tabpanel" id="pan-2" aria-labelledby="tab-2" data-off><img src="img/04-trend.webp" srcset="img/04-trend-800.webp 800w, img/04-trend.webp 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Trend storico con portata, livello del silo e potenza attiva su più penne"><figcaption>Più penne, confronto tra periodi, previsione sovrapposta, esportazione.</figcaption></figure>
-        <figure class="shot" role="tabpanel" id="pan-3" aria-labelledby="tab-3" data-off><img src="img/08-batch-recipe.webp" srcset="img/08-batch-recipe-800.webp 800w, img/08-batch-recipe.webp 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Ricetta master ISA-88 con procedura, versione in revisione e pulsante di approvazione"><figcaption>ISA-88: procedura, formula e materiali in versioni approvate, con impronta della ricetta.</figcaption></figure>
-        <figure class="shot" role="tabpanel" id="pan-4" aria-labelledby="tab-4" data-off><img src="img/10-energy.webp" srcset="img/10-energy-800.webp 800w, img/10-energy.webp 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Cruscotto energia con consumi giornalieri, costi, CO2 e fasce F1 F2 F3"><figcaption>ISO 50001: albero dei contatori, fasce F1, F2, F3, costi, CO₂, baseline e picchi.</figcaption></figure>
-        <figure class="shot" role="tabpanel" id="pan-5" aria-labelledby="tab-5" data-off><img src="img/11-hvac-fdd.webp" srcset="img/11-hvac-fdd-800.webp 800w, img/11-hvac-fdd.webp 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Guasti HVAC ordinati per costo energetico orario"><figcaption>Regole per UTA, VAV, gruppi frigo e caldaie; guasti ordinati per quanto costano.</figcaption></figure>
-        <figure class="shot" role="tabpanel" id="pan-6" aria-labelledby="tab-6" data-off><img src="img/12-ot-assessment.webp" srcset="img/12-ot-assessment-800.webp 800w, img/12-ot-assessment.webp 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Assessment NIS2 con la conformità di ogni dominio"><figcaption>NIS2 e IEC 62443: intervista, punteggi per dominio, carenze e piano di rientro.</figcaption></figure>
+        <figure class="shot" role="tabpanel" id="pan-0" aria-labelledby="tab-0"><img src="img/02-synoptic.webp?v=18f246dfb1" srcset="img/02-synoptic-800.webp?v=f087bd82dd 800w, img/02-synoptic.webp?v=18f246dfb1 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Sinottico della linea di pastorizzazione con silo, serbatoio, pompa, manometri e un widget HTML"><figcaption>Simboli SCADA, HVAC ed elettrici; pagine HTML personalizzate legate ai tag.</figcaption></figure>
+        <figure class="shot" role="tabpanel" id="pan-1" aria-labelledby="tab-1" data-off><img src="img/03-alarms.webp?v=353a0139f5" srcset="img/03-alarms-800.webp?v=c2bf92b793 800w, img/03-alarms.webp?v=353a0139f5 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Console allarmi con priorità, stato, tempi di risposta e conferma"><figcaption>ISA-18.2: priorità, conferma con commento, shelving, escalation e reperibilità.</figcaption></figure>
+        <figure class="shot" role="tabpanel" id="pan-2" aria-labelledby="tab-2" data-off><img src="img/04-trend.webp?v=a8e8c9433b" srcset="img/04-trend-800.webp?v=ff9df8a122 800w, img/04-trend.webp?v=a8e8c9433b 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Trend storico con portata, livello del silo e potenza attiva su più penne"><figcaption>Più penne, confronto tra periodi, previsione sovrapposta, esportazione.</figcaption></figure>
+        <figure class="shot" role="tabpanel" id="pan-3" aria-labelledby="tab-3" data-off><img src="img/08-batch-recipe.webp?v=2cf8c57739" srcset="img/08-batch-recipe-800.webp?v=1245cf9f6d 800w, img/08-batch-recipe.webp?v=2cf8c57739 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Ricetta master ISA-88 con procedura, versione in revisione e pulsante di approvazione"><figcaption>ISA-88: procedura, formula e materiali in versioni approvate, con impronta della ricetta.</figcaption></figure>
+        <figure class="shot" role="tabpanel" id="pan-4" aria-labelledby="tab-4" data-off><img src="img/10-energy.webp?v=0c39714d54" srcset="img/10-energy-800.webp?v=3cf97a07c8 800w, img/10-energy.webp?v=0c39714d54 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Cruscotto energia con consumi giornalieri, costi, CO2 e fasce F1 F2 F3"><figcaption>ISO 50001: albero dei contatori, fasce F1, F2, F3, costi, CO₂, baseline e picchi.</figcaption></figure>
+        <figure class="shot" role="tabpanel" id="pan-5" aria-labelledby="tab-5" data-off><img src="img/11-hvac-fdd.webp?v=0cf4906b5e" srcset="img/11-hvac-fdd-800.webp?v=0e8e0b2842 800w, img/11-hvac-fdd.webp?v=0cf4906b5e 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Guasti HVAC ordinati per costo energetico orario"><figcaption>Regole per UTA, VAV, gruppi frigo e caldaie; guasti ordinati per quanto costano.</figcaption></figure>
+        <figure class="shot" role="tabpanel" id="pan-6" aria-labelledby="tab-6" data-off><img src="img/12-ot-assessment.webp?v=db31528209" srcset="img/12-ot-assessment-800.webp?v=446f27a824 800w, img/12-ot-assessment.webp?v=db31528209 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Assessment NIS2 con la conformità di ogni dominio"><figcaption>NIS2 e IEC 62443: intervista, punteggi per dominio, carenze e piano di rientro.</figcaption></figure>
       </div>
       <dl class="packs">
         <div><dt>MES</dt><dd>Ordini ISA-95 con cicli, pannello operatore, fermi e Pareto, OEE, SPC, genealogia lotti, batch ISA-88, pianificazione, manodopera, CMMS, connettori ERP e SAP.</dd></div>
@@ -275,9 +275,9 @@
     <div class="wrap two">
       <div>
         <h2 id="ai-h">Chiedi all'impianto</h2>
-        <p>La CLI <code>openedge</code> è anche un server MCP. L'agente vede due soli strumenti, <code>search</code> ed <code>execute</code>: cerca le operazioni che gli servono tra le circa 300 disponibili, le chiama da un breve script e riceve solo la risposta.</p>
+        <p>La CLI <code>openedge</code> è anche un server MCP. L'agente vede due soli strumenti, <code>search</code> ed <code>execute</code>: cerca le operazioni che gli servono tra le quasi 380 disponibili, le chiama da un breve script e riceve solo la risposta.</p>
         <ul class="plain">
-          <li><strong>Leggero</strong>Circa 650 token di definizioni invece di 50.000; i dati grezzi non passano dal suo contesto.</li>
+          <li><strong>Leggero</strong>Circa 650 token di definizioni invece di 68.000; i dati grezzi non passano dal suo contesto.</li>
           <li><strong>Sola lettura</strong>Le scritture sull'impianto si accendono con un flag, installazione per installazione.</li>
           <li><strong>Permessi</strong>Ogni richiesta porta il token di chi la fa, con OAuth 2.1 e ambiti di lettura e scrittura.</li>
           <li><strong>Firme</strong>Restano alle persone: l'agente non firma, non accetta rischi e non invia notifiche all'autorità.</li>
@@ -322,7 +322,7 @@ make start</code></pre></div>
         <p>La licenza è MIT: puoi installarlo, modificarlo e rivenderlo nei tuoi progetti di integrazione. Codice, test di accettazione con i simulatori dei dispositivi e documentazione sono pubblici.</p>
       </div>
       <ul class="plain">
-        <li><strong>Accesso</strong>MFA TOTP, SSO Google e Microsoft Entra, blocco dell'account, permessi per utente e per sito.</li>
+        <li><strong>Accesso</strong>MFA TOTP, SSO OpenID Connect (Google, Microsoft Entra, Keycloak, Okta), account limitati a siti e aree, chiavi API con ambito e scadenza.</li>
         <li><strong>Tracciabilità</strong>Registro di ogni accesso, modifica ed esportazione, in una catena di hash verificabile.</li>
         <li><strong>NIS2</strong>Assessment, inventario e vulnerabilità, IDS passivo, registro incidenti con le scadenze di 24 ore, 72 ore e un mese.</li>
         <li><strong>Fornitura</strong>Immagini firmate con SBOM e provenance, controlli delle dipendenze a ogni modifica, segnalazione privata delle vulnerabilità.</li>

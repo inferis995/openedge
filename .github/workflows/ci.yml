@@ -402,6 +402,9 @@ jobs:
           find scripts deploy systemd test/backup -name '*.sh' ! -name '*-gate.sh' -print0 |
             xargs -0 shellcheck -x -S warning
 
+      - name: Links of the landing carry the hash of their file
+        run: bash scripts/site/version-assets.sh --check
+
       - name: Windows scripts
         shell: pwsh
         run: |

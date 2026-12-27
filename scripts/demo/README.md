@@ -64,5 +64,5 @@ node scripts/demo/screenshots.mjs --url http://localhost:3000 --only 03  # solo 
 ```
 
 Riscrive `docs/img/screenshots/` (README e documentazione, in italiano) e
-`site/img/` (landing page, in italiano e in inglese). Serve Playwright con il
-suo Chromium: `npm i -g playwright && npx playwright install chromium`.
+`site/img/` (landing page, in italiano e in inglese), poi aggiorna le impronte
+nei link della landing. Serve Playwright con il suo Chromium: `npm i -g playwright && npx playwright install chromium`.

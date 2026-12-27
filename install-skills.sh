@@ -18,7 +18,7 @@ cat << 'EOF'
 | |_| | |_) |  __/ | | | |__| (_| | (_| |  __/
  \___/| .__/ \___|_| |_|_____\__,_|\__, |\___|
       |_|                          |___/
-      INDUSTRIAL IOT PLATFORM
+      Industrial IoT platform
 EOF
 
 SKILLS="openedge openedge-ops"
