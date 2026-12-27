@@ -28,7 +28,7 @@ const banner = "\n" +
 	"| |_| | |_) |  __/ | | | |__| (_| | (_| |  __/\n" +
 	" \\___/| .__/ \\___|_| |_|_____\\__,_|\\__, |\\___|\n" +
 	"      |_|                          |___/\n" +
-	"      INDUSTRIAL IOT PLATFORM\n"
+	"      Industrial IoT platform\n"
 
 var rootCmd = &cobra.Command{
 	Use:   "openedge",

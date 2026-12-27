@@ -6,6 +6,7 @@
 // Needs Playwright with its Chromium (npm i -g playwright && npx playwright install
 // chromium) and the demo plant with live values running (seed -live 30m).
 // Everything else, resizing and WebP included, is done by the browser.
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
@@ -124,3 +125,5 @@ for (const shot of SHOTS) {
   console.log(shot.name)
 }
 await browser.close()
+// The landing's links carry the hash of each picture: a browser then never shows an old one.
+execFileSync('bash', [resolve(root, 'scripts/site/version-assets.sh')], { stdio: 'inherit' })

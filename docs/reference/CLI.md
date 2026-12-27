@@ -238,4 +238,9 @@ Da qualsiasi terminale, senza clonare il repo:
 curl -sSL https://raw.githubusercontent.com/inferis995/openedge/master/install-skills.sh | bash
 ```
 
-![install-skills.sh in azione](../img/install-skills-terminal.png)
+```text
+Claude Code (~/.claude/skills):
+  ok: openedge -> ~/.claude/skills/openedge
+  ok: openedge-ops -> ~/.claude/skills/openedge-ops
+Fatto.
+```
