@@ -454,8 +454,10 @@ check "scrap with its reason, and rework" 200 \
 check "the report by order: quality and first pass" "9.0 3.0 75.0 58.3" "$(api GET "/production-orders/report?group_by=order&order_id=$OD" > /dev/null
 	python3 -c "import json; r = json.load(open('$WORK/last.json'))['rows'][0]; print(r['good'] + 0.0, r['scrap'] + 0.0, r['quality'] + 0.0, round(r['first_pass'], 1))")"
 check "CLI: openedge mes report --by reason" 1 "$("$WORK/cli" mes report --by reason --order "$OD" 2>&1 | grep -c 'Daily burr .*3 ')"
-daily_at() { python3 -c "import datetime as d; print((d.datetime.now(d.timezone.utc) - d.timedelta(days=3, minutes=$1)).strftime('%Y-%m-%dT%H:%M:%SZ'))"; }
-D0=$(daily_at 60) D1=$(daily_at 50) D2=$(daily_at 40) D3=$(daily_at 30)
+# The clock is read once: four readings could fall on two different seconds.
+read -r D0 D1 D2 D3 <<< "$(python3 -c "
+import datetime as d; now = d.datetime.now(d.timezone.utc)
+print(*[(now - d.timedelta(days=3, minutes=m)).strftime('%Y-%m-%dT%H:%M:%SZ') for m in (60, 50, 40, 30)])")"
 check "a stop entered by hand" 201 "$(api POST /downtime/events "{\"asset_id\":$CELL,\"start_at\":\"$D0\",\"end_at\":\"$D3\"}")"
 DAY=$(json '["id"]')
 check "two stops of a machine do not overlap" 409 "$(api POST /downtime/events "{\"asset_id\":$CELL,\"start_at\":\"$D1\",\"end_at\":\"$D2\"}")"
