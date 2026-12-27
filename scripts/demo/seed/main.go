@@ -175,6 +175,8 @@ type tagSpec struct {
 	machine                     string // asset name, "" = none
 	// value model: base ± amp·sin(day) + noise; counter when rate > 0
 	base, amp, noise, rate float64
+	// good pieces: the counter of all of them less the one of the scrap (both above it in the list)
+	of, less string
 	id                     int
 	topic                  string
 	value                  float64
@@ -217,9 +219,11 @@ var gateways = []*gwSpec{
 			{alias: "Pressione omogeneizzatore", code: "DB10.DBD12", dataType: "REAL", unit: "bar", machine: "Pastorizzatore", base: 182, amp: 9, noise: 2.5},
 			{alias: "Pezzi formati", code: "DB20.DBD0", dataType: "DINT", unit: "pz", machine: "Formatrice", rate: 18},
 			{alias: "Scarti formatura", code: "DB20.DBD4", dataType: "DINT", unit: "pz", machine: "Formatrice", rate: 0.4},
+			{alias: "Pezzi buoni formati", code: "DB20.DBD10", dataType: "DINT", unit: "pz", machine: "Formatrice", of: "Pezzi formati", less: "Scarti formatura"},
 			{alias: "Formatrice in marcia", code: "DB20.DBX8.0", dataType: "BOOL", machine: "Formatrice", base: 1},
 			{alias: "Pezzi confezionati", code: "DB30.DBD0", dataType: "DINT", unit: "pz", machine: "Confezionatrice", rate: 17.5},
 			{alias: "Scarti confezionamento", code: "DB30.DBD4", dataType: "DINT", unit: "pz", machine: "Confezionatrice", rate: 0.3},
+			{alias: "Pezzi buoni confezionati", code: "DB30.DBD14", dataType: "DINT", unit: "pz", machine: "Confezionatrice", of: "Pezzi confezionati", less: "Scarti confezionamento"},
 			{alias: "Confezionatrice in marcia", code: "DB30.DBX8.0", dataType: "BOOL", machine: "Confezionatrice", base: 1},
 			{alias: "Velocità confezionatrice", code: "DB30.DBD10", dataType: "REAL", unit: "pz/min", machine: "Confezionatrice", base: 52, amp: 4, noise: 1.5},
 		}},
@@ -424,6 +428,8 @@ func (t *tagSpec) valueAt(ts time.Time, rnd *rand.Rand) interface{} {
 	switch {
 	case t.dataType == "BOOL":
 		return t.base > 0 && !(h >= 2 && h < 2.4) // a stop every night
+	case t.of != "":
+		return math.Round(tagByAlias(t.of).value) - math.Round(tagByAlias(t.less).value)
 	case t.rate > 0:
 		t.value += t.rate * 10 * (0.85 + 0.3*rnd.Float64()) * (0.7 + 0.3*math.Sin(h/24*2*math.Pi))
 		if t.dataType == "DINT" {

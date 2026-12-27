@@ -149,8 +149,8 @@ func mes() {
 			prod = num(get(it, "id"))
 		}
 	}
-	for _, p := range [][3]string{{"Formatrice", "Pezzi formati", "Formatrice in marcia"}, {"Confezionatrice", "Pezzi confezionati", "Confezionatrice in marcia"}} {
-		body := map[string]interface{}{"name": p[0], "produced_tag_id": tagByAlias(p[1]).id, "run_time_tag_id": tagByAlias(p[2]).id,
+	for _, p := range [][4]string{{"Formatrice", "Pezzi formati", "Formatrice in marcia", "Pezzi buoni formati"}, {"Confezionatrice", "Pezzi confezionati", "Confezionatrice in marcia", "Pezzi buoni confezionati"}} {
+		body := map[string]interface{}{"name": p[0], "produced_tag_id": tagByAlias(p[1]).id, "run_time_tag_id": tagByAlias(p[2]).id, "good_tag_id": tagByAlias(p[3]).id,
 			"target_pieces_per_hour": 1150, "window_minutes": 60, "target_oee": 85, "enabled": true, "respect_shifts": false,
 			"respect_maintenance": true}
 		if prod > 0 {
