@@ -100,20 +100,20 @@ func mes() {
 		routing    bool
 	}
 	orders := []ord{
-		{"OP-2026-1041", "Mozzarella 125 g", 12000, 10 * time.Hour, 2, false},
-		{"OP-2026-1042", "Bocconcini 250 g", 8000, 20 * time.Hour, 3, true},
-		{"OP-2026-1043", "Ricotta 250 g", 5000, 28 * time.Hour, 1, false},
-		{"OP-2026-1044", "Stracchino 200 g", 6000, 36 * time.Hour, 4, true},
-		{"OP-2026-1045", "Mozzarella 125 g", 9000, 46 * time.Hour, 5, true},
-		{"OP-2026-1046", "Burrata 100 g", 3000, 54 * time.Hour, 2, false},
+		{"OP-2026-1041", "Mozzarella 125 g", 24000, 10 * time.Hour, 2, false},
+		{"OP-2026-1042", "Bocconcini 250 g", 16000, 20 * time.Hour, 3, true},
+		{"OP-2026-1043", "Ricotta 250 g", 10000, 28 * time.Hour, 1, false},
+		{"OP-2026-1044", "Stracchino 200 g", 12000, 36 * time.Hour, 4, true},
+		{"OP-2026-1045", "Mozzarella 125 g", 18000, 46 * time.Hour, 5, true},
+		{"OP-2026-1046", "Burrata 100 g", 6000, 54 * time.Hour, 2, false},
 	}
 	first := 0
 	for i, o := range orders {
 		body := map[string]interface{}{"code": o.code, "item": o.item, "quantity": o.qty}
 		if o.routing {
 			body["routing"] = []map[string]interface{}{
-				{"step": 10, "operation": "Formatura", "asset_id": form, "setup_s": 1200, "run_s": 3.2},
-				{"step": 20, "operation": "Confezionamento", "asset_id": pack, "setup_s": 600, "run_s": 3.4}}
+				{"step": 10, "operation": "Formatura", "asset_id": form, "setup_s": 1200, "run_s": 1.1},
+				{"step": 20, "operation": "Confezionamento", "asset_id": pack, "setup_s": 600, "run_s": 1.2}}
 		} else {
 			body["asset_id"] = pack
 			body["ideal_cycle_s"] = 1.1
@@ -149,9 +149,9 @@ func mes() {
 			prod = num(get(it, "id"))
 		}
 	}
-	for _, p := range [][3]string{{"Formatrice", "Pezzi formati", "Formatrice in marcia"}, {"Confezionatrice", "Pezzi confezionati", "Confezionatrice in marcia"}} {
-		body := map[string]interface{}{"name": p[0], "produced_tag_id": tagByAlias(p[1]).id, "run_time_tag_id": tagByAlias(p[2]).id,
-			"target_pieces_per_hour": 1150, "window_minutes": 60, "target_oee": 85, "enabled": true, "respect_shifts": false,
+	for _, p := range [][4]string{{"Formatrice", "Pezzi formati", "Formatrice in marcia", "Pezzi buoni formati"}, {"Confezionatrice", "Pezzi confezionati", "Confezionatrice in marcia", "Pezzi buoni confezionati"}} {
+		body := map[string]interface{}{"name": p[0], "produced_tag_id": tagByAlias(p[1]).id, "run_time_tag_id": tagByAlias(p[2]).id, "good_tag_id": tagByAlias(p[3]).id,
+			"target_pieces_per_hour": 3300, "window_minutes": 60, "target_oee": 85, "enabled": true, "respect_shifts": false,
 			"respect_maintenance": true}
 		if prod > 0 {
 			body["area_id"] = prod

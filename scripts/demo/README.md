@@ -4,7 +4,7 @@
 quello mostrato negli screenshot del README e della landing page:
 
 - **Caseificio Valpadana S.p.A.**, un sito con tre aree (produzione, servizi,
-  palazzina uffici), quattro gateway (S7, Modbus TCP, BACnet/IP) e 29 tag
+  palazzina uffici), quattro gateway (S7, Modbus TCP, BACnet/IP) e 31 tag
   collocati sullo Unified Namespace;
 - quattro macchine (pastorizzatore, formatrice, confezionatrice, unità di
   trattamento aria), turni, due profili OEE;
