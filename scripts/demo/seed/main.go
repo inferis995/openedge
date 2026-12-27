@@ -177,9 +177,9 @@ type tagSpec struct {
 	base, amp, noise, rate float64
 	// good pieces: the counter of all of them less the one of the scrap (both above it in the list)
 	of, less string
-	id                     int
-	topic                  string
-	value                  float64
+	id       int
+	topic    string
+	value    float64
 }
 
 type gwSpec struct {
@@ -217,12 +217,12 @@ var gateways = []*gwSpec{
 			{alias: "Temperatura pastorizzazione", code: "DB10.DBD4", dataType: "REAL", unit: "°C", machine: "Pastorizzatore", base: 74.5, amp: 0.8, noise: 0.25},
 			{alias: "Portata latte", code: "DB10.DBD8", dataType: "REAL", unit: "m³/h", machine: "Pastorizzatore", base: 11.8, amp: 2.2, noise: 0.4},
 			{alias: "Pressione omogeneizzatore", code: "DB10.DBD12", dataType: "REAL", unit: "bar", machine: "Pastorizzatore", base: 182, amp: 9, noise: 2.5},
-			{alias: "Pezzi formati", code: "DB20.DBD0", dataType: "DINT", unit: "pz", machine: "Formatrice", rate: 18},
-			{alias: "Scarti formatura", code: "DB20.DBD4", dataType: "DINT", unit: "pz", machine: "Formatrice", rate: 0.4},
+			{alias: "Pezzi formati", code: "DB20.DBD0", dataType: "DINT", unit: "pz", machine: "Formatrice", rate: 52},
+			{alias: "Scarti formatura", code: "DB20.DBD4", dataType: "DINT", unit: "pz", machine: "Formatrice", rate: 1},
 			{alias: "Pezzi buoni formati", code: "DB20.DBD10", dataType: "DINT", unit: "pz", machine: "Formatrice", of: "Pezzi formati", less: "Scarti formatura"},
 			{alias: "Formatrice in marcia", code: "DB20.DBX8.0", dataType: "BOOL", machine: "Formatrice", base: 1},
-			{alias: "Pezzi confezionati", code: "DB30.DBD0", dataType: "DINT", unit: "pz", machine: "Confezionatrice", rate: 17.5},
-			{alias: "Scarti confezionamento", code: "DB30.DBD4", dataType: "DINT", unit: "pz", machine: "Confezionatrice", rate: 0.3},
+			{alias: "Pezzi confezionati", code: "DB30.DBD0", dataType: "DINT", unit: "pz", machine: "Confezionatrice", rate: 50},
+			{alias: "Scarti confezionamento", code: "DB30.DBD4", dataType: "DINT", unit: "pz", machine: "Confezionatrice", rate: 0.8},
 			{alias: "Pezzi buoni confezionati", code: "DB30.DBD14", dataType: "DINT", unit: "pz", machine: "Confezionatrice", of: "Pezzi confezionati", less: "Scarti confezionamento"},
 			{alias: "Confezionatrice in marcia", code: "DB30.DBX8.0", dataType: "BOOL", machine: "Confezionatrice", base: 1},
 			{alias: "Velocità confezionatrice", code: "DB30.DBD10", dataType: "REAL", unit: "pz/min", machine: "Confezionatrice", base: 52, amp: 4, noise: 1.5},
@@ -422,16 +422,29 @@ func publish(c paho.Client, org int, t *tagSpec, v interface{}, ts time.Time, re
 	tok.Wait()
 }
 
+// stopped is the pause of the packaging line every night, on the plant's clock.
+func stopped(ts time.Time) bool {
+	h := float64(ts.Hour()) + float64(ts.Minute())/60
+	return h >= 2 && h < 2.4
+}
+
+// idle says that a counter has to stand still: its machine is stopped.
+func (t *tagSpec) idle(ts time.Time) bool {
+	return t.machine != "" && t.dataType == "DINT" && stopped(ts)
+}
+
 // valueAt is the tag's modelled value at time ts (counters accumulate per minute).
 func (t *tagSpec) valueAt(ts time.Time, rnd *rand.Rand) interface{} {
 	h := float64(ts.Hour()) + float64(ts.Minute())/60
 	switch {
 	case t.dataType == "BOOL":
-		return t.base > 0 && !(h >= 2 && h < 2.4) // a stop every night
+		return t.base > 0 && !stopped(ts)
 	case t.of != "":
 		return math.Round(tagByAlias(t.of).value) - math.Round(tagByAlias(t.less).value)
 	case t.rate > 0:
-		t.value += t.rate * 10 * (0.85 + 0.3*rnd.Float64()) * (0.7 + 0.3*math.Sin(h/24*2*math.Pi))
+		if !t.idle(ts) {
+			t.value += t.rate * 10 * (0.85 + 0.3*rnd.Float64()) * (0.7 + 0.3*math.Sin(h/24*2*math.Pi))
+		}
 		if t.dataType == "DINT" {
 			return math.Round(t.value)
 		}
@@ -489,7 +502,9 @@ func runLive(c paho.Client, org int) {
 				if o, ok := override[t.alias]; ok {
 					v = o + 0.2*rnd.NormFloat64()
 				} else if t.rate > 0 {
-					t.value += t.rate / 30
+					if !t.idle(now) {
+						t.value += t.rate / 30
+					}
 					v = math.Round(t.value)
 				} else {
 					v = t.valueAt(now, rnd)
