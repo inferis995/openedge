@@ -2,7 +2,7 @@
 # See docs/modules/FORECASTING.md. Optional: compose profile "forecast".
 
 # Build stage: resolve and install the Python packages into a virtualenv.
-FROM python:3.13-slim AS builder
+FROM python:3.15-slim AS builder
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git \
@@ -31,7 +31,7 @@ RUN pip install --no-cache-dir --upgrade pip \
     && python -m pip uninstall -y pip
 
 # Runtime stage.
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 # OS security patches published since the base tag was built (same reason as
 # the Alpine images' `apk upgrade`).
